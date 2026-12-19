@@ -8,7 +8,13 @@ See the LICENSE file for details.
 
 The PalmNote project includes the following third-party components.
 Each component retains its own copyright and license terms.
-All components run fully on-device; PalmNote performs no network access.
+All components run on-device. PalmNote accesses the network only for optional
+exchange-rate updates (open.er-api.com) and GitHub release version checks/downloads,
+both of which can be turned off or triggered manually in Settings.
+No local user data is uploaded.
+
+Exchange rate data is provided by ExchangeRate-API (https://www.exchangerate-api.com).
+Rates By Exchange Rate API.
 
 
 1. Lunar (Solar / Chinese Lunar Calendar)

@@ -1,174 +1,88 @@
 PalmNote Version History
 ========================
 
-Release history of PalmNote (newest version first; entries marked beta are pre-release).
+Release history of PalmNote (newest version first).
 
-1.4.3-beta3 (2026-11-06)
-------------------------
+1.5.0 (2026-12-19)
+------------------
 
 About
-- This is 1.4.3 beta3 (development build, not yet released): budgets become period × scope long-term templates with a redesigned budget page and dashboard card, every upload goes through the crop screen, and the import / export / vault-detail / life-picker pages are redesigned
+- This 1.5.0 release redesigns the life, accounts, assets, and expense-recording experience, and adds multi-currency exchange rates, recurring transfers, credit-card billing cycles, custom icons, update checks, and demo mode, with reworked budgets, birthdays, anniversaries, and home-screen widgets
 
 Added
-- Budgets become long-term templates: period (week / month / year) × scope (all / category / book) freely combined, with the budget page and edit dialog redesigned
-- Dashboard budget card rebuilt with four states: sufficient / threshold / over / privacy, with the amounts capsule doubling as the progress bar; the card manager lets you pick which budget to show, and privacy masks amounts and ratio
-- All uploads go through the crop screen: picked or camera-shot images are cropped before saving, with gesture alignment, rotation and state restore
-- Crop "drag a corner, release to zoom": magnifies the selected area and keeps the dragged ratio
-- Asset upload slots rebuilt: the first image is an independent cover slot (cropped 1:1), the other three form the attachment group; status badges move to the front
-- The import hub's "File import" card opens the file picker directly (no second page)
-- Vault detail page redesigned: horizontal header, compact field rows, one-tap website open
-- Export bills page redesigned: summary / range / contents cards, with next-step guidance in the empty state
-- Life "new record" panel redesigned: upgraded title and category picker, circular template icons
-- Category management: rename and create now share a duplicate-name guard, keeping budget dimensions clean
-- Version history and built-in life template texts are seeded per app language
-
-Fixed
-- Fixed credit-card debt not counting into net worth and the ledger adjustment direction
-- Fixed demo mode leaking real data into statistics, reports and delete cascades (monthly totals / last 7 days / top categories / trends / widgets all isolated)
-- Fixed deleting a category during demo mode also clearing real budgets
-- Fixed backup exports occasionally producing 0-byte files (writes go through the repository layer with a size check)
-- Fixed orphan images left behind when an exchange-package import failed
-- Fixed budget notification ids colliding with life notifications and hidden books degrading to "a book"
-- Fixed the budget edit dialog losing state on rotation and over-budget progress announcing wrong values
-- Fixed the dashboard budget label being truncated on the English UI (the whole line auto-shrinks)
-- Fixed the minus sign placement for negative amounts (-¥280.00, no more "¥-280")
-- Fixed the category picker showing a blank area when everything is disabled (empty state with an entry point)
-
-Changed
-- The dashboard budget card uses a compact three-row layout with the number right after the status word
-- The bills menu "Budget" is renamed "Budget management"
-- Asset image hint copy tightened; the upload header keeps a permanent camera entry
-- Removed redundant ripples on cards and segmented controls
-
-1.4.3-beta2 (2026-11-03)
-------------------------
-
-About
-- This is 1.4.3 beta2 (development build, not yet released): adds demo mode and portable backup keys, lets the vault turn off password protection and favorite entries, and removes clipboard auto-clear
-
-Added
-- Demo mode (sandbox): try the app with sample data and jot down your own entries; closing it clears the samples, and anything you recorded can move back to your real books
-- Self-contained portable backup keys: backup packages now carry the database key, so restoring on a new phone, after a reinstall, or on any device just works; an optional backup password encrypts the whole package
-- Vault: turn off password protection (verify once, then switch to password-free entry with every entry kept); favorite entries, pinned to the top in lists and category filters
-- Vault detail page: the password auto-hides after 30 seconds; leaving the editor now asks about unsaved changes
-- Vault settings: a new read-only "lock timing" row (follows the global app lock)
-- Dashboard net-worth card: an amount privacy toggle — hide amounts, income/expense and trend direction at once
-- Asset grid cards: two styles (large / small image), switched in Settings with instant effect
-- Asset distribution card pagination rework: fade bands while sliding and an entrance animation
-- Versioned exchange-package format: a self-describing manifest inside the package; imports negotiate by version
-- The in-app version history is now available in English (follows the app language)
-
-Fixed
-- Fixed the bottom bar not returning Home after entering Bills from a dashboard card
-- Fixed editing a sample row in demo mode moving it out of the sample set
-- Fixed misaligned two-column inputs in the asset form on the English UI
-- Fixed vault search missing note content
-- Fixed leftover avatar image files after resetting the vault
-- Fixed the eye icon in vault details not following the plaintext state
-- Fixed rejected legacy backup restores not explaining the real reason
-- Fixed a wrong backup password being swallowed and reported as file corruption
-- Fixed the receipt footer being covered by the printer body
-- Fixed rapid successive deletions sharing one recycle-bin batch, dropping a top-level row
+- Life adds goal management: goal list, create/edit, and a top-bar entry on the life page with progress tracking
+- Life photo album field upgrade: one field can hold multiple images, each with its own title, full-screen preview, and cover selection
+- Net worth card gains an amount privacy toggle (hides amounts, income/expenses, and trend); asset distribution card paginates with fade and entrance animations
+- Life home redesigned: date row, week strip, category entries, today overview, separate overdue card, today's schedule, life events, and recent records on one screen; month calendar and date picker open as bottom sheets (this month / last three months / this year / custom)
+- Life "New record" panel redesigned: all templates grouped by category, search moved into the title bar, stable height while browsing and searching
+- Birthday template redesigned: pink theme across editor, detail, and list cards, with relationships (custom allowed), per-record reminder lead time, gift list, lunar birthday, avatar, and birthday photo album (up to 3)
+- Birthday detail gift list supports inline checking, adding, and deleting; each gift can carry multiple photos with drag reordering; share card adds a countdown badge
+- Anniversaries can disable reminders individually and add relationship, lead time (0–30 days), and lunar repeat fields
+- Field library adds eight presets: relationship, gift, reminder lead time, lunar repeat, deadline, target amount, location, and URL
+- Statistics adds Field stats: per-template totals, averages, and record counts for numeric fields
+- Map fields (travel and others) support offline pinned points: add, drag, and name points on a background image, shown directly in details
+- Asset maintenance cycle reminders: due date derived from replacement date and interval, reminded once per cycle
+- Demo mode (sandbox): sample data is isolated from your own records; turning demo mode off clears samples and moves your records back to the real books; new life samples cover every life template
+- Asset detail redesigned, plus an asset card style preview page with multiple grid / list styles (small-thumb hairline, adaptive large, immersive large, left-image list, and more)
+- Asset clear-out supports a custom date, with redesigned retired / lost / sold dialogs
+- Add / edit asset page redesigned: image grid, inline name and quantity stepper, six acquisition groups (purchased / made or produced / exchanged / gifted or inherited / rented or shared / rewarded or redeemed) plus custom, category-color linking, compact location and shelf-life dialogs, warranty to the day, filled-field count
+- Books, categories, assets, and account forms redesigned: live preview card, 8-column palette, unified icon picker, fixed main-color save bar; category management fully expanded
+- Books and categories support custom uploaded icons; accounts support custom icons and card backgrounds
+- My accounts redesigned: groups, stacked / flat card views, custom card backgrounds, vector brand and bank icons, purpose tags, and preset quick slots
+- Account detail is now a full-screen page: edge-to-edge card, monthly income/expense card with 6-month trend, all account bills, credit limit / billing day / repayment day / available credit and repayment countdown
+- Multi-currency exchange rates end to end: base currency switching, anchored rate history, manual entry / file import / online update, with recording, transfers, reports, budgets, and assets using the base currency consistently
+- Record page rebuilt: merged amount and account card, calculator, expense / income / transfer switch, custom transfer fee and cross-currency transfers, side-by-side account cards and balance summary
+- Recurring transfers: create and manage rules, automatically generate transfer bills and adjust both balances when due, with failure reasons for insufficient balance or missing accounts
+- Daily bill receipt: detail and category-summary styles, saved to gallery or shared
+- Bill filters embedded as segmented capsules in the filter rail; export bills to CSV by date range
+- Backups embed a portable key for direct restore across devices or reinstalls; exchange packages are versioned with localized headers
+- Settings adds Check for updates: GitHub stable-release check, semantic version comparison, auto-check interval (off by default), in-app download with SHA-256 verification, and system installer handoff
+- New currency and exchange-rate settings page, update-check page; new white-teal app icon with four matching icon variants
+- Home-screen widgets rebuilt: ten families in four sizes, gallery add page, per-instance background and opacity, accent-color override, unified card corners and custom backgrounds
+- Every image upload uses the unified crop screen: gesture alignment, rotation, corner-drag zoom over the selected area while keeping its ratio, and state restore
+- Budgets become long-term templates: period (week / month / year) × scope (all / category / book) freely combined
 
 Changed
-- Backup and import/export pages redesigned: summary card + sectioned row layout
-- Settings card row heights unified to 56 / 72 dp
-- Removed vault "clipboard auto-clear": the system blocks clipboard reads in the background and IME clipboard history cannot be cleared, so the promise could not be kept; copying still marks content as sensitive and the system clipboard overlay hides previews
-- Vault copy now says "password" everywhere (no more "master password")
-- The widget picker top bar is unified with the rest of the app
-- Demo sample data replaced with neutral samples; sample images converted to WebP, package about 1.5 MB smaller
-
-1.4.3-beta1 (2026-10-28)
-------------------------
-
-About
-- This is 1.4.3 beta1 (development build, not yet released): adds the daily bill receipt and polishes motion across bills, assets, dashboard and page transitions
-
-Added
-- Daily bill receipt: tap a date row in the bill details to preview that day's thermal-style receipt with a printing animation; save to gallery or share. Previews print 5 entries by default — tap to see the rest; save/share always exports the full day
-- Receipt styles switchable in Settings → Bills → Receipt style: "Itemized" and "Category summary" papers; tap a paper to switch, the choice is remembered; the popup and save/share always use the selected style
-- Category summary style: a category/count/amount table plus today's entry count, expense/income totals and balance; serial number and barcode share one source
+- Screenshot bill recognition (OCR) removed: photo/gallery import, the PaddleOCR models, and the ONNX Runtime / OpenCV native libraries are gone, shrinking the APK from about 71 MB to about 15 MB; the bill import page keeps file import and export
+- Life items now go to the recycle bin (DB v17) so deleted entries can be restored, with stricter batch and restore-overwrite handling
+- Widget quick-entry slot 5 changed from "Password" to "Net worth" (vault stays inside the app)
+- Dashboard budget card rebuilt: main expense figure beside the budget, four-state colors, privacy masking, amount capsule doubling as the progress bar, auto-shrinking long amounts
+- Budget card comparison now uses the same period a cycle earlier, labeled "vs last week / last month / last year" by period; the card manager can switch which budget content the card shows
+- Vault detail redesigned: password protection can be turned off, entries can be starred, plaintext passwords auto-hide after 30 seconds, "password" terminology unified, and the unfulfillable clipboard auto-clear claim removed
+- Life template fields and version history follow the app language; English version history completed
+- Import / export hub and export-bills page redesigned by section; settings card row heights unified to 56 / 72
+- Removed redundant card and segmented-control ripples, unified sliding-track animations, and secondary pages now use push transitions
+- Asset page summary card collapses with drag tracking and hides while searching; default asset card uses the small-thumb hairline style with unified amounts and colors
+- Bill filters, bill calendar, and life calendar layouts unified; week / month selection uses brand orange
+- Removed the first-launch privacy consent gate and standalone terms page; disclaimers moved to README and point to GPL-3.0 LICENSE
+- Privacy policy and security notes now describe actual network behavior: only exchange-rate updates and GitHub release checks / downloads access the network, both can be disabled, and no local data is collected or uploaded
+- Removed the home-screen vault widget (vault stays inside the app); old instances prompt the system to remove them
 
 Fixed
-- Missing divider between the last two rows in bill details
-- The bills page not defaulting to today (including the week view sticking to the last week of the previous month)
-- Asset usage records: the "N times" count not falling back after a deletion and single-use cost distortion
-- A grayish sheet background on the add-asset dialog
-- The asset details "usage records" empty state taking most of the screen
-- Secondary-page top bar backgrounds inconsistent with other pages
-- Habit details: the milestone celebration card squeezed off screen and the focus timer ring lagging behind the readout
-- Jank in category details when checking off or collapsing sections
-- The pending-reimbursement card showing only the current book: no more unrelated entries from other books (reimbursement management still shows all)
+- Asset usage-record count and per-use cost not recalculating after a usage record was deleted
+- Editing existing birthday records losing photos / avatar; stale system bar color after switching detail and edit; low contrast in dark theme
+- Gift list could not delete inline, empty lists had no add entry, and rapid consecutive actions lost checks / items
+- Manual data clearing: clearing bills deleted asset photos, and clearing assets deleted bill attachments
+- Countdown / count-up / birthday / anniversary / asset-maintenance reminders not firing for records created from forms
+- Widget custom image backgrounds with mismatched corners, dark-mode and some size glitches, delayed refresh, and leftover permissions after removing widgets
+- Credit-card debt excluded from net worth and wrong linkage direction when recording bills
+- Demo mode leaking into statistics, reports, and delete cascades; deleting a category removing a real budget
+- Backup export occasionally 0 bytes, wrong backup password misreported as a corrupt file, and failed exchange-package imports leaving orphan images
+- Exchange-rate anchor migration could lose data when upgrading; reimbursement queries, summaries, and reports now use one base-currency basis after switching base currency
+- Cross-currency reimbursement income, integer-division cent truncation, and rounding mismatch in reimbursed conversions
+- Negative sign placement (-¥280.00), budget alert label truncation, and overflow of comparison / ring-center text under large fonts
+- Budget notification ID collisions, degraded budget names for hidden books, and stale previous-cycle alerts remaining in the notification shade
+- Update check showing "up to date" on failure, duplicated "v" prefix on tags, and wrong next monthly check time
+- Balance adjustment and cross-currency snapshots after bill delete / edit, pending-reimbursement card showing only the current book, and daily receipt footer overlap
+- Category rename conflicting with new same-name categories, blank category picker when all are disabled, and same-millisecond recycle-bin deletes merging groups
+- Recurring transfer edit not rescheduling after changing frequency; double-tap saving on the record page creating duplicate bills and rules
+- Full-backup ZIP and restore missing wallet / book / category custom-icon and card-background folders; CSV exchange package missing recurring-transfer rules and account icon fields
+- Custom icon files left behind after deleting accounts / books / categories, and stale files after replacing or canceling custom icons
+- Text truncation or overflow under large system fonts, wrong icons or text in English UI, and language selection not taking effect on some devices
+- Navigation back glitches across several pages, bill page not defaulting to today, and selection-state misalignments in lists and calendars
 
-Improved
-- The asset summary card collapses with your finger: drag the card or scroll the list to collapse/expand; it snaps into place on release and remembers the state
-- Dashboard cards: long-press and drag to reorder, with auto-scroll at the screen edges; returning from other tabs fades the page in as a whole
-- Secondary pages now push in from the right and slide out to the right on back
-- Cold start drops the skeleton screen; the top bar shows while loading
-- Larger touch targets in several places; check-off animations added
-- Daily receipt paper: warm white stock, a scalloped tear edge and thermal texture; the itemized style became a table (time / category / amount columns, the note under the category and the wallet under the amount); the barcode is now a scannable EAN-13 (the number is the print time)
-- The receipt printer got a visual redesign: a light silver-gray body with paper-slot notches on both shoulders; the indicator breathes while printing and stays lit when done
-
-1.4.2-beta3 (2026-10-26)
-------------------------
-
-About
-- This is 1.4.2 beta3 (development build, not yet released): widget and startup fixes on top of beta2
-
-Fixed
-- Widget "accent color" not applying to Overview / Up Next (previously only the bill widget actually read the instance colors)
-- "Up Next" 2×2 landing as a 4×2 and duplicating it (info, preview and registry now aligned)
-- Blank / "0" placeholder previews on the confirm page when adding widgets on some devices (switched to a static card image)
-- Widget image backgrounds occasionally lost after a process restart; the persistent grant not released after a widget was removed
-- Home-screen widgets taking up to 30 minutes to refresh after saving a bill or asset (now instant)
-- The habit widget still showing yesterday's state past midnight (self-heals within a minute after deep sleep or background freezing)
-- With in-app dark mode selected, the splash and window background still following the system light theme
-- The asset 4×4 widget showing a blank design layout on the first frame, and the net-worth widget appearing twice in the system picker
-
-Changed
-- The widget panel's size page order unified to 4×2 → 2×2 → 4×1 → 4×4 per the design spec
-- Removed retired widget layouts, previews and unused strings; license notices completed with core-splashscreen / profileinstaller
-
-1.4.2-beta2 (2026-10-25)
-------------------------
-
-About
-- This is 1.4.2 beta2 (development build, not yet released): the following changes on top of beta1
-
-Added
-- Bills page adds "Export bills": export a CSV statement for the selected range — all / this month / last month / last 3 months / this year / a custom range; the page shows the entry count, coverage and books/wallets before exporting. 13 columns (time / type / amount / book / wallet / target wallet / category / subcategory / merchant / note / payment method / transaction number / reimbursement), ascending by time, UTF-8 with BOM, opens cleanly in Excel / WPS; excludes demo data as well as locations, tags, images and coordinates
-
-Fixed
-- Bills "Import / Export" back navigation went straight to the bills home instead of the hub card page (both import and export now return to the hub)
-
-Changed
-- Removed screenshot recognition (OCR): the photo and gallery import chain is retired; the second card on the import page became "Export bills" with a dedicated export page (see the count and coverage first, then pick a save location), and the bills entry icon changed to the bidirectional "Import / Export" arrows. The PaddleOCR models and the ONNX Runtime / OpenCV native libraries were removed along with it
-- APK size dropped from about 71 MB to about 15 MB (mostly the OCR native libraries and models — about 84% of the old package)
-
-1.4.2-beta1 (2026-10-23)
-------------------------
-
-About
-- This is 1.4.2 beta1 (development build, not yet released): the changes below
-
-Changed
-- Privacy and agreement docs slimmed: the standalone Terms of Service was removed (disclaimers folded into the README, pointing to the GPL-3.0 LICENSE) and the privacy policy condensed to one page
-- Removed the first-launch "agree to the privacy policy" gate: no consent is required any more and there is no "decline to exit"; the policy is still available under Settings → About → Privacy policy
-- Removed the "Vault" home-screen widget: passwords are high-risk private data and no longer live on the desktop. Existing widgets are prompted for removal by the system after the upgrade — the in-app vault and its data are unaffected
-- The quick access widget's 5th slot changed from "Vault" to "Net worth" (the vault stays in the app only)
-- Home-screen widgets fully redesigned: unified white cards, modular accent colors and sectioned compositions, with dark mode refreshed in step
-- The widget picker is now gallery-style: card previews are the final look; tap into a panel to pick a style and add it with one tap
-- The net-worth widget adds a privacy eye: hide amounts and ratios at once, with the ratio bars neutralized too
-- Asset and wallet balance changes now refresh the related widgets instantly (previously up to 30 minutes)
-- Widgets support custom backgrounds: per widget, no longer following the app wallpaper; five presets (white / black / teal / yellow / orange), a custom color picker (with HEX) or a gallery photo — each instance independent
-- The add-widget panel previews live: pick a background color, drag the opacity and the large preview follows instantly; previews were re-rendered at 3× resolution with enhanced shadow outlines
-- Widget opacity is now a continuous slider (20–100%, the accessibility floor) that applies to the whole card — background and content fade together
-- Bills / Overview / Up Next widgets gained an "Edit more" row in the add panel: book and accent choices are written on pin, and pinning no longer forces the config page (long-press still opens it)
-- Widget backgrounds apply to all 11 widgets and every size variant (mini, tall, wide, etc.)
-
-Fixed
-- On some devices (e.g. realme), with the system language set to English the in-app Chinese selection did not take effect even after a restart
-- A background color flash when switching language recreated the UI (the window background now follows the theme, from the same source as the splash)
+Security
+- Privacy policy, security notes, and third-party notices updated to objective behavior descriptions; downloaded updates require SHA-256 verification and system-installer confirmation; backups optionally use AES-GCM encryption and the database uses SQLCipher full-database encryption
 
 1.4.1 (2026-10-10)
 ------------------

@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -126,9 +126,15 @@ jobs:
           fi
           ASSETS+=("$SUMS")
 
+          NOTES_FILE="docs/release-notes/$TAG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; uploading assets."
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          elif [ -f "$NOTES_FILE" ]; then
+            echo "Creating release $TAG from $NOTES_FILE."
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "PalmNote $TAG" \
+              --notes-file "$NOTES_FILE"
           else
             echo "Creating release $TAG."
             gh release create "$TAG" "${ASSETS[@]}" \

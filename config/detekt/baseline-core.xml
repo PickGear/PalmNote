@@ -6,6 +6,7 @@
     <ID>ComplexCondition:FieldValueExtractor.kt$FieldValueExtractor$h != null &amp;&amp; m != null &amp;&amp; h in 0..23 &amp;&amp; m in 0..59</ID>
     <ID>CyclomaticComplexMethod:AppLockScreen.kt$@Composable fun AppLockScreen( appLockManager: AppLockManager, onUnlocked: () -&gt; Unit, isSetupMode: Boolean = false )</ID>
     <ID>CyclomaticComplexMethod:CategoryClassifier.kt$CategoryClassifier$fun guessCategory(text: String): String</ID>
+    <ID>CyclomaticComplexMethod:CommonComponents.kt$@Composable fun CategoryPicker( selected: String, onSelected: (String) -&gt; Unit, categories: List&lt;CategoryItem&gt;, rows: Int = 2, columns: Int = 5, onManageCategories: (() -&gt; Unit)? = null, getDisplayName: ((String) -&gt; String)? = null, modifier: Modifier = Modifier )</ID>
     <ID>CyclomaticComplexMethod:CommonComponents.kt$@Composable fun TagPicker( selectedTags: List&lt;String&gt;, status: String, onTagsChanged: (List&lt;String&gt;) -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>CyclomaticComplexMethod:CommonComponents.kt$@StringRes fun getLocalizedTagName(tag: String): Int</ID>
     <ID>CyclomaticComplexMethod:CommonComponents.kt$fun getCategoryName(key: String, context: android.content.Context): String</ID>
@@ -13,6 +14,8 @@
     <ID>CyclomaticComplexMethod:FieldContract.kt$DerivedEvaluator$private fun evalArithmetic(expr: String): Double?</ID>
     <ID>CyclomaticComplexMethod:FieldContract.kt$fun parseMap(raw: String?): MapModel</ID>
     <ID>CyclomaticComplexMethod:FieldValueExtractor.kt$FieldValueExtractor$fun extract(fieldsConfigJson: String, fieldsData: String): List&lt;FieldValueRow&gt;</ID>
+    <ID>CyclomaticComplexMethod:FormKit.kt$@Composable fun ColorPalettePicker( selectedColor: String, onColorSelected: (String) -&gt; Unit, modifier: Modifier = Modifier, presets: List&lt;String&gt; = PRESET_COLOR_HEXES )</ID>
+    <ID>CyclomaticComplexMethod:FormKit.kt$@Composable fun FormInputField( value: String, onValueChange: (String) -&gt; Unit, modifier: Modifier = Modifier, placeholder: String? = null, error: String? = null, enabled: Boolean = true, singleLine: Boolean = true, minHeight: Dp = 44.dp, textStyle: TextStyle = MaterialTheme.typography.bodyMedium, leading: (@Composable () -&gt; Unit)? = null, trailing: (@Composable () -&gt; Unit)? = null, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default, focusRequester: FocusRequester? = null, interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }, horizontalPadding: Dp = 12.dp )</ID>
     <ID>CyclomaticComplexMethod:LifeTemplate.kt$fun LifeTemplate.getDisplayDescription(context: Context): String</ID>
     <ID>CyclomaticComplexMethod:Migration5To6.kt$Migration5To6$private fun preserveLegacyVault(db: SupportSQLiteDatabase)</ID>
     <ID>CyclomaticComplexMethod:PinComponents.kt$@Composable fun ChangePinDialog( appLockManager: AppLockManager, onDismiss: () -&gt; Unit, onSuccess: () -&gt; Unit )</ID>
@@ -21,12 +24,16 @@
     <ID>LongMethod:AppLockScreen.kt$@Composable fun AppLockScreen( appLockManager: AppLockManager, onUnlocked: () -&gt; Unit, isSetupMode: Boolean = false )</ID>
     <ID>LongMethod:CommonComponents.kt$@Composable fun CategoryPicker( selected: String, onSelected: (String) -&gt; Unit, categories: List&lt;CategoryItem&gt;, rows: Int = 2, columns: Int = 5, onManageCategories: (() -&gt; Unit)? = null, getDisplayName: ((String) -&gt; String)? = null, modifier: Modifier = Modifier )</ID>
     <ID>LongMethod:CommonComponents.kt$@Composable fun TagPicker( selectedTags: List&lt;String&gt;, status: String, onTagsChanged: (List&lt;String&gt;) -&gt; Unit, modifier: Modifier = Modifier )</ID>
-    <ID>LongMethod:IconPicker.kt$@Composable fun IconPickerGrid( selectedIcon: AppIcon, onSelected: (AppIcon) -&gt; Unit, modifier: Modifier = Modifier, columns: Int = 6 )</ID>
+    <ID>LongMethod:FormKit.kt$@Composable fun ColorPalettePicker( selectedColor: String, onColorSelected: (String) -&gt; Unit, modifier: Modifier = Modifier, presets: List&lt;String&gt; = PRESET_COLOR_HEXES )</ID>
+    <ID>LongMethod:FormKit.kt$@Composable fun FormInputField( value: String, onValueChange: (String) -&gt; Unit, modifier: Modifier = Modifier, placeholder: String? = null, error: String? = null, enabled: Boolean = true, singleLine: Boolean = true, minHeight: Dp = 44.dp, textStyle: TextStyle = MaterialTheme.typography.bodyMedium, leading: (@Composable () -&gt; Unit)? = null, trailing: (@Composable () -&gt; Unit)? = null, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default, focusRequester: FocusRequester? = null, interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }, horizontalPadding: Dp = 12.dp )</ID>
+    <ID>LongMethod:IconPicker.kt$@Composable fun IconPickerGrid( selectedIcon: AppIcon, onSelected: (AppIcon) -&gt; Unit, modifier: Modifier = Modifier, visibleRows: Int = 2, customImage: String = "", onPickCustomImage: (() -&gt; Unit)? = null )</ID>
+    <ID>LongMethod:IconPicker.kt$@Composable private fun IconUploadTile( customImage: String, active: Boolean, label: String, contentDescription: String, onClick: () -&gt; Unit )</ID>
     <ID>LongMethod:Migration3To4.kt$&lt;no name provided&gt;$private fun migrateAssets(db: SupportSQLiteDatabase)</ID>
     <ID>LongMethod:Migration5To6.kt$Migration5To6$override fun migrate(db: SupportSQLiteDatabase)</ID>
     <ID>LongMethod:PinComponents.kt$@Composable fun ChangePinDialog( appLockManager: AppLockManager, onDismiss: () -&gt; Unit, onSuccess: () -&gt; Unit )</ID>
-    <ID>LongMethod:PinComponents.kt$@Composable fun PinVerifyDialog( title: String, onVerify: suspend (String) -&gt; Boolean, onLockedOut: () -&gt; Long = { 0L }, onSuccess: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongParameterList:FieldContract.kt$FieldContracts$( type: FieldType, group: FieldGroup, input: InputKind, display: DisplayKind, agg: Set&lt;AggFn&gt; = emptySet(), defaultPolicy: DefaultPolicy = DefaultPolicy.NONE, editorOnly: Boolean = false, progressCapable: Boolean = false, countable: Boolean = false, segmented: Boolean = false )</ID>
+    <ID>LongParameterList:FormKit.kt$( value: String, onValueChange: (String) -&gt; Unit, modifier: Modifier = Modifier, placeholder: String? = null, error: String? = null, enabled: Boolean = true, singleLine: Boolean = true, minHeight: Dp = 44.dp, textStyle: TextStyle = MaterialTheme.typography.bodyMedium, leading: (@Composable () -&gt; Unit)? = null, trailing: (@Composable () -&gt; Unit)? = null, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default, focusRequester: FocusRequester? = null, interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }, horizontalPadding: Dp = 12.dp )</ID>
+    <ID>LongParameterList:SettingsComponents.kt$( title: String, options: List&lt;T&gt;, selected: T? = null, optionLabel: @Composable (T) -&gt; String, optionIcon: (T) -&gt; ImageVector, optionTint: (T) -&gt; Color, onSelect: (T) -&gt; Unit, // 带默认值的配置参数放在函数类型参数之前：onDismiss 保持最后一个形参， // 调用方仍可用尾随 lambda；放它后面会把尾随 lambda 的位置挤掉 solidBadge: Boolean = false, optionIconImage: ((T) -&gt; String)? = null, onDismiss: () -&gt; Unit )</ID>
     <ID>LoopWithTooManyJumpStatements:FieldValueExtractor.kt$FieldValueExtractor$for</ID>
     <ID>LoopWithTooManyJumpStatements:Migration8To9.kt$&lt;no name provided&gt;$while</ID>
     <ID>MaxLineLength:AnniversaryDao.kt$AnniversaryDao$@Query("SELECT * FROM anniversaries WHERE (title LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%' OR personName LIKE '%' || :query || '%') ORDER BY updatedAt DESC")</ID>
@@ -35,15 +42,10 @@
     <ID>MaxLineLength:AssetDao.kt$AssetDao$@Query("SELECT * FROM assets WHERE (name LIKE '%' || :query || '%' OR brand LIKE '%' || :query || '%' OR model LIKE '%' || :query || '%' OR serialNumber LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%') ORDER BY updatedAt DESC")</ID>
     <ID>MaxLineLength:AssetDao.kt$AssetDao$@Query("SELECT * FROM assets WHERE insuranceExpireDate IS NOT NULL AND insuranceExpireDate &gt; :now AND ((insuranceExpireDate - :now) / 86400000) &lt;= 30 AND status = 'HELD'")</ID>
     <ID>MaxLineLength:AssetDao.kt$AssetDao$@Query("SELECT * FROM assets WHERE warrantyExpireDate IS NOT NULL AND warrantyExpireDate &gt; :now AND ((warrantyExpireDate - :now) / 86400000) &lt;= 30 AND status = 'HELD'")</ID>
-    <ID>MaxLineLength:AssetDao.kt$AssetDao$@Query("SELECT brand, COUNT(*) as count, SUM(purchasePrice) as totalValue FROM assets WHERE brand != '' GROUP BY brand ORDER BY count DESC LIMIT 10")</ID>
     <ID>MaxLineLength:AssetDao.kt$AssetDao$@Query("UPDATE assets SET status = 'HELD', lastMaintenanceDate = :date, nextMaintenanceDate = :nextDate, maintenanceNotes = :notes, updatedAt = :now WHERE id = :id")</ID>
     <ID>MaxLineLength:AssetDao.kt$AssetDao$@Query("UPDATE assets SET status = 'HELD', retireDate = null, retireReason = '', lostDate = null, lostReason = '', soldDate = null, soldPrice = null, soldChannel = null, soldToWhom = null, updatedAt = :now WHERE id = :id")</ID>
     <ID>MaxLineLength:AssetDao.kt$AssetDao$@Query("UPDATE assets SET status = 'REMOVED', soldDate = :soldDate, soldPrice = :soldPrice, soldChannel = :soldChannel, soldToWhom = :soldToWhom, updatedAt = :now WHERE id = :id")</ID>
     <ID>MaxLineLength:AssetDao.kt$AssetDao$suspend</ID>
-    <ID>MaxLineLength:BillDao.kt$BillDao$@Query("SELECT * FROM bills WHERE note LIKE '%' || :query || '%' OR merchant LIKE '%' || :query || '%' OR tags LIKE '%' || :query || '%' ORDER BY date DESC")</ID>
-    <ID>MaxLineLength:BillDao.kt$BillDao$@Query("UPDATE bills SET accountBookId = :targetBookId WHERE accountBookId IN (SELECT id FROM account_books WHERE isDemo = 1) AND isDemo = 0")</ID>
-    <ID>MaxLineLength:CommonComponents.kt$confirmButton = { TextButton(onClick = { datePickerState.selectedDateMillis?.let { onDateSelected(it) }; showDatePicker = false }) { Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold) } }</ID>
-    <ID>MaxLineLength:CommonComponents.kt$dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel), fontWeight = FontWeight.Bold) } }</ID>
     <ID>MaxLineLength:CommonComponents.kt$var month by remember(currentMonth) { mutableIntStateOf(parts[1].toIntOrNull() ?: java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) + 1) }</ID>
     <ID>MaxLineLength:CommonComponents.kt$var year by remember(currentMonth) { mutableIntStateOf(parts[0].toIntOrNull() ?: java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }</ID>
     <ID>MaxLineLength:CrossLinkDao.kt$CrossLinkDao$@Query("SELECT * FROM cross_links WHERE linkType = :linkType AND ((sourceType = :typeA AND sourceId = :idA) OR (targetType = :typeA AND targetId = :idA))")</ID>
@@ -54,19 +56,16 @@
     <ID>MaxLineLength:DateUtils.kt$DateUtils$@Deprecated("Use formatWeekRange(context, startDate, endDate) for proper i18n", ReplaceWith("formatWeekRange(context, startDate, endDate)"))</ID>
     <ID>MaxLineLength:FieldContract.kt$FieldContracts$put(FieldType.FORMULA, c(FieldType.FORMULA, FieldGroup.DERIVED, InputKind.NONE, DisplayKind.DERIVED_VALUE, editorOnly = true, progressCapable = true))</ID>
     <ID>MaxLineLength:FieldInputComponent.kt$dismissButton = { TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.cancel), fontWeight = FontWeight.Bold) } }</ID>
-    <ID>MaxLineLength:FieldInputComponent.kt$try { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date(value.toLong())) } catch (_: Exception) { value }</ID>
     <ID>MaxLineLength:FocusRecordDao.kt$FocusRecordDao$@Query("SELECT COALESCE(SUM(durationMinutes), 0) FROM focus_records WHERE startTime &gt;= :startOfDay AND startTime &lt; :endOfDay AND completed = 1")</ID>
     <ID>MaxLineLength:IconPicker.kt$creativeLabel to listOf(AppIcon.Palette, AppIcon.MusicNote, AppIcon.Movie, AppIcon.Mic, AppIcon.CameraAlt, AppIcon.VideogameAsset, AppIcon.Brush, AppIcon.Headphones, AppIcon.Tv)</ID>
     <ID>MaxLineLength:IconPicker.kt$financeLabel to listOf(AppIcon.Savings, AppIcon.TrendingUp, AppIcon.AccountBalance, AppIcon.CreditCard, AppIcon.Percent, AppIcon.HealthAndSafety)</ID>
     <ID>MaxLineLength:IconPicker.kt$goalsLabel to listOf(AppIcon.CheckCircle, AppIcon.LocalFireDepartment, AppIcon.Repeat, AppIcon.CalendarMonth, AppIcon.Today, AppIcon.Assignment, AppIcon.EmojiEvents, AppIcon.Celebration)</ID>
-    <ID>LargeClass:LifeItemDao.kt$LifeItemDao</ID>
     <ID>MaxLineLength:IconPicker.kt$healthLabel to listOf(AppIcon.WaterDrop, AppIcon.Medication, AppIcon.WbSunny, AppIcon.SmokingRooms, AppIcon.Bedtime, AppIcon.Eco)</ID>
     <ID>MaxLineLength:IconPicker.kt$lifeLabel to listOf(AppIcon.Home, AppIcon.Restaurant, AppIcon.Coffee, AppIcon.CleaningServices, AppIcon.ShoppingCart, AppIcon.Pets, AppIcon.ContentCut, AppIcon.ChildCare, AppIcon.Chair, AppIcon.Kitchen, AppIcon.Checkroom, AppIcon.Face, AppIcon.Cookie, AppIcon.LocalCafe)</ID>
     <ID>MaxLineLength:IconPicker.kt$moodLabel to listOf(AppIcon.SentimentVerySatisfied, AppIcon.SentimentSatisfied, AppIcon.SentimentNeutral, AppIcon.SentimentDissatisfied, AppIcon.SentimentVeryDissatisfied, AppIcon.Mood, AppIcon.Favorite)</ID>
     <ID>MaxLineLength:IconPicker.kt$otherLabel to listOf(AppIcon.Timer, AppIcon.Settings, AppIcon.MoreHoriz, AppIcon.Inventory2, AppIcon.PieChart, AppIcon.BarChart, AppIcon.ShowChart, AppIcon.Analytics, AppIcon.CardGiftcard, AppIcon.Redeem, AppIcon.VolunteerActivism, AppIcon.Groups, AppIcon.Group, AppIcon.Gavel, AppIcon.Shield, AppIcon.Casino, AppIcon.FamilyRestroom, AppIcon.HouseSiding, AppIcon.Workspaces, AppIcon.RecordVoiceOver, AppIcon.Air, AppIcon.AcUnit, AppIcon.Cloud, AppIcon.Handshake, AppIcon.SwapHoriz, AppIcon.LocalHospital, AppIcon.LocalBar, AppIcon.Star)</ID>
     <ID>MaxLineLength:IconPicker.kt$sportsLabel to listOf(AppIcon.DirectionsRun, AppIcon.FitnessCenter, AppIcon.SelfImprovement, AppIcon.DirectionsBike, AppIcon.SportsSoccer, AppIcon.SportsBasketball, AppIcon.SportsEsports)</ID>
     <ID>MaxLineLength:IconPicker.kt$studyLabel to listOf(AppIcon.MenuBook, AppIcon.School, AppIcon.Edit, AppIcon.Psychology, AppIcon.Flag, AppIcon.Lightbulb, AppIcon.PushPin, AppIcon.Note, AppIcon.Star)</ID>
-    <ID>MaxLineLength:IconPicker.kt$style</ID>
     <ID>MaxLineLength:IconPicker.kt$travelLabel to listOf(AppIcon.Flight, AppIcon.DirectionsCar, AppIcon.BeachAccess, AppIcon.DirectionsCarFilled, AppIcon.LocalShipping)</ID>
     <ID>MaxLineLength:IconPicker.kt$workLabel to listOf(AppIcon.Work, AppIcon.Payments, AppIcon.BusinessCenter, AppIcon.Build, AppIcon.Receipt, AppIcon.Devices, AppIcon.Code, AppIcon.PhoneAndroid)</ID>
     <ID>MaxLineLength:LifeItemDao.kt$LifeItemDao$suspend</ID>
@@ -90,15 +89,12 @@
     <ID>MaxLineLength:Migration5To6.kt$Migration5To6$db.query("SELECT title, username, passwordEncrypted, url, notes, category, createdAt, updatedAt FROM vault_entries")</ID>
     <ID>MaxLineLength:MomentDao.kt$MomentDao$@Query("SELECT * FROM moments WHERE (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%' OR location LIKE '%' || :query || '%' OR tags LIKE '%' || :query || '%') ORDER BY timestamp DESC")</ID>
     <ID>MaxLineLength:MomentDao.kt$MomentDao$@Query("SELECT * FROM moments WHERE (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%' OR tags LIKE '%' || :query || '%') ORDER BY timestamp DESC")</ID>
-    <ID>MaxLineLength:NotificationHelper.kt$NotificationHelper$.</ID>
     <ID>MaxLineLength:PinComponents.kt$return</ID>
     <ID>MaxLineLength:SettingsComponents.kt$Box</ID>
     <ID>MaxLineLength:SettingsComponents.kt$Row</ID>
-    <ID>MaxLineLength:SettingsComponents.kt$Row(modifier = mod.padding(vertical = 12.dp, horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, content = content)</ID>
     <ID>MaxLineLength:SettingsComponents.kt$Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)</ID>
     <ID>MaxLineLength:SettingsComponents.kt$Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:SettingsComponents.kt$if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)</ID>
-    <ID>MaxLineLength:SettingsComponents.kt$val mod = if (clickable != null) Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = clickable) else Modifier.fillMaxWidth()</ID>
     <ID>MaxLineLength:TimeAgo.kt$isSameYear(timestampMillis, now) -&gt; SimpleDateFormat(context.getString(R.string.date_format_display), Locale.getDefault()).format(Date(timestampMillis))</ID>
     <ID>MaxLineLength:TriggerEngine.kt$TriggerAction$CreateAutoLink : TriggerAction</ID>
     <ID>NestedBlockDepth:FieldContract.kt$DerivedEvaluator$private fun evalArithmetic(expr: String): Double?</ID>
@@ -107,9 +103,8 @@
     <ID>ReturnCount:FieldContract.kt$DerivedEvaluator$private fun evalArithmetic(expr: String): Double?</ID>
     <ID>ThrowsCount:EncryptedOpenHelperFactory.kt$EncryptedOpenHelperFactory.Companion$@Synchronized fun migrateIfPlaintext(context: Context, dbName: String, key: ByteArray): Boolean</ID>
     <ID>TooManyFunctions:BillDao.kt$BillDao</ID>
-    <ID>TooManyFunctions:DateUtils.kt$DateUtils</ID>
+    <ID>TooManyFunctions:CommonComponents.kt$com.palmnote.ui.components.CommonComponents.kt</ID>
     <ID>TooManyFunctions:PreferencesManager.kt$PreferencesManager</ID>
-    <ID>UnusedParameter:CommonComponents.kt$onSearch: () -&gt; Unit = {}</ID>
     <ID>UseCheckOrError:EncryptedOpenHelperFactory.kt$EncryptedOpenHelperFactory.Companion$throw IllegalStateException("加密库改名失败，恢复原库: $dbFile")</ID>
     <ID>UseCheckOrError:EncryptedOpenHelperFactory.kt$EncryptedOpenHelperFactory.Companion$throw IllegalStateException("明文库重命名失败，中止加密迁移: $dbFile")</ID>
     <ID>WildcardImport:AccountBookDao.kt$import androidx.room.*</ID>
@@ -151,9 +146,6 @@
     <ID>WildcardImport:FieldInputComponent.kt$import androidx.compose.material3.*</ID>
     <ID>WildcardImport:FieldInputComponent.kt$import androidx.compose.runtime.*</ID>
     <ID>WildcardImport:FocusRecordDao.kt$import androidx.room.*</ID>
-    <ID>WildcardImport:IconPicker.kt$import androidx.compose.foundation.layout.*</ID>
-    <ID>WildcardImport:IconPicker.kt$import androidx.compose.material3.*</ID>
-    <ID>WildcardImport:IconPicker.kt$import androidx.compose.runtime.*</ID>
     <ID>WildcardImport:ImagesInputComponent.kt$import androidx.compose.foundation.layout.*</ID>
     <ID>WildcardImport:ImagesInputComponent.kt$import androidx.compose.material3.*</ID>
     <ID>WildcardImport:ImagesInputComponent.kt$import androidx.compose.runtime.*</ID>
@@ -180,6 +172,7 @@
     <ID>WildcardImport:RatingInputComponent.kt$import androidx.compose.material3.*</ID>
     <ID>WildcardImport:RatingInputComponent.kt$import androidx.compose.runtime.*</ID>
     <ID>WildcardImport:RecurringTemplateDao.kt$import androidx.room.*</ID>
+    <ID>WildcardImport:RecurringTransferDao.kt$import androidx.room.*</ID>
     <ID>WildcardImport:SelectInputComponent.kt$import androidx.compose.material3.*</ID>
     <ID>WildcardImport:SelectInputComponent.kt$import androidx.compose.runtime.*</ID>
     <ID>WildcardImport:SkeletonScreen.kt$import androidx.compose.animation.core.*</ID>
@@ -192,7 +185,5 @@
     <ID>WildcardImport:TodoItemDao.kt$import androidx.room.*</ID>
     <ID>WildcardImport:UsageRecordDao.kt$import androidx.room.*</ID>
     <ID>WildcardImport:WalletDao.kt$import androidx.room.*</ID>
-    <ID>CyclomaticComplexMethod:CommonComponents.kt$@Composable fun CategoryPicker( selected: String, onSelected: (String) -&gt; Unit, categories: List&lt;CategoryItem&gt;, rows: Int = 2, columns: Int = 5, onManageCategories: (() -&gt; Unit)? = null, getDisplayName: ((String) -&gt; String)? = null, modifier: Modifier = Modifier )</ID>
-    <ID>TooManyFunctions:CommonComponents.kt$com.palmnote.ui.components.CommonComponents.kt</ID>
   </CurrentIssues>
 </SmellBaseline>

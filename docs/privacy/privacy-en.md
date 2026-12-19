@@ -1,16 +1,15 @@
 # Privacy Policy
 
 **App name**: PalmNote
-**Last updated**: October 18, 2026
+**Last updated**: December 19, 2026
 
-PalmNote is a fully local app. This document says one thing: **your data never leaves your device.**
+PalmNote stores its data on-device. This document says one thing: **your data stays on your device and is never uploaded.**
 
 ## 1. We Do Not Collect Data
 
-We collect nothing. PalmNote removes the network permission (INTERNET) in the manifest via
-`tools:node="remove"`, so it has no network capability at the OS level — there is no upload,
-no telemetry, no data reporting. The app contains no advertising, analytics or crash-reporting
-SDKs, and provides no account registration, because there is no server.
+We collect nothing. The app contains no advertising, analytics or crash-reporting SDKs and no account registration. Network is accessed only by two user-controlled features, and only transfer what those features need (no bill, item or note content):
+- Exchange rates: fetch rates from a public exchange-rate API (auto-update is off by default; you can also import a rate file manually)
+- Version check/download: access GitHub Releases to check for updates and download an APK on request (auto-check is off by default)
 
 ## 2. Data Processed On-Device When You Use Certain Features
 

@@ -22,10 +22,12 @@
 - [ ] `settings_about_version` 为格式串（`版本 %1$s`），版本值由 `BuildConfig.VERSION_NAME` 填充，**不再**写死在 `strings.xml`
 - [ ] 输出的 APK 文件名符合 `PalmNote-<version>.apk`（`app/build.gradle.kts` 的 `outputFileName` 自动生成）
 
-### 随包分发的发布元数据（三份资产/文档要同步）
+### 随包分发的发布元数据（资产与文档要同步）
 
 - [ ] `CHANGELOG.md` 已更新：`[Unreleased]` 收成 `[<version>] - <日期>`，新条目按 Added/Changed/Fixed/Security 分类
-- [ ] **应用内版本历史资产已重新生成**：`app/src/main/assets/changelog.txt` 必须与 `CHANGELOG.md` 同步（含新版本号与日期）。`ChangelogAssetTest` 会校验当前版本号同时出现在两者中，忘记同步即单测变红
+- [ ] **应用内版本历史资产已重新生成**：`app/src/main/assets/changelog.txt` 必须与 `CHANGELOG.md` 同步（含新版本号与日期）；`changelog_en.txt` 同步英文版。`ChangelogAssetTest` 会校验当前版本号同时出现在两者中，忘记同步即单测变红
+- [ ] **发布说明已同步**：`docs/release-notes/v<version>.md` 按 `CHANGELOG.md` 整理；`tools/release-local.sh` 与 `release.yml` 创建 Release 时优先读取它作为 GitHub Release 说明
+- [ ] **README 与安全文档已同步**：`README.md` / `README.en.md` 的下载亮点、功能清单、权限与已知限制，以及 `SECURITY.md` 的支持版本已按本版更新
 - [ ] `NOTICE` 与 `app/src/main/assets/NOTICE.txt` 保持**逐字节一致**（`NoticeConsistencyTest` 校验）；依赖有升级时两份都要改
 - [ ] `LICENSE` 与 `app/src/main/assets/LICENSE.txt` 逐字节一致（GPL-3.0 全文，`static_gate.py` 校验 sha256）
 
@@ -55,7 +57,7 @@
 ## 五、清理 & 环境
 
 - [ ] 本地构建前先 `./gradlew clean`，避免增量残留
-- [ ] JDK 版本与项目要求一致（本项目 JBR/17）
+- [ ] JDK 版本与项目要求一致（JBR/21，与 CI temurin 21 同步）
 - [ ] Android SDK / `compileSdk` / AGP 版本匹配
 - [ ] （可选）CI 干净环境构建：`assembleDebug assembleRelease` 冒烟通过
 
@@ -69,7 +71,7 @@
 ## 七、Manifest 检查
 
 - [ ] `applicationId` / 版本信息正确
-- [ ] 权限最小化（无多余敏感权限，本项目为离线应用）
+- [ ] 权限最小化（联网权限仅用于汇率更新与版本检查/下载，用户可在设置中关闭；其余均为本地功能所需）
 - [ ] `lintVital` 通过，无致命 manifest 错误（历史案例：WorkManager 依赖被混淆/移除时 `WorkManagerInitializer` 冲突）
 
 ## 八、测试
@@ -77,12 +79,17 @@
 - [ ] 单元测试通过：`./gradlew testDebugUnitTest`（含 Robolectric 迁移测试）
 - [ ] Room schema 与代码一致（CI 已自动校验 `app/schemas` / `core/schemas`）
 - [ ] **真机回归（release 包）：** 安装 release APK，走一遍核心流程——启动、账本、物品、生活、搜索、备份、应用锁、密码本（混淆后必须实测，debug 不混淆无法覆盖）
-- [ ] 升级路径：旧版本数据 → 新版本正常迁移
+- [ ] 小组件回归：四档尺寸（4×2 / 2×2 / 4×1 / 4×4）逐档添加一枚，桌面渲染与画廊预览一致；卡圆角 28dp 与自定义背景位图同形；金额隐私态遮蔽（金额/占比/涨跌一起藏）
+- [ ] 生活演示回归：开启演示 → 生活页各分类有示例（17 个可建模板）、统计页含「字段统计」聚合卡、生活 tab 横幅为互斥口径；关闭演示 → 示例清理、演示期自建记录毕业保留
+- [ ] 生活提醒回归：物品维护记录（更换日期 + 周期天数）到周期当天后跑一次每日检查 worker，通知真弹且同周期不重复（v1.4.x 起提醒类首次真机见弹窗）
+- [ ] 生日 v2 回归：编辑页粉稿全字段（日期巨字 / 人名 / 关系含自定义 / 提前量 / 礼物清单勾选与就地添加删除、空清单入口、暂存配图网格标「新礼物」/ 头像 / 生日照片相册 / 农历）；详情页 hero 徽标、清单行 ×N 徽标与缩略图大图、就地添加框对齐；列表淡粉卡倒计时徽标；分享卡徽标；深色主题下粉稿压浅色；备份恢复含头像与 images 目录
+- [ ] 纪念日 v2 回归：通用编辑表单出现关系 / 提前提醒 / 按农历重复字段且可编辑；存量纪念日记录打开编辑不报错（空值兼容）；列表卡倒计时徽标；提前量每条独立 + 农历反算的提醒真机见弹窗（与生日同口径）
+- [ ] MAP 回归：旅行计划「设底图」→ 图上添加/拖动/标注钉点 → 详情页钉点板展示；全程断网可用（零网络红线）
 
 ## 九、发布前最后核对（GitHub Releases）
 
 - [ ] APK 上传后，下载并验证：文件大小与本地一致、可正常安装（`packagelnfo is null` 说明 APK 损坏）
-- [ ] Release 标签 / 版本号 / 发布说明与 tag 对齐
+- [ ] Release 标签 / 版本号 / 发布说明与 tag 对齐（发布说明来自 `docs/release-notes/v<version>.md`，内容与 `CHANGELOG.md` 一致）
 - [ ] 确认上传的是**完整 APK**，不是残缺文件（历史教训：损坏 ZIP 上传后用户安装报 `packagelnfo is null`）
 
 ---

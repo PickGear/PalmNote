@@ -30,6 +30,14 @@ EXPECT_CERT_SHA256="b6a3a0605ef558949f652793d09014726488039de1c003612d91c919a800
 # 从 version catalog 推导版本号与 tag（清单「一、版本号」要求两者一致）
 VERSION="$(sed -n 's/^palmnote[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' gradle/libs.versions.toml)"
 [ -n "$VERSION" ] || { echo "✗ 读不到 gradle/libs.versions.toml 里的 palmnote 版本号" >&2; exit 1; }
+# GitHub 只发正式版（2026-10-23 定）：beta 只发内测群，不进 Release。
+# release.yml 用 !contains(github.ref_name, '-') 拦发布步骤；本地脚本没有 CI 的 tag 上下文，
+# 必须自己拦——否则 catalog 里是 beta 时，TAG="v$VERSION" 会把它直接建成正式 Release。
+case "$VERSION" in
+    *-*) echo "✗ 当前版本 $VERSION 是预发布版，本脚本只发正式版（beta 只发内测群）。" >&2
+         echo "  beta 出包请在 Android Studio 构建，不要走本脚本。" >&2
+         exit 1 ;;
+esac
 TAG="v$VERSION"
 RELEASE_APK="PalmNote-$VERSION.apk"
 APK="app/build/outputs/apk/release/$RELEASE_APK"
@@ -104,8 +112,15 @@ else
         gh release upload "$TAG" "$STAGE/$RELEASE_APK" "$STAGE/mapping.txt" "$STAGE/SHA256SUMS.txt" --clobber
     else
         # 新版本还没有 Release：由本脚本创建（tag 不存在时会一并创建并触发 release.yml 的构建冒烟）
-        gh release create "$TAG" "$STAGE/$RELEASE_APK" "$STAGE/mapping.txt" "$STAGE/SHA256SUMS.txt" \
-            --title "PalmNote $TAG" --generate-notes
+        # 发布说明优先读 docs/release-notes/<tag>.md，保持与仓库文档同步；没有则回退自动生成。
+        NOTES_FILE="docs/release-notes/$TAG.md"
+        if [ -f "$NOTES_FILE" ]; then
+            gh release create "$TAG" "$STAGE/$RELEASE_APK" "$STAGE/mapping.txt" "$STAGE/SHA256SUMS.txt" \
+                --title "PalmNote $TAG" --notes-file "$NOTES_FILE"
+        else
+            gh release create "$TAG" "$STAGE/$RELEASE_APK" "$STAGE/mapping.txt" "$STAGE/SHA256SUMS.txt" \
+                --title "PalmNote $TAG" --generate-notes
+        fi
     fi
 fi
 

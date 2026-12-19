@@ -1,14 +1,15 @@
 # Security Policy
 
-PalmNote 是一款纯本地应用，不联网、不发送用户数据。
-PalmNote is a fully local application — it does not connect to any network or send user data.
+PalmNote 数据保存在本机；仅汇率更新与 GitHub 版本检查/下载时访问网络，请求只发送币种、版本号等必要参数，均可由用户关闭。
+PalmNote stores data on-device. Network access is limited to exchange-rate updates and GitHub version checks/downloads, which send only necessary parameters such as currency and version number; both can be turned off by the user.
 
 ## 支持的版本 / Supported Versions
 
 | 版本 / Version | 支持状态 / Supported |
 |---------------|-------------------|
-| 1.4.x | ✅ |
-| 1.3.x | ✅ |
+| 1.5.x | ✅ |
+| 1.4.x | ❌ |
+| 1.3.x | ❌ |
 | < 1.3 | ❌ |
 
 ## 报告漏洞 / Reporting a Vulnerability
@@ -34,4 +35,4 @@ Please do not disclose security vulnerabilities in public issues.
 - **密码本 / Password Vault**: 字段级 AES-256-GCM 加密 + 独立主密码（密钥包裹模式）/ field-level AES-256-GCM with a separate master password (key wrapping)
 - **备份加密 / Backup Encryption**: AES-GCM + PBKDF2
 - **数据存储 / Data Storage**: 纯本地 Room 数据库 + DataStore / Local-only Room + DataStore
-- **网络权限 / Network**: 未声明 `INTERNET` 权限，应用无法联网 / No `INTERNET` permission declared — the app cannot access the network
+- **网络权限 / Network**: 仅用于汇率更新与 GitHub 版本检查/下载，请求只发送币种、版本号等必要参数 / Used only for exchange-rate updates and GitHub version checks/downloads; requests carry only necessary parameters such as currency and version number

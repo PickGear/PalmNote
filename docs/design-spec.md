@@ -298,11 +298,15 @@ val lifeColorPalette = listOf(
 
 ### 5.0 应用启动图标（launcher icon）
 
-**应用启动图标为项目原创矢量设计**（`res/drawable/ic_launcher_foreground.xml`），非第三方素材：
+**应用启动图标为项目原创矢量设计**（`res/drawable/ic_launcher_foreground_bw.xml` / `_wb` / `_wc`），非第三方素材：
 
-- 前景/背景配对变体：cyan-white（**默认**，`ic_launcher_background_cyan` + 白色前景）、
-  绿白、黑白、白黑四种风格，由 `AppIconManager` 通过 activity-alias 切换，
-  用户可在「通用设置 → 应用图标」选择
+- 前景/背景配对变体：青白（cyan-white，**默认**，`ic_launcher_background_cyan` + 白色前景
+  `ic_launcher_foreground_bw`）、白青（`ic_launcher_background` 白底 + 青前景
+  `ic_launcher_foreground_wc`）、黑白（`ic_launcher_background_bw` + 白前景）、
+  白黑（`ic_launcher_background` + 黑前景 `ic_launcher_foreground_wb`），由
+  `AppIconManager` 通过 activity-alias 切换，用户可在「通用设置 → 应用图标」选择。
+  旧的「绿白」样式已下线，老用户偏好值 `green_white` 归一化为白青
+  （alias 组件名仍为 `IconGreenWhite`，避免桌面图标消失）
 - 自适应图标（`mipmap-anydpi-v26`），无位图素材、无外部下载资源，不存在版权/授权问题
 
 （注：`AppIcon` 枚举基于 AndroidX `material-icons-extended` 的 Material Symbols 线性图标，Apache 2.0，用于应用内 UI，与启动图标无关。）
@@ -1509,9 +1513,12 @@ LifeScreen（动态 Section 渲染）  ← v4.6 蓝图，未实施
 > 为 **35 个枚举常量 / 34 个逻辑类型**：原子 26 + 复合 4（`CHECKLIST/TABLE/RANGE/PERSON`）+ 派生 4（`FORMULA/REMAINING/STREAK/ELAPSED`）。
 > `PERCENTAGE` 是 `PERCENT` 的旧别名，**仅为读取旧数据保留**，契约层两者同槽。
 > 原记的「当前实现 11 种」及「`SHORT_TEXT/SLIDER/URL/EMAIL/PHONE/COLOR/DURATION/TAG` 规划中」均已过时。
-> ⚠️ 但**表单控件并未覆盖全部类型**：`FieldInputComponent` 的 `when` 只显式接了
-> TEXT/NUMBER/DATE/BOOLEAN/SELECT/MULTI_SELECT/TIME/PERCENT/RATING 九类，
-> 其余（`DATETIME/SLIDER/COLOR/VIDEO/AUDIO/FILE/TABLE/RANGE` 等）一律 `else` 降级为普通文本框。
+> **✅ 表单控件已全覆盖（2026-11-10 复核）**：输入侧 `LifeCreateFieldKit` 显式接全部 31 个
+> 非派生类型——14 个单行控件（文本/数字/日期/时间/评分/开关等 Row）+ 各类型专属卡
+> （SELECT/TAG/MULTI_SELECT/PERCENT/SLIDER/COLOR/媒体/CHECKLIST·MAP·TABLE·RANGE/PERSON/RICH_TEXT）；
+> 四个派生类型（`FORMULA/REMAINING/STREAK/ELAPSED`）设计上零输入，详情页只读派生（`LifeDetailModel`）。
+> 详情渲染 35/35，卡片渲染按设计排除重内容型（TABLE/IMAGE/VIDEO/AUDIO/FILE 等）。
+> 旧 `FieldComponents.kt` 的「九类显式 + 其余降级文本框」口径已随重构作废。
 
 #### 15.3.1 统一 FieldType 枚举
 
@@ -1531,7 +1538,7 @@ enum class FieldType {
 
 > **红线：序列化名即存储名，只增不改不删**（改枚举名 = 静默丢掉存量数据）。
 > `PERCENTAGE` 已并入 `PERCENT`（§3.2），枚举值保留**只为读取旧数据**，契约层两者同槽。
-> ⚠️ 上表是**契约**，不等于表单控件：输入侧只显式覆盖九类，其余（`DATETIME/SLIDER/COLOR/VIDEO/AUDIO/FILE/TABLE/RANGE` 等）一律 `else` 降级为普通文本框（见 15.3 顶部注记）。
+> 上表是**契约**；三层覆盖现状见 15.3 顶部注记（2026-11-10 复核：输入侧 31 类型全量专属控件，派生 4 类零输入）。
 
 **变更要点：**
 
@@ -1616,29 +1623,40 @@ data class FieldConfig(
 
 #### 15.3.5 字段类型与 rendering 对照
 
+> **2026-11-10 全表重写，对齐当前实现**（控件名 = `LifeCreateFieldKit` / 显示侧 = `LifeDetailModel`）。
+> 历史表中 8 处「文本框（降级）」与 `FieldComponents.kt`/`FieldInputComponent.kt` 已不存在。
+
 | 类型 | 输入组件 | 显示组件 |
 |------|---------|---------|
-| TEXT | OutlinedTextField（多行） | 纯文本 |
-| SHORT_TEXT | 文本框（降级） | 纯文本 |
-| URL | 文本框（降级） | 链接样式（primary 色） |
-| EMAIL | 文本框（降级） | 链接样式 |
-| PHONE | 文本框（降级） | 链接样式 |
-| NUMBER | OutlinedTextField + Decimal 键盘 + 后缀单位 | 数值 + 单位（¥ 格式当 unit="元"） |
-| PERCENT | Slider 0-100 | 进度条 + 百分比 |
-| RATING | 5 星点击 | 5 星显示 |
-| SLIDER | 文本框（降级） | 值 + 单位 |
-| SELECT | ExposedDropdownMenu | 选项文字 |
-| MULTI_SELECT | Checkbox 列表 | 逗号分隔 |
-| BOOLEAN | CapsuleSwitch | ✓/✗ |
-| COLOR | 文本框（降级） | 色块 + HEX |
-| TAG | 文本框（降级） | Chips 排列 |
-| DATE | DatePickerDialog | yyyy-MM-dd |
-| TIME | TimePicker | HH:mm |
-| DURATION | OutlinedTextField | HH:MM:SS |
-| IMAGE | 系统相册/拍照 | 缩略图 Grid |
-| LOCATION | OutlinedTextField + Place 图标 | 纯文本 |
-
-> 派生类型（`FORMULA/REMAINING/STREAK/ELAPSED`）不进表单：详情页 / 列表卡 / 小组件由 `evalProgress` 派生只读展示；`MAP/VIDEO/AUDIO/FILE/DATETIME/RICH_TEXT` 的显示侧见 `LifeDetailModel`。
+| TEXT | InlineTextRow（单行） | 纯文本 / 长文段落 |
+| SHORT_TEXT | InlineTextRow | 纯文本 |
+| URL | InlineTextRow | 链接样式 |
+| EMAIL | InlineTextRow | 链接样式 |
+| PHONE | InlineTextRow | 链接样式 |
+| LOCATION | InlineTextRow | 纯文本 |
+| PERSON | PersonChipsField（chips） | 纯文本 |
+| NUMBER | NumberPillRow（min/max/step 生效） | 数值 + 单位（LifeNumFormat 千分位） |
+| CURRENCY | NumberPillRow | 金额（¥ + 千分位，LifeNumFormat.money） |
+| DURATION | NumberPillRow（原值无换算） | 数值 + 单位 |
+| PERCENT / PERCENTAGE | PercentSection | 百分比 |
+| RATING | RatingRow（5 星） | 5 星显示 |
+| SLIDER | SliderSection（min/max/step） | 值 + 单位 |
+| SELECT | SelectSection（心情/天气 emoji chips，其余 FlowChips；值→标签经 selectOptionLabel 本地化） | 选项文字（心情热力双语匹配） |
+| MULTI_SELECT | MultiSelectSection（chips 多选） | 逗号分隔 |
+| TAG | TagSection（chips） | Chips 排列 |
+| BOOLEAN | BoolRow（胶囊开关） | ✓/✗ |
+| DATE | DatePillRow（DatePicker，落库 ISO） | yyyy-MM-dd（毫秒/ISO 双兼容读取） |
+| DATETIME | DateTimePillRow | 日期 + 时间 |
+| TIME | TimePillRow | HH:mm（统计按分钟） |
+| COLOR | ColorSection（InlineColorPicker） | 色块 |
+| RICH_TEXT | FormTextField（多行） | 段落 |
+| IMAGE | MediaControl（相册/拍照，多图+标题） | 缩略图 Grid / 相册 Pager |
+| VIDEO / AUDIO / FILE | MediaControl | 媒体占位 |
+| CHECKLIST | CompoundControl（子项勾选） | 勾选统计 / 时间线 |
+| TABLE | CompoundControl（类型化列 `名:标签:类型`） | 明细表（带图带价，合计行） |
+| RANGE | CompoundControl（区间两端） | 区间展示 |
+| MAP | CompoundControl（GPX/KML 导入 + 轨迹抽稀） | 离线轨迹图（零网络，红线见 §14.5） |
+| FORMULA / REMAINING / ELAPSED / STREAK | 不进表单（零输入） | LifeDetailModel 只读派生（STREAK 取打卡连击聚合同源） |
 
 #### 15.3.6 模板编辑功能
 
@@ -1907,5 +1925,6 @@ MainActivity.onCreate()  (@AndroidEntryPoint)
 | **4.7** | **2026-07-28** | **取消模块化架构（PalmModule / ModuleRegistry / Tab 动态配置），底栏恢复为固定 4 Tab。新增模块均通过 Dashboard 卡片入口（不占 Tab）。删除第 17 章。** |
 | **5.0** | **2026-08-02** | **架构对齐当前实现：依赖注入回归 Hilt（手动 DI / AppContainer 已移除）；密码本 v1.3.0 已实现（feature/vault，字段级 AES-256-GCM + 独立主密码密钥包裹，DB v5 Migration4To5）；15.4 动态分类标注为规划中未实现；版本升 1.3.0。** |
 | **5.1** | **2026-08-02** | **安全与 OCR 升级：数据库 SQLCipher 全库加密（EncryptedOpenHelperFactory，明文库自动迁移）；OCR 引擎 ML Kit → PaddleOCR PP-OCRv6（OcrEngine 接口 + PaddleOcrEngine，ONNX Runtime 离线推理，模型打包 assets，release 仅 arm64-v8a）；APK 体积 86MB → 42.6MB。对齐修正：15.2 路由改类型安全路由（LifeRoute.kt）；15.3 FieldType 扩充标注为规划（当前 11 种）；INTERNET 权限标注预留未声明。** |
+| **5.3** | **2026-11-10** | **生活页打磨批次文档同步：15.3 表单控件覆盖口径更新为当前实现（31 非派生类型全量专属控件 + 4 派生零输入，「九类显式+其余降级」旧口径作废）；15.3.5 渲染对照表按 LifeCreateFieldKit / LifeDetailModel 全表重写（控件名与显示侧逐行对齐代码）。** |
 | **5.2** | **2026-11-03** | **对齐当前实现：密码本移除剪贴板自动清除（平台限制：后台/无焦点读不到剪贴板、输入法历史无法清除，保留 EXTRA_IS_SENSITIVE 标记）；新增关闭密码保护（convertToNoLock 原地降级，条目不重加密）与收藏；术语统一「密码」（注释、文案与隐私文档）；色彩注册 IncomeGreenLight #8FE8C0（彩底卡面收入色）；备份章节对齐三处目标/便携密钥/轮转；新增设置类页面组装约定（箭头=进下一层、立即执行=按钮）；§15 生活模块对齐（15.1 现状树补快捷添加条与那年今天回忆条，15.3 表单控件覆盖口径改为九类显式+其余降级、FieldConfig 同步至现行 19 字段、15.3.5 渲染对照表输入列对齐实际实现）；feature-vault.md 与 demo-mode-handoff.md 移出仓库（README 中英链接移除，历史条目去链保留提及）。** |
 | **5.2** | **2026-09-29** | **生活模块规范回写至 v1.40 现状（纯文档校准，未改代码）：§15.1 首页树（按 LifeScreen.kt）/ §15.2 路由（实际 11 个目的地）/ §15.3.1 FieldType（35 常量 / 34 逻辑类型）/ §6.12 与 §5.3.2 统计入口（顶栏图标）/ §5.3 AppIcon 零接线标注 / §6.5 生活页 FAB（自绘胶囊，StaggeredFabMenuItem 未使用）。v4.6 动态分类蓝图与 8 项展开式 FAB 均标注作废并保留历史。** |
