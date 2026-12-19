@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.palmnote.data.db.entity.Wallet
 import com.palmnote.domain.repository.WalletRepository
+import com.palmnote.ui.bills.DEFAULT_WALLET_QUICK_PRESET_IDS
 import com.palmnote.ui.widget.WidgetUpdateHelper
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -13,8 +14,15 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class WalletViewModel @Inject constructor(
-    private val walletRepository: WalletRepository
+    private val walletRepository: WalletRepository,
+    private val preferencesManager: com.palmnote.data.datastore.PreferencesManager
 ) : ViewModel() {
+
+    val baseCurrency: StateFlow<String> = preferencesManager.baseCurrency
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "CNY")
+
+    val quickPresetIds: StateFlow<List<String>> = preferencesManager.walletQuickPresetIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DEFAULT_WALLET_QUICK_PRESET_IDS)
 
     val wallets: StateFlow<List<Wallet>> = walletRepository.getAllWallets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -26,8 +34,19 @@ class WalletViewModel @Inject constructor(
     val creditCardDebt: StateFlow<Long?> = walletRepository.getTotalCreditCardBalance()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /** 总览卡资产分布（按类型折算本位币；无数据/金额为 0 时为空，不展示分布条）。 */
+    val walletDistribution: StateFlow<List<com.palmnote.domain.util.WalletDistribution.Slice>> =
+        walletRepository.getWalletDistribution()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun getWalletByIdFlow(walletId: Long): Flow<Wallet?> =
         walletRepository.getWalletByIdFlow(walletId)
+
+    fun setQuickPresetIds(ids: List<String>) {
+        viewModelScope.launch {
+            preferencesManager.setWalletQuickPresetIds(ids)
+        }
+    }
 
     fun addWallet(wallet: Wallet) {
         viewModelScope.launch {

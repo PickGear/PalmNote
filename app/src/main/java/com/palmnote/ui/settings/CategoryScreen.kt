@@ -1,36 +1,111 @@
 package com.palmnote.ui.settings
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.hilt.navigation.compose.hiltViewModel
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.palmnote.app.R
 import com.palmnote.data.db.entity.CategoryConfig
-import com.palmnote.ui.asset.assetCategoryItems
-import com.palmnote.ui.components.*
-import com.palmnote.ui.theme.*
+import com.palmnote.ui.components.AppBottomSheet
+import com.palmnote.ui.components.AppDialog
+import com.palmnote.ui.components.COMPACT_DRAG_HANDLE_PADDING
+import com.palmnote.ui.components.CapsuleSwitch
+import com.palmnote.ui.components.ColorPalettePicker
+import com.palmnote.ui.components.CompactTopAppBar
+import com.palmnote.ui.components.CropPurpose
+import com.palmnote.ui.components.CustomIconImage
+import com.palmnote.ui.components.EmptyState
+import com.palmnote.ui.components.hasCustomIconImage
+import com.palmnote.ui.components.ImageCropDialog
+import com.palmnote.ui.components.FormFieldLabel
+import com.palmnote.ui.components.FormInputField
+import com.palmnote.ui.components.FormSaveButton
+import com.palmnote.ui.components.FormTonalButton
+import com.palmnote.ui.components.IdentityPreviewCard
+import com.palmnote.ui.components.IconPickerGrid
+import com.palmnote.ui.components.ModuleCard
+import com.palmnote.ui.components.PreviewChip
+import com.palmnote.ui.components.SlidingSegmentedOption
+import com.palmnote.ui.components.SlidingSegmentedToggle
+import com.palmnote.ui.components.getCategoryName
+import com.palmnote.ui.theme.AccentOrange
+import com.palmnote.ui.theme.ErrorLight
+import com.palmnote.ui.theme.InfoBlue
+import com.palmnote.ui.theme.StatusActive
+import com.palmnote.ui.components.toComposeColor
+import java.io.File
 
 private fun getPresetDisplayName(name: String, context: android.content.Context): String =
     if (com.palmnote.ui.asset.assetCategoryItems.any { it.name == name })
-        com.palmnote.ui.components.getCategoryName(name, context)
+        getCategoryName(name, context)
     else name
 
 private data class PendingPresetData(
@@ -39,41 +114,6 @@ private data class PendingPresetData(
     val colorHex: String,
     val enabled: Boolean
 )
-
-@Composable
-private fun CustomCategoryDetailDialog(
-    entry: CategoryEntry,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AppDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(entry.name, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(entry.color.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                        Icon(entry.icon, null, modifier = Modifier.size(28.dp), tint = entry.color)
-                    }
-                    Column {
-                        Text(entry.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(if (entry.isEnabled) stringResource(R.string.cat_enabled) else stringResource(R.string.cat_disabled), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider()
-                Text(stringResource(R.string.cat_custom_detail_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDelete) { Text(stringResource(R.string.delete), color = ErrorLight) }
-                TextButton(onClick = onEdit) { Text(stringResource(R.string.cat_edit), color = AccentOrange) }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cat_close), fontWeight = FontWeight.Bold) } }
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,6 +147,10 @@ fun CategoryScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    // 详情弹层里「类型」一栏的展示名，跟着当前页签走
+    val currentTypeLabel = stringResource(
+        state.categoryTypes[state.selectedTypeIndex.coerceIn(0, state.categoryTypes.lastIndex)].labelResId
+    )
 
     // VM 的一次性操作反馈（如改名撞名拦截）走 Snackbar 呈现
     LaunchedEffect(Unit) {
@@ -147,86 +191,85 @@ fun CategoryScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
         ) {
-            ScrollableTabRow(
-                selectedTabIndex = state.selectedTypeIndex,
-                containerColor = MaterialTheme.colorScheme.background,
-                edgePadding = 16.dp,
-                divider = {}
-            ) {
-                state.categoryTypes.forEachIndexed { index, type ->
-                    Tab(
-                        selected = state.selectedTypeIndex == index,
-                        onClick = { viewModel.selectType(index) },
-                        text = {
-                            Text(
-                                text = stringResource(type.labelResId),
-                                fontWeight = if (state.selectedTypeIndex == index) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    )
-                }
-            }
+            SlidingSegmentedToggle(
+                options = state.categoryTypes.map {
+                    SlidingSegmentedOption(label = stringResource(it.labelResId))
+                },
+                selectedIndex = state.selectedTypeIndex,
+                onSelect = { viewModel.selectType(it) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            )
 
-            // 预设分类展开态：必须挂在 item 外（item 内的 remember 会随滚动出屏而重置）
-            val presetsExpanded = rememberSaveable { mutableStateOf(false) }
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (state.presetEntries.isNotEmpty()) {
-                    item(key = "preset_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.cat_preset_section),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary)
-                            if (state.presetEntries.size > 5) {
-                                TextButton(onClick = { presetsExpanded.value = !presetsExpanded.value }) {
-                                    Icon(
-                                        if (presetsExpanded.value) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                        null, modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    Text(if (presetsExpanded.value) stringResource(R.string.cat_collapse) else stringResource(R.string.cat_all_count, state.presetEntries.size),
-                                        color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                        val displayPresets = if (presetsExpanded.value) state.presetEntries else state.presetEntries.take(5)
+                    item(key = "preset_section") {
                         Column {
-                            displayPresets.forEach { entry ->
-                                PresetCategoryItem(
-                                    entry = entry,
-                                    onClick = { detailPreset = entry },
-                                    onToggleEnabled = { viewModel.togglePresetEnabled(entry.key) }
-                                )
-                                Spacer(Modifier.height(8.dp))
+                            // 分类页不做折叠：分组标题只是标题，内容全部直出，避免“看起来还有一层”的入口
+                            CategorySectionTitle(
+                                text = stringResource(R.string.cat_preset_section),
+                                color = InfoBlue,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                            ModuleCard(
+                                tint = MaterialTheme.colorScheme.surface,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                state.presetEntries.forEachIndexed { index, entry ->
+                                    CategoryRow(
+                                        icon = entry.icon,
+                                        accent = entry.color,
+                                        name = getPresetDisplayName(entry.name, context),
+                                        enabled = entry.isEnabled,
+                                        iconImage = entry.iconImage,
+                                        onClick = { detailPreset = entry },
+                                        onToggleEnabled = { viewModel.togglePresetEnabled(entry.key) }
+                                    )
+                                    if (index != state.presetEntries.lastIndex) {
+                                        CategoryDivider()
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
                 if (state.customEntries.isNotEmpty()) {
-                    item {
-                        Text(stringResource(R.string.cat_custom_section),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.padding(bottom = 4.dp))
-                    }
-                    items(state.customEntries.size, key = { state.customEntries[it].key }) { index ->
-                        val entry = state.customEntries[index]
-                        CustomCategoryItem(
-                            entry = entry,
-                            onClick = { detailCustom = entry },
-                            onToggleEnabled = {
-                                entry.configId?.let { viewModel.toggleCategoryEnabled(it) }
+                    item(key = "custom_section") {
+                        Column {
+                            CategorySectionTitle(
+                                text = stringResource(R.string.cat_custom_section),
+                                color = AccentOrange,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                            ModuleCard(
+                                tint = MaterialTheme.colorScheme.surface,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                state.customEntries.forEachIndexed { index, entry ->
+                                    CategoryRow(
+                                        icon = entry.icon,
+                                        accent = entry.color,
+                                        name = entry.name,
+                                        enabled = entry.isEnabled,
+                                        iconImage = entry.iconImage,
+                                        onClick = { detailCustom = entry },
+                                        onToggleEnabled = {
+                                            entry.configId?.let { viewModel.toggleCategoryEnabled(it) }
+                                        }
+                                    )
+                                    if (index != state.customEntries.lastIndex) {
+                                        CategoryDivider()
+                                    }
+                                }
                             }
-                        )
+                        }
                     }
                 }
 
@@ -235,31 +278,35 @@ fun CategoryScreen(
                         EmptyState(
                             icon = Icons.Outlined.Category,
                             title = stringResource(R.string.category_manage_empty_title),
-                            subtitle = stringResource(R.string.category_manage_empty_hint)
+                            subtitle = stringResource(R.string.category_manage_empty_hint),
+                            actionText = stringResource(R.string.category_manage_add),
+                            onActionClick = { editingCustom = null; showAddSheet = true }
                         )
                     }
                 }
-                item { Spacer(Modifier.height(80.dp)) }
             }
         }
     }
 
     detailPreset?.let { entry ->
-        PresetCategoryDetailDialog(
+        PresetCategoryDetailSheet(
             entry = entry,
+            typeLabel = currentTypeLabel,
             onEdit = { editingPreset = entry; detailPreset = null },
             onDismiss = { detailPreset = null }
         )
     }
 
     detailCustom?.let { entry ->
-        CustomCategoryDetailDialog(
+        CustomCategoryDetailSheet(
             entry = entry,
+            typeLabel = currentTypeLabel,
             onEdit = {
                 entry.configId?.let { id ->
                     val config = CategoryConfig(
                         id = id, type = state.currentType, name = entry.name,
                         icon = entry.configIcon ?: com.palmnote.ui.theme.AppIcon.Restaurant,
+                        iconImage = entry.iconImage,
                         color = "#%02X%02X%02X".format(
                             (entry.color.red * 255).toInt(),
                             (entry.color.green * 255).toInt(),
@@ -319,9 +366,10 @@ fun CategoryScreen(
     }
 
     if (showAddSheet) {
-        CategoryEditBottomSheet(
+        CategoryEditSheet(
             category = editingCustom,
             type = state.currentType,
+            typeLabel = currentTypeLabel,
             checkNameConflict = { name ->
                 // 只改图标/颜色时不该被「历史同名」拦住：名字没变就跳过预检
                 val original = editingCustom?.name
@@ -332,6 +380,12 @@ fun CategoryScreen(
                 }
             },
             onSave = { category ->
+                val oldIconImage = editingCustom?.iconImage.orEmpty()
+                val deleteOldIcon = {
+                    if (oldIconImage.isNotBlank() && oldIconImage != category.iconImage) {
+                        runCatching { File(oldIconImage).delete() }
+                    }
+                }
                 if (editingCustom != null) {
                     val nameChanged = editingCustom?.name != category.name
                     if (nameChanged) {
@@ -343,11 +397,13 @@ fun CategoryScreen(
                                 showMatchPrompt = true
                             } else {
                                 viewModel.updateCategory(category)
+                                deleteOldIcon()
                                 showAddSheet = false
                             }
                         }
                     } else {
                         viewModel.updateCategory(category)
+                        deleteOldIcon()
                         showAddSheet = false
                     }
                 } else {
@@ -445,7 +501,14 @@ fun CategoryScreen(
                             if (isPreset) {
                                 pendingPresetData?.let { viewModel.savePresetOverride(it.key, it.name, it.colorHex, it.enabled); editingPreset = null }
                             } else if (isEdit) {
-                                pendingSaveCategory?.let { viewModel.updateCategory(it) }
+                                // 命中「分类名被使用」弹窗后确认：与直存分支同样清理被替换的旧自定义图标
+                                pendingSaveCategory?.let { payload ->
+                                    val oldIconImage = editingCustom?.iconImage.orEmpty()
+                                    viewModel.updateCategory(payload)
+                                    if (oldIconImage.isNotBlank() && oldIconImage != payload.iconImage) {
+                                        runCatching { File(oldIconImage).delete() }
+                                    }
+                                }
                             } else {
                                 pendingSaveCategory?.let { viewModel.addCategory(it) }
                             }
@@ -473,7 +536,7 @@ fun CategoryScreen(
             text = { Text(stringResource(R.string.category_manage_delete_confirm, categoryToDeleteSnapshot.name)) },
             confirmButton = {
                 TextButton(onClick = { viewModel.deleteCategory(categoryToDeleteSnapshot.id); showDeleteDialog = false }) {
-                    Text(stringResource(R.string.delete), color = ErrorLight)
+                    Text(stringResource(R.string.delete), color = ErrorLight, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.cancel)) } }
@@ -482,122 +545,314 @@ fun CategoryScreen(
 }
 
 @Composable
-private fun PresetCategoryItem(
-    entry: CategoryEntry,
-    onClick: () -> Unit,
-    onToggleEnabled: () -> Unit
-) {
-    val context = LocalContext.current
-    val displayName = getPresetDisplayName(entry.name, context)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+private fun CategorySectionTitle(text: String, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(color)
         )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun CategoryDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 60.dp, end = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    )
+}
+
+@Composable
+private fun CategoryRow(
+    icon: ImageVector,
+    accent: Color,
+    name: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onToggleEnabled: () -> Unit,
+    iconImage: String = ""
+) {
+    // 启停切换时颜色渐变 180ms：开关有滑块动画，底色/图标跟着走才不突兀
+    val iconTint by animateColorAsState(
+        targetValue = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "categoryIconTint"
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = if (enabled) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(180),
+        label = "categoryBadgeBg"
+    )
+    val nameAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.5f,
+        animationSpec = tween(180),
+        label = "categoryNameAlpha"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() }
+            ) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            if (hasCustomIconImage(iconImage)) {
+                CustomIconImage(
+                    path = iconImage,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (enabled) 1f else 0.45f)
+                )
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                    tint = iconTint
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = name,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = nameAlpha),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(10.dp))
+        CapsuleSwitch(
+            checked = enabled,
+            onCheckedChange = { onToggleEnabled() },
+            checkedTrackColor = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+private fun CategorySheetHeader(
+    icon: ImageVector,
+    accent: Color,
+    title: String,
+    subtitle: String,
+    statusText: String,
+    statusColor: Color,
+    iconImage: String = ""
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (hasCustomIconImage(iconImage)) {
+                CustomIconImage(path = iconImage, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(statusColor.copy(alpha = 0.13f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = statusText,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor
+                    )
+                }
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategorySheetAction(
+    icon: ImageVector,
+    label: String,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = color.copy(alpha = 0.10f),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(MaterialTheme.shapes.medium).background(
-                    if (entry.isEnabled) entry.color.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(entry.icon, null, modifier = Modifier.size(20.dp),
-                    tint = if (entry.isEnabled) entry.color else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(displayName,
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium,
-                    color = if (entry.isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                Text(stringResource(R.string.cat_preset_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            }
-            CapsuleSwitch(
-                checked = entry.isEnabled,
-                onCheckedChange = { onToggleEnabled() },
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = color
             )
         }
     }
 }
 
 @Composable
-private fun CustomCategoryItem(
-    entry: CategoryEntry,
-    onClick: () -> Unit,
-    onToggleEnabled: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        )
+private fun CategoryMetaCard(typeLabel: String, sourceLabel: String) {
+    ModuleCard(
+        tint = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(MaterialTheme.shapes.medium).background(
-                    if (entry.isEnabled) entry.color.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(entry.icon, null, modifier = Modifier.size(20.dp),
-                    tint = if (entry.isEnabled) entry.color else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(entry.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium,
-                    color = if (entry.isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-            }
-            CapsuleSwitch(
-                checked = entry.isEnabled,
-                onCheckedChange = { onToggleEnabled() },
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-            )
-        }
+        CategoryMetaRow(label = stringResource(R.string.bill_type), value = typeLabel)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        CategoryMetaRow(label = stringResource(R.string.category_source_label), value = sourceLabel)
     }
 }
 
 @Composable
-private fun PresetCategoryDetailDialog(
+private fun CategoryMetaRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(text = label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun PresetCategoryDetailSheet(
     entry: CategoryEntry,
+    typeLabel: String,
     onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val displayName = getPresetDisplayName(entry.name, context)
-    AppDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(displayName, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(entry.color.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                        Icon(entry.icon, null, modifier = Modifier.size(28.dp), tint = entry.color)
-                    }
-                    Column {
-                        Text(displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(if (entry.isEnabled) stringResource(R.string.cat_enabled) else stringResource(R.string.cat_disabled), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider()
-                Text(stringResource(R.string.cat_preset_detail_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEdit) { Text(stringResource(R.string.cat_edit), color = AccentOrange) }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cat_close), fontWeight = FontWeight.Bold) } }
-    )
+    val statusColor = if (entry.isEnabled) StatusActive else MaterialTheme.colorScheme.onSurfaceVariant
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        CategorySheetHeader(
+            icon = entry.icon,
+            accent = entry.color,
+            title = displayName,
+            subtitle = "",
+            statusText = stringResource(if (entry.isEnabled) R.string.cat_enabled else R.string.cat_disabled),
+            statusColor = statusColor,
+            iconImage = entry.iconImage
+        )
+        CategoryMetaCard(
+            typeLabel = typeLabel,
+            sourceLabel = stringResource(R.string.cat_preset_section)
+        )
+        CategorySheetAction(
+            icon = Icons.Outlined.Edit,
+            label = stringResource(R.string.cat_edit),
+            color = InfoBlue,
+            onClick = onEdit
+        )
+        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.cat_close), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun CustomCategoryDetailSheet(
+    entry: CategoryEntry,
+    typeLabel: String,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val statusColor = if (entry.isEnabled) StatusActive else MaterialTheme.colorScheme.onSurfaceVariant
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        CategorySheetHeader(
+            icon = entry.icon,
+            accent = entry.color,
+            title = entry.name,
+            subtitle = "",
+            statusText = stringResource(if (entry.isEnabled) R.string.cat_enabled else R.string.cat_disabled),
+            statusColor = statusColor,
+            iconImage = entry.iconImage
+        )
+        CategoryMetaCard(
+            typeLabel = typeLabel,
+            sourceLabel = stringResource(R.string.cat_custom_section)
+        )
+        CategorySheetAction(
+            icon = Icons.Outlined.Edit,
+            label = stringResource(R.string.cat_edit),
+            color = InfoBlue,
+            onClick = onEdit
+        )
+        CategorySheetAction(
+            icon = Icons.Outlined.DeleteOutline,
+            label = stringResource(R.string.delete),
+            color = ErrorLight,
+            onClick = onDelete
+        )
+        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.cat_close), fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -619,50 +874,102 @@ private fun PresetCategoryEditSheet(
     var colorHex by remember { mutableStateOf(defaultHex) }
     var nameError by remember { mutableStateOf<String?>(null) }
     val nameRequiredError = stringResource(R.string.cat_name_required)
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val accent = colorHex.toComposeColor(entry.color)
 
     AppBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        dragHandlePadding = COMPACT_DRAG_HANDLE_PADDING
     ) {
-        Text(stringResource(R.string.cat_edit_preset_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.cat_edit_preset_desc, localizedName),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = stringResource(R.string.cat_edit_preset_title),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                Icons.Filled.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = stringResource(R.string.cat_edit_preset_desc, localizedName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(value = name, onValueChange = { name = it; nameError = null },
-            label = { Text(stringResource(R.string.cat_field_name)) },
-            modifier = Modifier.fillMaxWidth(), isError = nameError != null, supportingText = nameError?.let { { Text(it) } },
-            shape = MaterialTheme.shapes.medium, singleLine = true)
+        // 实时预览：改名称 / 颜色时当场可见
+        IdentityPreviewCard(
+            accent = accent,
+            title = name.trim().ifBlank { stringResource(R.string.cat_untitled) },
+            titlePlaceholder = name.isBlank(),
+            badge = { badgeColor ->
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(badgeColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(entry.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+            },
+            trailing = { chipColor -> PreviewChip(text = stringResource(R.string.cat_preset_label), color = chipColor) }
+        )
 
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.cat_field_color), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(4.dp))
-        ColorPicker(selectedColor = colorHex, onColorSelected = { colorHex = it })
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FormFieldLabel(stringResource(R.string.cat_field_name))
+            FormInputField(
+                value = name,
+                onValueChange = { name = it; nameError = null },
+                placeholder = stringResource(R.string.cat_name_placeholder),
+                error = nameError,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+            )
+        }
 
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.cat_reset_default))
-            }
-            Button(onClick = {
-                if (name.isBlank()) { nameError = nameRequiredError; return@Button }
-                val saveName = if (name.trim() == localizedName) entry.name else name.trim()
-                onSave(saveName, colorHex, entry.isEnabled)
-            }, modifier = Modifier.weight(1f), enabled = name.isNotBlank()) {
-                Text(stringResource(R.string.cat_save))
-            }
+        Text(
+            text = stringResource(R.string.cat_field_color),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        ColorPalettePicker(selectedColor = colorHex, onColorSelected = { colorHex = it })
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            FormTonalButton(
+                text = stringResource(R.string.cat_reset_default),
+                onClick = onReset,
+                modifier = Modifier.weight(1f)
+            )
+            FormSaveButton(
+                onClick = {
+                    if (name.isBlank()) {
+                        nameError = nameRequiredError
+                        return@FormSaveButton
+                    }
+                    val saveName = if (name.trim() == localizedName) entry.name else name.trim()
+                    onSave(saveName, colorHex, entry.isEnabled)
+                },
+                enabled = name.isNotBlank(),
+                text = stringResource(R.string.cat_save),
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun CategoryEditBottomSheet(
+private fun CategoryEditSheet(
     category: CategoryConfig?,
     type: String,
+    typeLabel: String,
     checkNameConflict: (suspend (String) -> Boolean)? = null,
     onSave: (CategoryConfig) -> Unit,
     onDismiss: () -> Unit
@@ -670,38 +977,140 @@ private fun CategoryEditBottomSheet(
     var name by remember { mutableStateOf(category?.name ?: "") }
     var icon by remember { mutableStateOf(category?.icon ?: com.palmnote.ui.theme.AppIcon.Restaurant) }
     var color by remember { mutableStateOf(category?.color ?: "#4285F4") }
+    // 用户上传的自定义图标（本地路径）；非空且文件存在时优先于内置图标显示
+    var iconImage by remember { mutableStateOf(category?.iconImage?.takeIf { hasCustomIconImage(it) }.orEmpty()) }
+    var pendingIconCropUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val customIconPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) pendingIconCropUri = uri
+    }
+    pendingIconCropUri?.let { uri ->
+        ImageCropDialog(
+            sourceUri = uri,
+            purpose = CropPurpose.CATEGORY_ICON,
+            onCancel = { pendingIconCropUri = null },
+            onDone = { path ->
+                pendingIconCropUri = null
+                val old = iconImage
+                val persisted = category?.iconImage.orEmpty()
+                iconImage = path
+                if (old.isNotBlank() && old != path && old != persisted) runCatching { File(old).delete() }
+            }
+        )
+    }
+    fun clearCustomIconImage() {
+        val old = iconImage
+        if (old.isNotBlank() && old != category?.iconImage.orEmpty()) runCatching { File(old).delete() }
+        iconImage = ""
+    }
     var nameError by remember { mutableStateOf<String?>(null) }
     val nameRequiredError = stringResource(R.string.cat_name_required)
     val nameConflictError = stringResource(R.string.category_name_exists)
     val scope = rememberCoroutineScope()
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val accent = color.toComposeColor(MaterialTheme.colorScheme.primary)
 
     AppBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
+        onDismissRequest = {
+            // 取消保存时回收本次裁剪产生、尚未入库的临时图标，避免孤儿文件
+            val current = iconImage
+            if (current.isNotBlank() && current != category?.iconImage.orEmpty()) {
+                runCatching { File(current).delete() }
+            }
+            onDismiss()
+        },
+        heightFraction = 0.9f,
+        dragHandlePadding = COMPACT_DRAG_HANDLE_PADDING
     ) {
-        Text(if (category != null) stringResource(R.string.cat_edit_category) else stringResource(R.string.cat_add_category), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            text = if (category != null) {
+                stringResource(R.string.cat_edit_category)
+            } else {
+                stringResource(R.string.cat_add_category)
+            },
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
 
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(value = name, onValueChange = { name = it; nameError = null }, label = { Text(stringResource(R.string.cat_field_name)) },
-            modifier = Modifier.fillMaxWidth(), isError = nameError != null, supportingText = nameError?.let { { Text(it) } },
-            shape = MaterialTheme.shapes.medium, singleLine = true)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 实时预览：名称 / 图标 / 颜色改动即时可见
+            IdentityPreviewCard(
+                accent = accent,
+                title = name.trim().ifBlank { stringResource(R.string.cat_untitled) },
+                titlePlaceholder = name.isBlank(),
+                badge = { badgeColor ->
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(badgeColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (hasCustomIconImage(iconImage)) {
+                            CustomIconImage(path = iconImage, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Icon(icon.imageVector, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+                        }
+                    }
+                },
+                trailing = { chipColor -> PreviewChip(text = typeLabel, color = chipColor) }
+            )
 
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.cat_field_icon), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
-        IconPickerGrid(selectedIcon = icon, onSelected = { icon = it })
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FormFieldLabel(stringResource(R.string.cat_field_name))
+                FormInputField(
+                    value = name,
+                    onValueChange = { name = it; nameError = null },
+                    placeholder = stringResource(R.string.cat_name_placeholder),
+                    error = nameError,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
 
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.cat_field_color), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
-        ColorPicker(selectedColor = color, onColorSelected = { color = it })
+            Text(
+                text = stringResource(R.string.cat_field_icon),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            IconPickerGrid(
+                selectedIcon = icon,
+                onSelected = {
+                    icon = it
+                    clearCustomIconImage()
+                },
+                visibleRows = 4,
+                customImage = iconImage,
+                onPickCustomImage = {
+                    customIconPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            )
 
-        Spacer(Modifier.height(16.dp))
-        AppSaveButton(
+            Text(
+                text = stringResource(R.string.cat_field_color),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            ColorPalettePicker(selectedColor = color, onColorSelected = { color = it })
+            Spacer(Modifier.height(2.dp))
+        }
+
+        FormSaveButton(
             onClick = {
-                if (name.isBlank()) { nameError = nameRequiredError; return@AppSaveButton }
+                if (name.isBlank()) {
+                    nameError = nameRequiredError
+                    return@FormSaveButton
+                }
                 val payload = CategoryConfig(
-                    id = category?.id ?: 0L, type = type, name = name.trim(), icon = icon,
+                    id = category?.id ?: 0L,
+                    type = type,
+                    name = name.trim(), icon = icon,
+                    iconImage = iconImage,
                     color = color, sortOrder = category?.sortOrder ?: 0, isDefault = category?.isDefault ?: false,
                     isEnabled = category?.isEnabled ?: true
                 )
@@ -719,7 +1128,8 @@ private fun CategoryEditBottomSheet(
                     }
                 }
             },
-            enabled = name.isNotBlank()
+            enabled = name.isNotBlank(),
+            text = stringResource(R.string.cat_save)
         )
     }
 }

@@ -40,7 +40,9 @@ data class CategoryEntry(
     val isPreset: Boolean,
     val isEnabled: Boolean,
     val configId: Long? = null,
-    val configIcon: com.palmnote.ui.theme.AppIcon? = null
+    val configIcon: com.palmnote.ui.theme.AppIcon? = null,
+    /** 自定义上传图标（本地文件路径）；空串 = 用内置矢量图标 [icon]。 */
+    val iconImage: String = ""
 )
 
 @Stable
@@ -102,7 +104,8 @@ class CategoryViewModel @Inject constructor(
                     isPreset = false,
                     isEnabled = config.isEnabled,
                     configId = config.id,
-                    configIcon = config.icon
+                    configIcon = config.icon,
+                    iconImage = config.iconImage
                 )
             }
 
