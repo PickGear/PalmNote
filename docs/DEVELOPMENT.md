@@ -2386,16 +2386,15 @@ fun vaultEntryCard_hasCorrectSemantics() {
 ls screenshots/zh/
 ls screenshots/en/
 
-# 需要检查的文件（2026-10-25 起，带生活条目的 6 张已撤出跟踪，只留本地）：
-# - dashboard.jpg      → 净资产、月度收支是否为真实数据
-# - asset_list.jpg     → 物品列表是否有真实物品
-# - bill_calendar.jpg  → 日历中是否有真实账单
-# - bill_stats.jpg     → 统计报表是否有真实金额
-# - life_template_manage.jpg → 模板管理（纯功能演示，无个人条目）
+# 需要检查的文件（2026-12-19 起为 1.5.0 界面截图，需为演示 / 模拟数据）：
+# - dashboard.jpg     → 净资产、月度收支是否为模拟数据
+# - items.jpg / items_list.jpg / item_detail.jpg → 物品列表与详情是否为示例物品
+# - bills.jpg         → 账单列表是否为示例账单
+# - life.jpg          → 生活页是否为演示模式示例数据
+# - add_entry.jpg / add_item.jpg / select_account.jpg 等表单页不得出现真实账号、姓名或金额
 # 仍在跟踪的截图里不得出现真实纪念日、家人称谓、真实金额与账单
-# - bill_import.jpg    → 导入 / 导出枢纽页是否露出真实账单文件/账号信息
-# 注：life.jpg / life_board_* / life_stats 等旧生活页截图已移出仓库并写入 .gitignore（仅本机留档，
-# fresh clone 不存在）；仍跟踪的 asset_grid / settings_mine 等同样要求模拟数据。
+# 注：life_board_* / life_stats 等旧生活页截图仍写入 .gitignore（仅本机留档）；
+# 仓库内所有截图同样要求模拟数据。
 ```
 
 **脱敏规则：**

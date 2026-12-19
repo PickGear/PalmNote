@@ -1,15 +1,17 @@
-以下是调整后的完整 **PalmNote 设计规范 v5.2**：
+以下是调整后的完整 **PalmNote 设计规范 v6.0**：
 
 ---
 
 # PalmNote 设计规范
 
-> v5.2 | 2026-09-29 | Material3 + Jetpack Compose | 纯本地存储 | Hilt DI
+> v6.0 | 2026-12-19 | Material3 + Jetpack Compose | 纯本地存储 | Hilt DI
 > 本规范涵盖全局设计系统 + 生活模块 + 密码本模块专属规范。生活模块以 `[Life]` 标记，密码本模块以 `[Vault]` 标记。
+>
+> **v6.0 变更说明（对齐 1.5.0 现状）：** §6.12 底栏第 3 个 Tab 文案「账本」→「账单」；§8 权限表按 `AndroidManifest.xml` 重写（`INTERNET` / `ACCESS_NETWORK_STATE` 已声明，仅用于汇率更新与 GitHub 版本检查；`REQUEST_INSTALL_PACKAGES` 用于应用内更新安装；OCR 与 PaddleOCR / ONNX Runtime / OpenCV 已移除）；§12 补充 1.5.0 记一笔改版要点；§15.1 生活首页按 v10 看板（`LifeHomeBoard.kt`）重写；§15.2 路由更正为 10 个目的地、`LifeCreateRecord` 改按 `templateId`；§16 更新备份 / 网络现状；新增 §十七 汇总 1.5.0 新增与改版模块。**注：1.5.0 发布说明标注生活页与桌面小组件尚未完成、暂不可用，相关状态以发布说明为准。**
 >
 > **v5.2 变更说明：** 生活模块规范**回写至 v1.40 现状**（纯文档校准，未改一行代码）。§15.1 首页树按 `LifeScreen.kt` 重写（v4.6 动态分类蓝图作废，保留为历史）；§15.2 路由按 `LifeRoute.kt` 更正为实际 11 个目的地（原稿 13 个目的地名全部作废）；§15.3.1 `FieldType` 枚举更正为 35 常量 / 34 逻辑类型；§6.12 与 §5.3.2 `BarChart` 行的统计入口改为「顶栏图标」；§5.3 标注「`AppIcon` 规范在、生活模块零接线」；§6.5 标注生活页 FAB 为自绘胶囊、`StaggeredFabMenuItem` 全仓未使用。依据：本轮回写时逐条对照代码的审计记录 §7 / §12.4（第 37、42 项）；现状以代码为准（`LifeScreen.kt` / `LifeRoute.kt`）。
 >
-> **v5.1 变更说明：** 安全与 OCR 升级——**数据库 SQLCipher 全库加密**（`EncryptedOpenHelperFactory`，明文库自动迁移）；**OCR 引擎由 ML Kit 替换为 PaddleOCR PP-OCRv6**（`OcrEngine` 接口抽象 + `PaddleOcrEngine`，ONNX Runtime 离线推理，模型打包 assets，release 仅 arm64-v8a）。**对齐修正：15.2 路由改为类型安全路由（`LifeRoute.kt`，`@Serializable`）；15.3 FieldType 标注 19 种扩充为规划蓝图（当前 11 种）；15.1/6.12 动态分类与 15.4 规划标注一致；INTERNET 权限标注预留未声明。**
+> **v5.1 历史变更说明：** 安全与 OCR 升级——**数据库 SQLCipher 全库加密**（`EncryptedOpenHelperFactory`，明文库自动迁移）；**OCR 引擎由 ML Kit 替换为 PaddleOCR PP-OCRv6**（`OcrEngine` 接口抽象 + `PaddleOcrEngine`，ONNX Runtime 离线推理，模型打包 assets，release 仅 arm64-v8a）。**（该 OCR 链路已于 1.4.2–1.5.0 整体下线，本节仅作历史记录。）**
 >
 > **v5.0 变更说明：** 架构对齐当前实现——依赖注入从手动 DI（AppContainer）回归 **Hilt**（KSP 编译期）；密码本模块 v1.3.0 已实现（`feature/vault`，字段级 AES-256-GCM + 独立主密码密钥包裹，DB v5 Migration4To5）；15.4 动态分类标注为规划中（当前 `LifeTemplate.category` 保持 `String`）；版本号升 1.3.0。
 >
@@ -575,18 +577,18 @@ Card(
 | 类型 | 尺寸 | 颜色 | 使用页面 |
 |------|------|------|---------|
 | 标准 `FloatingActionButton` | 56dp | 模块级页面用模块身份色，app 级页面用 `primary` | 记账、物品、生活各二级页 |
-| 扩展 `ExtendedFloatingActionButton` | 含文字 | 同上 | 物品、账本、生活（自绘胶囊同色） |
+| 扩展 `ExtendedFloatingActionButton` | 含文字 | 同上 | 物品、账单、生活（自绘圆角矩形同色） |
 | 圆角 | large（16dp） | — | 全部 |
 | 位置 | 右下角，距底部 16dp，距右侧 16dp | — | — |
 | 阴影 | Material3 默认（约 6dp） | — | — |
 
 #### `[Life]` FAB（生活页）
 
-> **⚠️ 与上表的差异（v1.40 现状，2026-09-29 核对；2026-10-04 颜色修订）**：生活页**不用** Material `FloatingActionButton` /
-> `ExtendedFloatingActionButton`，也**不使用 `StaggeredFabMenuItem`**（全仓 0 命中）。
-> 实际是**自绘**的「+ 新建」胶囊：`Box` + `combinedClickable` + `background(colorScheme.primary, RoundedCornerShape(16.dp))`
-> （原为写死的 `ModuleLife` 粉，按本节"动作色跟主题"规则修订），
-> 内含 `Icons.Filled.Add` 与文案，**无交错动画、无 0.3f 遮罩**。
+> **现状（1.5.0 核对，2026-12-15 改版）**：生活页**不用** Material `FloatingActionButton` /
+> `ExtendedFloatingActionButton`（它不支持长按），也**不使用 `StaggeredFabMenuItem`**（全仓 0 命中）。
+> 实际是**自绘**的圆角矩形「+ 新建」按钮：`Box` + `combinedClickable` + 56dp 高 + `MaterialTheme.shapes.large` +
+> `background(ModuleLife)`，内含 24dp `Icons.Filled.Add`、12dp 间距与 `labelLarge Medium` 文案，
+> 横 16dp 内边距，与物品 / 账单页 ExtendedFAB 同款；**无交错动画、无 0.3f 遮罩**。
 
 交互：
 
@@ -713,7 +715,7 @@ Card(
 |-----|------|--------|----------|
 | 首页 | `dashboard` | ModuleHome `#0891B2` | 26dp |
 | 物品 | `asset` | InfoBlue `#4285F4` | 22dp |
-| 账本 | `bill` | AccentOrange `#FF8C42` | 24dp |
+| 账单 | `bill` | AccentOrange `#FF8C42` | 24dp |
 | 生活 | `life` | ModuleLife `#C2185B` | 24dp |
 
 #### 尺寸规范
@@ -742,7 +744,7 @@ Card(
 
 当用户处于生活模块内部页面（分类页、模板列表页、详情页等）时，底部导航栏保持全局 4-Tab 结构不变，"生活" Tab 保持选中态。**生活模块内部不替换底部导航栏。**
 
-生活主页（LifeScreen）的内容区域**没有**模块内部二级导航：顶栏三图标（统计 / 搜索 / 模板管理）+ **三张分类卡**（计划 / 时间 / 记录，硬编码分类）+ 今日看板 + 待办卡 + FAB。点分类卡进入 `LifeCategoryDetail(category)` 二级页。**（v4.6 的「可折叠动态分类入口」已随 v1.40 首页回退作废，详见 15.1。）**
+生活主页（LifeScreen）的内容区域**没有**模块内部二级导航：顶栏（标题 + 统计 / 搜索 / 模板管理三图标）之下是 v10 首屏看板（日期行、周历条、生活管理分类入口、逾期提示条、今日安排、生活事件、最近记录）+ FAB「+ 新建」。点分类入口进入 `LifeCategoryDetail(category)` 二级页。**（v1.40 的「三张分类卡 + 今日看板 + 快捷添加条 + 待办卡」与 v4.6 动态分类入口均已作废，详见 §15.1。）**
 
 ### 6.13 TopAppBar
 
@@ -1169,23 +1171,18 @@ ModuleCard     → 12dp(卡) + 16dp(行) = 28dp，且随行数变化
 
 ## 八、权限请求
 
-| 权限 | 触发时机 | UI 流程 |
-|------|---------|---------|
-| `WRITE_CALENDAR` | 开启「同步纪念日到系统日历」 | 开关 → 弹窗说明 → 系统权限弹窗 → 授权后开启 |
+按 `app/src/main/AndroidManifest.xml` 现状（1.5.0）：未申请相机、存储与位置权限——选图走系统 Photo Picker / SAF，图片裁剪本地完成；应用内不申请 `ACCESS_FINE_LOCATION`（生活模块无自动定位，`location` 字段为文本）。
 
-`[Life]` 补充：
+| 权限 | 用途 | 触发时机 / UI 流程 |
+|------|------|--------------------|
+| `INTERNET`、`ACCESS_NETWORK_STATE` | 汇率更新（ExchangeRate-API）与 GitHub 版本检查 / 下载 | 仅在用户于「币种与汇率 / 检查更新」发起联网操作时使用；汇率更新可在设置切换为手动维护，应用无云同步、无账号体系 |
+| `REQUEST_INSTALL_PACKAGES` | 应用内下载新版本后拉起系统安装器 | 用户确认下载并点击安装时触发 |
+| `READ_CALENDAR`、`WRITE_CALENDAR` | 生日 / 纪念日同步到系统日历 | 打开「同步到系统日历」开关 → 说明弹窗 → 系统权限弹窗 → 授权后写入 |
+| `POST_NOTIFICATIONS` | 记账提醒、预算提醒、订阅 / 待办通知（Android 13+ 运行时权限） | 首次开启通知类开关时请求 |
+| `SCHEDULE_EXACT_ALARM` | 定时提醒准点触发 | 系统设置页按需引导 |
+| `RECEIVE_BOOT_COMPLETED` | 重启后恢复提醒调度 | 无常驻弹窗 |
 
-| 权限 | 触发时机 | UI 流程 |
-|------|---------|---------|
-| `ACCESS_FINE_LOCATION` | **规划中**：生活日记获取位置 | 首次使用日记时 → 弹窗说明 → 系统权限弹窗 → 授权后自动获取 |
-
-> **说明：** 位置权限仅用于日记自动获取位置名称和经纬度。天气和温度由用户手动选择/输入，不依赖网络。当前版本（v1.3.0）**未声明** `ACCESS_FINE_LOCATION` 权限，无定位功能；`location` 字段目前为手动填写的文本，自动定位为后续版本规划。
-
-`[Vault]` 补充（云服务为 v2.x 预留设计，当前未实现）：
-
-| 权限 | 触发时机 | UI 流程 |
-|------|---------|---------|
-| `INTERNET` | **预留**：用户首次在设置中开启云服务（AI 或云备份） | 云服务总开关 → 说明弹窗（数据流向说明） → 启用。当前版本（v1.3.0）**未声明** `INTERNET` 权限，应用无法联网；仅在后续版本实现云服务并按需声明后使用 |
+> **说明：** `[Vault]` 无独立联网权限用途，密码本数据仅保存在本机（含独立加密库）；1.5.0 起已移除截图识别记账（OCR）及 PaddleOCR / ONNX Runtime / OpenCV 原生库，应用不再包含离线 OCR 引擎。
 
 ---
 
@@ -1299,6 +1296,14 @@ ModuleCard     → 12dp(卡) + 16dp(行) = 28dp，且随行数变化
 | 订阅记录扣费金额 | 同上 |
 
 > **说明：** "复用记账键盘"指的是复用记账页的金额输入方式（`KeyboardType.Decimal` 系统数字键盘 + 格式化逻辑），不是复用某个自定义键盘组件代码。
+
+**1.5.0 记一笔改版要点（2026-12-19 对齐）：**
+
+- 顶部为「支出 / 收入 / 转账」三段切换；金额区与账户卡合并为一张卡（金额 + 币种选择 + 账户卡，卡面按账户品牌色，转账时左右两张账户卡并带余额摘要）。
+- 内置计算器（顶部结果 / 底部键盘，支持 `+ - × ÷` 与百分比），金额输入不再依赖系统键盘。
+- 转账支持手续费；跨币种转账按汇率折算并显示两侧金额。
+- 账户选择改为底部弹层（堆叠卡 / 列表两种视图，可按分组筛选），选中即回到表单；分类、日期时间、更多信息（商家 / 地点 / 备注 / 图片等）分区排布，图片入口复用统一裁剪页（§6.18）。
+- 底部固定主色「保存」按钮（全宽、随主题包主色），表单视觉组件由 FormKit 统一提供。
 
 ---
 
@@ -1432,30 +1437,34 @@ LifeMoodAngry = Color(0xFFE53935)   // 生气
 
 ### 15.1 生活主页（LifeScreen）
 
-> **⛔ v1.40 首页回退（2026-09-23，用户看真机截图后裁决）：本节原有的 v4.6 动态分类蓝图已作废，不再实施。**
-> 下方「现状」树按代码核对（`app/src/main/java/com/palmnote/ui/life/LifeScreen.kt`）。
+> **2026-12-19 对齐 1.5.0：生活首页为 v10 首屏看板**（2026-11-20 定稿，实现见 `LifeHomeBoard.kt`；`LifeScreen.kt` 只保留壳层：顶栏 / 搜索态 / 创建面板 / 月历浮层）。
+> 下方「现状」树按代码与真机截图核对；v1.40 与 v4.6 的首页蓝图均已作废，保留在文末历史区。
 
-**现状（v1.40 起）**
+**现状（1.5.0 / v10 看板）**
 
 ```
-LifeScreen
-├── CompactTopAppBar
-│   ├── 标题「生活」displaySmall / Bold / ModuleLife（搜索态换成 ModuleSearchBar + 取消按钮）
-│   └── 右侧三图标（onSurfaceVariant）：统计 Outlined.BarChart · 搜索 Outlined.Search · 模板管理 Outlined.GridView
-├── 三张分类卡（计划 / 时间 / 记录）：计数走真实 category，非动态分类
-├── 今日看板：周历点选 / 展开月历 + 逾期置顶红色区 + 一键推迟到今天
-│   ├──「📋 今日安排 · M月d日 周X」分类 chip 时间序列表
-│   ├── 快捷添加条（QuickAddBar）：一句话记一笔，解析日期/时间落到待办模板，结果转 snackbar（成功可撤销）
-│   └──「⏳ 那年今天 · N 条」胶囊（默认收起一行，点击展开粉彩回忆条，点条目进详情）
-├── 待办卡（待安排）：未完成清单 take 4 + 逾期计数
-└── FAB：自绘「+ 新建」胶囊（**不是** Material FAB）
-    ├── 单击 → ModalBottomSheet 模板宫格（分类筛选 chip + 搜索 + 模板卡）
+LifeScreen（壳层：LifeScreen.kt）
+├── LifeTopBar：标题「生活」+ 右侧三图标（统计 / 搜索 / 模板管理）
+├── LifeHomeBoard（首屏看板：LifeHomeBoard.kt）
+│   ├── 日期行：选中日期 + 「今天」徽标，点击打开月历浮层 DatePickerSheet（本月 / 近三月 / 今年 / 自定义）
+│   ├── 周历条（WeekStripRow）：周切换 + 每日圆点标记（calendarDayMap）
+│   ├── 生活管理：计划 / 时间 / 记录 三张分类入口（计数走真实 category）
+│   ├── 逾期提示条：有逾期时显示，点「立即处理」进 LifeFullList(OVERDUE)
+│   ├── 今日安排：选中日条目时间序列表（可就地勾选完成），「查看全部」进 LifeFullList(AGENDA)
+│   ├── 生活事件：生日 / 纪念日倒计时卡片
+│   └── 最近记录：最近更新的条目，「查看全部」进完整列表
+├── 搜索态：LifeSearchContent（顶栏切换，可搜条目正文 snippet）
+├── 创建面板：FabSheet（模板宫格 + 分类筛选 + 上次记录读数）
+└── FAB「+ 新建」圆角矩形（56dp、ModuleLife 底、加号 + 文字，与物品 / 账单页同款）：
+    ├── 单击 → FabSheet 模板选择
     └── 长按 → 直达上次使用的模板表单（未选过则退化为单击）
 ```
 
-> **分类不是动态的**：仍是硬编码三分类（`计划`/`时间`/`记录`），按模板 `category` 值分组，**没有** `life_categories` 表。点分类卡进入 `LifeCategoryDetail(category)` 二级页。
-> **派生链未变**：`LifeCalendarViewModel` 仍派生 `boardRows` / `scheduledItems` / `markedDates` / `overdueItems` / `todoItems` / `categoryCounts`，演示感知互斥。
-> 创建面板会过滤掉 `isSpecial` 的系统型模板；搜索框常驻（见 §6.5）。
+- 日期上下文统一：日期行 / 周历条 / 今日安排 / 逾期共用同一 `selectedDate`（持久化）；月历浮层确认后才生效。
+- 分类仍为硬编码三分类（`计划` / `时间` / `记录`），**没有** `life_categories` 表；点分类入口进入 `LifeCategoryDetail(category)`。
+- 数据仍由 `LifeCalendarViewModel` 派生（`boardRows` / `scheduledItems` / `calendarDayMap` / `overdueItems` 等），演示感知互斥；搜索不再常驻，点顶栏搜索图标进入。
+- 1.5.0 同步加入：生日粉色主题、目标管理（目标列表 / 新建编辑）、字段库 8 项常用预设等。
+- ⚠️ 1.5.0 发布说明标注生活页功能尚未完成、暂不可正常使用；状态以发布说明为准。
 
 #### `[Life]` 分类详情页（CategoryDetailScreen，2026-10-04 重设计）
 
@@ -1483,27 +1492,26 @@ LifeScreen（动态 Section 渲染）  ← v4.6 蓝图，未实施
 ### 15.2 路由定义
 
 `[Life]` 模块内嵌 NavHost，使用类型安全路由（`app/src/main/java/com/palmnote/ui/life/LifeRoute.kt`，`@Serializable`）。
-**以下为 v1.40 实际存在的 11 个目的地**（路由类名**不带** `Route` 后缀）：
+**以下为 1.5.0 实际存在的 10 个目的地**（路由类名**不带** `Route` 后缀）：
 
 ```kotlin
 @Serializable data object LifeHome                                    // 生活主页
 @Serializable data class LifeDetail(val itemId: Long)                 // 条目详情
-@Serializable data class LifeDayRead(val dateKey: String)             // 单日回读（ISO yyyy-MM-dd）
 @Serializable data object LifeStats                                   // 统计页
 @Serializable data object LifeMonthlyReview                           // 月度 / 年度回顾
 @Serializable data class LifeCategoryDetail(val category: String)     // 分类详情（计划 / 时间 / 记录）
-@Serializable data class LifeFullList(val mode: String, val dateEpochDay: Long = 0L) // 逾期 / 今日安排 / 待安排共用一页
+@Serializable data class LifeFullList(val mode: String, val dateEpochDay: Long? = null) // 逾期 / 今日安排 / 待安排共用一页
 @Serializable data object LifeTemplateManage                          // 模板管理
 @Serializable data class LifeTemplateEdit(val templateId: Long = 0L)  // 模板编辑器（0 = 新建）
 @Serializable data object LifeFieldLibrary                            // 字段库全屏页
-@Serializable data class LifeCreateRecord(val templateIconKey: String, val itemId: Long = 0L) // 记录填写（itemId > 0 = 编辑）
+@Serializable data class LifeCreateRecord(val templateId: Long = 0L, val itemId: Long = 0L) // 记录填写（itemId > 0 = 编辑）
 ```
 
-> **与旧稿的差异（原稿的 13 个目的地已全部作废）**：
-> - 类名不同：没有 `LifeHomeRoute` / `LifeTemplateRoute` / `LifeItemRoute` / `LifeCreateRoute` / `LifeEditRoute` 这些名字；
+> **与 v1.40 稿的差异**：
+> - `LifeDayRead`（单日回读）已移除，首屏日期上下文由 `selectedDate` 在 LifeScreen 内维护；
+> - `LifeCreateRecord` 改为按 **templateId** 传参（不再使用 `templateIconKey`：图标是显示属性、可撞车，id 才是身份）；
 > - 专注 / 打卡 / 心情 / 日记 / 待办 / 报告 / 成就**都没有独立路由** —— 它们都是**模板**，统一走 `LifeDetail` + `LifeCreateRecord`；
-> - 「全部」三视图（今天 / 日历 / 全部）随 v1.40 退役，取而代之的是 `LifeFullList` 的三种 `mode`（OVERDUE / AGENDA / UNSCHEDULED）；
-> - `LifeCategoryManage`（分类管理）随动态分类蓝图一并作废，未实现。
+> - `LifeFullList` 的三种 `mode` 为 OVERDUE / AGENDA / UNSCHEDULED；`LifeCategoryManage` 未实现；目标管理归属生活模块内既有模板体系，无独立路由。
 
 ### 15.3 模板字段类型系统
 
@@ -1845,7 +1853,9 @@ categories.forEach { category ->
 | 导航 | Navigation Compose（fade 动画） |
 | 图表 | Compose Canvas 自绘（无第三方库） |
 | 状态管理 | ViewModel + StateFlow |
-| 备份 | AES-GCM + PBKDF2（本地 ZIP 备份） |
+| 备份 | AES-GCM + PBKDF2（本地 ZIP 备份，含便携密钥 `db_key.txt`；可选密码整包加密） |
+| 网络 | 仅汇率更新（ExchangeRate-API）与 GitHub 版本检查 / 下载；均可在设置关闭，无云同步 / 无账号 |
+| 已移除 | 截图识别记账（OCR）、PaddleOCR / ONNX Runtime / OpenCV 原生库（1.4.2–1.5.0 下线） |
 | 后台任务 | WorkManager |
 | 序列化 | Kotlinx Serialization |
 | 农历 | Lunar |
@@ -1907,6 +1917,23 @@ MainActivity.onCreate()  (@AndroidEntryPoint)
 }
  
 ---
+
+## 十七、1.5.0 新增与改版模块（2026-12-19 对齐）
+
+本节汇总 1.5.0 界面与交互现状，细节以代码和发布说明（`docs/release-notes/v1.5.0.md`）为准：
+
+- **账户与钱包**：账户支持分组、堆叠 / 平铺 / 列表视图切换、自定义卡面背景与品牌矢量图标、用途标签与预设快捷槽位；账户详情为全屏页（卡面 + 余额操作 + 本月收支 / 趋势 + 最近账单 + 账户信息）。
+- **多币种与汇率**：本位币设置、币种与汇率管理页；汇率可手动录入、导入或联网更新（ExchangeRate-API，可在设置关闭）；跨币种账户与转账按汇率折算。
+- **记一笔**：见 §12 的 1.5.0 改版要点；金额 + 账户合并卡、计算器、支出 / 收入 / 转账、转账手续费、跨币种、账户选择底部弹层（堆叠卡 / 列表）。
+- **周期转账与预算**：周期转账规则管理（账户 / 金额 / 周期 / 下次执行）；预算为「长期模板」（§6.19），首页预算卡与预算通知口径不变。
+- **物品**：物品卡片样式预览页（小图浅底 / 无面板、大图、自适应大图、沉浸大图、列表）；物品详情重做（头部 + 属性 + 维护记录）；添加 / 编辑物品页重构（预览卡、分类色板、图标选择、日期 / 周期字段）；维护周期到期提醒与归档逻辑。
+- **表单与图片**：FormKit 统一表单视觉（实时预览卡、8 列色板、统一图标选择器、固定主色保存栏）；所有上传位统一走裁剪页（§6.18），支持自定义上传图标（账本 / 分类 / 钱包）。
+- **生活模块**：见 §15.1 / §15.2；新增生日粉色主题、目标管理、字段库 8 项常用预设。
+- **演示模式与设置**：演示模式为独立示例数据空间（切换 / 退出 / 清除，真实数据与演示数据互斥）；设置新增「币种与汇率」「检查更新」，移除首启动隐私同意拦截页与独立用户服务协议；应用图标保留青白 / 白青 / 黑白 / 白黑四套（§5.0）。桌面小组件快捷入口第 5 格由「密码」改为「净资产」，密码本入口仍为 Dashboard 卡片。
+- **桌面小组件**：十族四档、画廊式添加页、每实例背景 / 透明度、配色覆盖，视觉与实现见 `docs/widgets/spec.html` 与 `docs/widgets/implementation.md`。**1.5.0 发布说明标注桌面小组件与生活页尚未完成、暂不可正常使用。**
+- **已移除**：截图识别记账（OCR）及 PaddleOCR / ONNX Runtime / OpenCV 原生库；应用不再包含离线 OCR 引擎。
+
+---
  
 | 版本 | 日期 | 内容 |
 |------|------|------|
@@ -1928,3 +1955,4 @@ MainActivity.onCreate()  (@AndroidEntryPoint)
 | **5.3** | **2026-11-10** | **生活页打磨批次文档同步：15.3 表单控件覆盖口径更新为当前实现（31 非派生类型全量专属控件 + 4 派生零输入，「九类显式+其余降级」旧口径作废）；15.3.5 渲染对照表按 LifeCreateFieldKit / LifeDetailModel 全表重写（控件名与显示侧逐行对齐代码）。** |
 | **5.2** | **2026-11-03** | **对齐当前实现：密码本移除剪贴板自动清除（平台限制：后台/无焦点读不到剪贴板、输入法历史无法清除，保留 EXTRA_IS_SENSITIVE 标记）；新增关闭密码保护（convertToNoLock 原地降级，条目不重加密）与收藏；术语统一「密码」（注释、文案与隐私文档）；色彩注册 IncomeGreenLight #8FE8C0（彩底卡面收入色）；备份章节对齐三处目标/便携密钥/轮转；新增设置类页面组装约定（箭头=进下一层、立即执行=按钮）；§15 生活模块对齐（15.1 现状树补快捷添加条与那年今天回忆条，15.3 表单控件覆盖口径改为九类显式+其余降级、FieldConfig 同步至现行 19 字段、15.3.5 渲染对照表输入列对齐实际实现）；feature-vault.md 与 demo-mode-handoff.md 移出仓库（README 中英链接移除，历史条目去链保留提及）。** |
 | **5.2** | **2026-09-29** | **生活模块规范回写至 v1.40 现状（纯文档校准，未改代码）：§15.1 首页树（按 LifeScreen.kt）/ §15.2 路由（实际 11 个目的地）/ §15.3.1 FieldType（35 常量 / 34 逻辑类型）/ §6.12 与 §5.3.2 统计入口（顶栏图标）/ §5.3 AppIcon 零接线标注 / §6.5 生活页 FAB（自绘胶囊，StaggeredFabMenuItem 未使用）。v4.6 动态分类蓝图与 8 项展开式 FAB 均标注作废并保留历史。** |
+| **6.0** | **2026-12-19** | **对齐 1.5.0 现状：底栏 Tab「账本」→「账单」；§8 权限表按 AndroidManifest 重写（INTERNET / ACCESS_NETWORK_STATE / REQUEST_INSTALL_PACKAGES 等，OCR 与 PaddleOCR / ONNX / OpenCV 已移除）；§12 补充 1.5.0 记一笔改版；§15.1 生活首页 v10 看板（LifeHomeBoard.kt）；§15.2 路由更正为 10 个目的地、LifeCreateRecord 改按 templateId；§16 更新备份 / 网络现状；新增 §十七 汇总 1.5.0 新增与改版模块（账户钱包 / 多币种汇率 / 周期转账 / 物品卡片样式 / FormKit / 演示模式 / 检查更新 / 小组件文档指针）。** |

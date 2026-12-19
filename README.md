@@ -18,23 +18,23 @@
 <table>
   <tr>
     <td align="center"><b>首页</b></td>
-    <td align="center"><b>物品管理</b></td>
-    <td align="center"><b>记账</b></td>
+    <td align="center"><b>物品</b></td>
+    <td align="center"><b>添加物品</b></td>
   </tr>
   <tr>
     <td><img src="screenshots/zh/dashboard.jpg" width="240"></td>
-    <td><img src="screenshots/zh/asset_list.jpg" width="240"></td>
-    <td><img src="screenshots/zh/bill_calendar.jpg" width="240"></td>
+    <td><img src="screenshots/zh/items.jpg" width="240"></td>
+    <td><img src="screenshots/zh/add_item.jpg" width="240"></td>
   </tr>
   <tr>
-    <td align="center"><b>统计报表</b></td>
-    <td align="center"><b>生活模块</b></td>
-    <td align="center"><b>导入 / 导出</b></td>
+    <td align="center"><b>账单</b></td>
+    <td align="center"><b>记一笔</b></td>
+    <td align="center"><b>生活</b></td>
   </tr>
   <tr>
-    <td><img src="screenshots/zh/bill_stats.jpg" width="240"></td>
-    <td><img src="screenshots/zh/life_template_manage.jpg" width="240"></td>
-    <td><img src="screenshots/zh/bill_import.jpg" width="240"></td>
+    <td><img src="screenshots/zh/bills.jpg" width="240"></td>
+    <td><img src="screenshots/zh/add_entry.jpg" width="240"></td>
+    <td><img src="screenshots/zh/life.jpg" width="240"></td>
   </tr>
 </table>
 
@@ -217,7 +217,7 @@ PalmNote 遵循最小权限原则，申请的全部权限如下：
 
 ## 已知限制
 
-PalmNote 数据全部保存在本机，以下限制是「本地优先」设计的直接代价，使用前请知悉：
+PalmNote 的数据全部保存在本机，不设云端账户与同步服务。以下限制与这一设计方式有关，使用前请知悉：
 
 - **生活页与桌面小组件尚未完成**：当前 v1.5.0 中生活页功能与桌面小组件仍处于开发中，暂不能正常使用，请等待后续更新。
 - **本机是唯一副本**：卸载应用或清除数据后记录无法找回，没有云端可以恢复。

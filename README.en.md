@@ -19,22 +19,22 @@ A **local-first** life tracking app that combines expense tracking, item managem
   <tr>
     <td align="center"><b>Dashboard</b></td>
     <td align="center"><b>Items</b></td>
-    <td align="center"><b>Bills</b></td>
+    <td align="center"><b>Add Item</b></td>
   </tr>
   <tr>
     <td><img src="screenshots/en/dashboard.jpg" width="240"></td>
-    <td><img src="screenshots/en/asset_list.jpg" width="240"></td>
-    <td><img src="screenshots/en/bill_calendar.jpg" width="240"></td>
+    <td><img src="screenshots/en/items.jpg" width="240"></td>
+    <td><img src="screenshots/en/add_item.jpg" width="240"></td>
   </tr>
   <tr>
-    <td align="center"><b>Reports</b></td>
+    <td align="center"><b>Bills</b></td>
+    <td align="center"><b>Add Entry</b></td>
     <td align="center"><b>Life</b></td>
-    <td align="center"><b>Import / Export</b></td>
   </tr>
   <tr>
-    <td><img src="screenshots/en/bill_stats.jpg" width="240"></td>
-    <td><img src="screenshots/en/life_template_manage.jpg" width="240"></td>
-    <td><img src="screenshots/en/bill_import.jpg" width="240"></td>
+    <td><img src="screenshots/en/bills.jpg" width="240"></td>
+    <td><img src="screenshots/en/add_entry.jpg" width="240"></td>
+    <td><img src="screenshots/en/life.jpg" width="240"></td>
   </tr>
 </table>
 
@@ -217,7 +217,7 @@ Import/export of bills, backups and crash logs all go through the system file pi
 
 ## Known Limitations
 
-PalmNote stores all data locally on your device; the following limitations are the direct cost of its local-first design:
+PalmNote keeps all data on your device and has no cloud account or sync service. The limitations below follow from this design; please read them before use:
 
 - **Life page and widgets are not finished yet**: in v1.5.0 the Life page features and home-screen widgets are still under development and cannot be used normally yet; please wait for a future update.
 - **This device is the only copy**: records cannot be recovered after uninstalling or clearing data — there is no cloud.
