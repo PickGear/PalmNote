@@ -115,7 +115,7 @@ open class LifeCounterWidgetProvider : ScopedWidgetProvider() {
             context.applicationContext,
             WidgetEntryPoint::class.java
         )
-        val includeDemo = entryPoint.preferencesManager().lifeDemoMode.first()
+        val includeDemo = entryPoint.preferencesManager().demoMode.first()
         val templates = entryPoint.lifeTemplateDao().getAllVisibleTemplates().first()
             .filter { it.getKind() == LifeTemplateKind.GOAL }
         val all = templates.flatMap { template ->
@@ -164,7 +164,7 @@ open class LifeCounterWidgetProvider : ScopedWidgetProvider() {
             context.applicationContext,
             WidgetEntryPoint::class.java
         )
-        val includeDemo = entryPoint.preferencesManager().lifeDemoMode.first()
+        val includeDemo = entryPoint.preferencesManager().demoMode.first()
         val today = LocalDate.now()
         return entryPoint.lifeTemplateDao().getAllVisibleTemplates().first()
             .filter { it.getKind() in COUNTER_KINDS }

@@ -22,7 +22,10 @@ import com.palmnote.app.R
  */
 internal object WidgetV22 {
 
-    /** 卡底按档换圆角（稿 §1：4×2=24 / 2×2=22 / 4×1=20 / 2×1=18；布局里预置的 22dp 是兜底）。 */
+    /**
+     * 按档换卡底 drawable。四个 drawable 现在都引用 `@dimen/widget_card_radius`（28dp，12+ 跟系统），
+     * 圆角全档一致；保留按档切换是为了各档的背景描边 / padding 差异，不是为了换圆角。
+     */
     fun bindCardBg(rv: RemoteViews, size: WidgetSizeClass) {
         val drawable = when (size) {
             WidgetSizeClass.WIDE, WidgetSizeClass.TALL -> R.drawable.widget_card_round_wide

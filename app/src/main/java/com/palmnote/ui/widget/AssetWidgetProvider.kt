@@ -45,7 +45,7 @@ open class AssetWidgetProvider : ScopedWidgetProvider() {
             appContext.applicationContext, WidgetEntryPoint::class.java
         )
         // 演示模式下组件也只数示例（与物品页同口径）
-        val includeDemo = entryPoint.preferencesManager().lifeDemoMode.first()
+        val includeDemo = entryPoint.preferencesManager().demoMode.first()
         val categories = entryPoint.assetDao().getHeldCategoryCounts(includeDemo).first()
         val recent = entryPoint.assetDao().getMostRecentHeldAsset()?.let { AssetRecent.from(it) }
 

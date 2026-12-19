@@ -29,8 +29,8 @@ import kotlinx.coroutines.flow.first
  * 背景**刻意与 app 的全局壁纸脱钩**（用户 2026-10-19 定）：小组件的背景是逐实例的个性化项，
  * 在添加面板/配置页单独编辑（[PreferencesManager.widgetBackgroundFor]），不随 app 壁纸联动。
  *
- * 为什么不用 `setBackgroundColor`：卡片的圆角来自 `widget_card_round`（22dp shape），
- * 直接设背景色会把圆角换成直角。三条路各有各的用法：
+ * 为什么不用 `setBackgroundColor`：卡片的圆角来自 `widget_card_round`（`@dimen/widget_card_radius`，
+ * 28dp，Android 12+ 跟系统圆角），直接设背景色会把圆角换成直角。三条路各有各的用法：
  * - **纯色 / 默认卡底（Android 12+）**：给卡片底色 `setBackgroundTintList` —— 颜色（含 alpha）换了、
  *   形状留着，**不建位图**；
  * - **图片**：解码后按 centerCrop 裁成圆角 Bitmap 塞进卡片下层的 `widget_bg`（ImageView），
@@ -49,9 +49,9 @@ import kotlinx.coroutines.flow.first
  */
 object WidgetWallpaper {
 
-    /** 与 `widget_card_round.xml` 的 `corners android:radius` 保持一致，背景层才能和卡片同形。 */
-    private const val CORNER_DP = 22f
-
+    // 背景位图的圆角半径统一读 `@dimen/widget_card_radius`（28dp，12+ 跟系统），
+    // 与卡底 drawable 同源，见 renderSize。旧版这里写死 22f，导致自定义背景 / Android 12 以下
+    // 的卡底比默认卡底少 6dp，是可见的形状不一致。
     private const val MIN_SIDE_PX = 48
     private const val MAX_SIDE_PX = 2048
 
@@ -197,7 +197,7 @@ object WidgetWallpaper {
         return RenderSize(
             widthPx = (widthDp * density).roundToInt().coerceIn(MIN_SIDE_PX, MAX_SIDE_PX),
             heightPx = (heightDp * density).roundToInt().coerceIn(MIN_SIDE_PX, MAX_SIDE_PX),
-            radiusPx = CORNER_DP * density
+            radiusPx = context.resources.getDimension(R.dimen.widget_card_radius)
         )
     }
 

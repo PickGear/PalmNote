@@ -38,7 +38,7 @@ class WidgetPinViewModel @Inject constructor(
     val books = accountBookDao.getAllBooks()
 
     /**
-     * 覆盖某个实例的不透明度；[opacity] 传 null = 恢复跟随全局默认。
+     * 覆盖某个实例的不透明度；[opacity] 传 null = 恢复默认（完全不透明）。
      * 写完立刻整轮刷新一次（只改外观，按 provider 细分不值得），否则要等下一次刷新才看得到。
      */
     fun applyOpacity(appWidgetId: Int, opacity: Float?) {
@@ -101,7 +101,7 @@ class WidgetPinViewModel @Inject constructor(
      * 保存编辑结果：**四项都写**（包括 null）。
      *
      * 与添加时的草稿相反：添加态里 null 表示「这次没选、别写覆盖」，
-     * 编辑态里 null 是用户的明确选择「回到默认」（背景白底 / 不透明度跟随全局 / 全账本）。
+     * 编辑态里 null 是用户的明确选择「回到默认」（背景白底 / 不透明度回到默认 / 全账本）。
      * 写完只刷新一轮，不逐项各刷一次。
      */
     fun saveInstance(appWidgetId: Int, config: WidgetInstanceConfig) {

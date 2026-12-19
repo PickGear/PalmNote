@@ -51,7 +51,7 @@ open class SubscriptionWidgetProvider : ScopedWidgetProvider() {
             appContext.applicationContext,
             WidgetEntryPoint::class.java
         )
-        val includeDemo = entryPoint.preferencesManager().lifeDemoMode.first()
+        val includeDemo = entryPoint.preferencesManager().demoMode.first()
         val template = entryPoint.lifeTemplateDao().getAllVisibleTemplates().first()
             .firstOrNull { it.name.contains(BuiltinTemplates.SUBSCRIPTION_KEYWORD) }
         val entries = template?.let { fetchSubEntries(entryPoint.lifeItemDao(), it.id, includeDemo) }.orEmpty()

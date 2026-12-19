@@ -57,7 +57,7 @@ class HabitCheckInReceiver : BroadcastReceiver() {
                     dao = entryPoint.lifeItemDao(),
                     templateId = templateId,
                     title = template?.getDisplayName(context).orEmpty(),
-                    includeDemo = entryPoint.preferencesManager().lifeDemoMode.first(),
+                    includeDemo = entryPoint.preferencesManager().demoMode.first(),
                     demoMeta = LIFE_DEMO_META
                 )
                 WidgetUpdateHelper.refreshHabitWidgets()

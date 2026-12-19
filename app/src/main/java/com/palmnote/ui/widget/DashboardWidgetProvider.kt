@@ -107,7 +107,7 @@ open class DashboardWidgetProvider : ScopedWidgetProvider() {
     private suspend fun fetchSnapshot(context: Context, entryPoint: WidgetEntryPoint): DashboardSnapshot {
         val today = LocalDate.now()
         val todayStart = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val includeDemo = entryPoint.preferencesManager().lifeDemoMode.first()
+        val includeDemo = entryPoint.preferencesManager().demoMode.first()
 
         // 今日账单：支出合计 + 笔数、收入合计（TRANSFER 不计入任何一端）
         val bills = entryPoint.billDao().getBillsByDate(todayStart).first()

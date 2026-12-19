@@ -68,7 +68,6 @@
     <dimen name="widget_v22_dot_gap">4dp</dimen>
     <dimen name="widget_v22_dpd">9dp</dimen>
     <dimen name="widget_v22_ck">13dp</dimen>
-    <!-- 卡片圆角：4×2/2×2 22、4×1/2×1 18-20（稿 .s42/.s22/.s41/.s21） -->
-    <dimen name="widget_v22_radius_card">22dp</dimen>
-    <dimen name="widget_v22_radius_row">18dp</dimen>
+    <!-- 卡片圆角统一由 widget_card_radius 定义（28dp，Android 12+ 跟系统圆角）。
+         旧 v22 的按档圆角（22 / 18dp）已废弃且无任何引用，勿再引入分档圆角。 -->
 </resources>

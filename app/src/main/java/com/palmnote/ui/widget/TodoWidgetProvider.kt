@@ -57,7 +57,7 @@ open class TodoWidgetProvider : ScopedWidgetProvider() {
         val board = WidgetData.fetchTodoBoard(
             entryPoint.lifeItemDao(),
             entryPoint.lifeTemplateDao(),
-            includeDemo = prefs.lifeDemoMode.first(),
+            includeDemo = prefs.demoMode.first(),
             demoMeta = com.palmnote.data.db.dao.LIFE_DEMO_META
         )
 

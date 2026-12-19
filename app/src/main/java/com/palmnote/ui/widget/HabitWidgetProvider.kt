@@ -198,7 +198,7 @@ open class HabitWidgetProvider : ScopedWidgetProvider() {
             context = appContext,
             templateDao = entryPoint.lifeTemplateDao(),
             itemDao = entryPoint.lifeItemDao(),
-            includeDemo = preferences.lifeDemoMode.first()
+            includeDemo = preferences.demoMode.first()
         )
 
         publish(appContext, appWidgetManager, appWidgetIds) { context, appWidgetId, _ ->

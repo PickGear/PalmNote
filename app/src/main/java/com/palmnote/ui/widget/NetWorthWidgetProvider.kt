@@ -54,7 +54,7 @@ open class NetWorthWidgetProvider : ScopedWidgetProvider() {
         )
         // 资产 = 非信用卡合计；负债 = 信用卡余额绝对值（库里正负号两种记法都认）
         // 演示模式下净资产只算示例钱包（与首页 / 钱包页同口径）
-        val includeDemo = entryPoint.preferencesManager().lifeDemoMode.first()
+        val includeDemo = entryPoint.preferencesManager().demoMode.first()
         val assets = entryPoint.walletDao().getTotalBalance(includeDemo).first() ?: 0L
         val liabs = kotlin.math.abs(entryPoint.walletDao().getTotalCreditCardBalance(includeDemo).first() ?: 0L)
         val delta = fetchMonthDelta(entryPoint, includeDemo)

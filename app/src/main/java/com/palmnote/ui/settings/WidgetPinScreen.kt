@@ -247,16 +247,12 @@ private val NAME_TOP_PADDING = 1.dp
 private val PREVIEW_SHADOW = 8.dp
 private val FLOATING_SHADOW = 14.dp
 
-/** widget 卡片自身的圆角（v37：全档统一 14dp），投影轮廓与它对齐。 */
 /**
  * 预览卡的圆角：与 `@dimen/widget_card_radius` 同值（28dp，Android 12+ 跟系统圆角）。
  * 这里写死而不是读 dimen —— Compose 的 `RoundedCornerShape` 要 Dp，且预览卡是自绘阴影，
  * 两处必须同值；改一处漏一处就会出现「卡片直角色块从圆角里露出来」。
  */
 private val WIDGET_CARD_CORNER = 28.dp
-
-/** 历史按档常量并入 14dp（v37 圆角统一），保留名字避免大面积改调用点。 */
-private val WIDE_CARD_CORNER = 28.dp
 
 /** 面板/卡片相对预览里「标签行灰字」的稿色（§5 标签 10px #AEB3BB；夜间次级 #9AA1AC，§8）。 */
 
@@ -317,7 +313,7 @@ private fun showcaseCardHeightOf(cell: WidgetSizeClass, columnWidth: Dp): Dp =
 /** 4×2 卡位的高宽比：148 / 340（用户定的档位尺寸）。 */
 private const val WIDE_ASPECT = 148f / 340f
 
-/** 弹窗预览的卡身圆角（v37 全档统一 14dp），与真机 [WidgetV22.bindCardBg] 的 drawable 同表。 */
+/** 弹窗预览的卡身圆角：全档统一 28dp，与真机 [WidgetV22.bindCardBg] 的 drawable 同值。 */
 @Suppress("UnusedParameter")
 private fun designCornerOf(designSize: Pair<Int, Int>?): Dp = WIDGET_CARD_CORNER
 
@@ -1219,7 +1215,6 @@ private fun LazyGridScope.catalogItem(
     item(key = component.familyKey, span = { GridItemSpan(span) }) {
         CatalogTileItem(
             component = component,
-            cell = cell,
             previewHeight = showcaseCardHeightOf(cell, columnWidth),
             onOpen = onOpen,
             onEdit = onEdit
@@ -1231,14 +1226,12 @@ private fun LazyGridScope.catalogItem(
 @Composable
 private fun CatalogTileItem(
     component: WidgetPin.CatalogComponent,
-    cell: WidgetSizeClass,
     previewHeight: Dp,
     onOpen: (WidgetPin.CatalogComponent) -> Unit,
     onEdit: (WidgetPin.CatalogComponent) -> Unit
 ) {
     CatalogTile(
         component = component,
-        cell = cell,
         previewHeight = previewHeight,
         onOpen = onOpen,
         onEdit = onEdit
@@ -1269,21 +1262,20 @@ private fun selectedStyleEntry(
  *   盖住名称行的方角矩形；
  * - 呼吸位（[PREVIEW_V_PADDING]）加在**卡位之外**，所以点击层与卡片严格重合，
  *   不会多出 4dp 伸向名称行；
- * - `clip` 用卡片同款 22dp 圆角，波纹被裁在圆角内。阴影不受影响：它由 [WidgetPreview]
+ * - `clip` 用卡片同款 28dp 圆角，波纹被裁在圆角内。阴影不受影响：它由 [WidgetPreview]
  *   在更下一层按同一个圆角画。
  */
 @Composable
 private fun CatalogPreview(
     component: WidgetPin.CatalogComponent,
-    cell: WidgetSizeClass,
     height: Dp,
     chooseLabel: String,
     editLabel: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    // 圆角按档走（稿 §1：4×2=24dp、2×2=22dp）：裁切与投影轮廓都要与卡身同形
-    val corner = if (cell == WidgetSizeClass.SQUARE) WIDGET_CARD_CORNER else WIDE_CARD_CORNER
+    // 圆角全档统一 28dp：裁切与投影轮廓都要与卡身同形
+    val corner = WIDGET_CARD_CORNER
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1305,7 +1297,7 @@ private fun CatalogPreview(
         )
         // 点击层：**波纹按卡片圆角裁切**，并且铺在预览之上、阴影之下（阴影由预览自己画）。
         // 之前 `combinedClickable` 挂在整列上，波纹是一个盖住名称行的方角矩形，
-        // 和 22dp 圆角的卡片对不上（2026-10-21 反馈）。
+        // 和圆角卡片对不上（2026-10-21 反馈）。
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -1332,7 +1324,6 @@ private fun CatalogPreview(
 @Composable
 private fun CatalogTile(
     component: WidgetPin.CatalogComponent,
-    cell: WidgetSizeClass,
     previewHeight: Dp,
     onOpen: (WidgetPin.CatalogComponent) -> Unit,
     onEdit: (WidgetPin.CatalogComponent) -> Unit
@@ -1352,7 +1343,6 @@ private fun CatalogTile(
     ) {
         CatalogPreview(
             component = component,
-            cell = cell,
             height = previewHeight,
             chooseLabel = chooseLabel,
             editLabel = editLabel,
@@ -1773,8 +1763,8 @@ private fun PillOption(option: PickerOption) {
 
 /**
  * 不透明度：**无极滑杆**（0.2–1.0 连续），拖动时预览实时跟着变。
- * 没拖过 = 跟随全局默认（落桌不写覆盖值，全局以后调了它还跟着）；一旦拖动就写成
- * 该实例的覆盖值 —— 拖回 100% 与全局默认数值相同，语义差异可忽略。
+ * 没拖过 = 用默认值（落桌不写覆盖值）；一旦拖动就写成该实例的覆盖值 ——
+ * 拖回 100% 与默认数值相同，语义差异可忽略。
  *
  * 语义是**不透明度**（100% = 完全不透明、20% = 几乎全透），滑杆数值与 Photoshop/Figma 一致；
  * 只作用在背景层（卡底 + 盖住整卡的内层大色块），卡上的文字/图标保持实色不发灰。
@@ -2435,7 +2425,7 @@ private fun WidgetPreviewCard(
     designSize: Pair<Int, Int>,
     /** 投影浓度（调用方给 [PREVIEW_SHADOW] / [FLOATING_SHADOW]，这里再乘缩放系数）。 */
     shadow: Dp,
-    /** 卡身圆角（1dp 基准，随缩放系数走）：稿按档给值（4×2=24 / 2×2=22 / 4×1=20 / 2×1=18）。 */
+    /** 卡身圆角（1dp 基准，随缩放系数走）：全档统一 28dp，与 `@dimen/widget_card_radius` 同值。 */
     corner: Dp = WIDGET_CARD_CORNER,
     /** 图片背景位图（已按 [rememberBackgroundPhoto] 模糊好）；null = 无图片背景。 */
     photo: androidx.compose.ui.graphics.ImageBitmap? = null,

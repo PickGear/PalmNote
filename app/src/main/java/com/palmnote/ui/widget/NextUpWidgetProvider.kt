@@ -91,7 +91,7 @@ open class NextUpWidgetProvider : ScopedWidgetProvider() {
             WidgetEntryPoint::class.java
         )
         val prefs = entryPoint.preferencesManager()
-        val includeDemo = prefs.lifeDemoMode.first()
+        val includeDemo = prefs.demoMode.first()
         val todos = WidgetData.fetchTodayTodos(
             entryPoint.lifeItemDao(), entryPoint.lifeTemplateDao(), includeDemo, LIFE_DEMO_META
         ).filter { it.status != "COMPLETED" }

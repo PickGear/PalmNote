@@ -51,7 +51,7 @@ open class BillWidgetProvider : ScopedWidgetProvider() {
             val accent = accentOf(context, prefs, appWidgetId)
             // 演示模式下没配账本（= 全部账本）会读到真实账单：钉到示例账本
             val configured = prefs.widgetBook(appWidgetId).first()
-            val demoBook = if (prefs.lifeDemoMode.first()) entryPoint.accountBookDao().demoBookId() else null
+            val demoBook = if (prefs.demoMode.first()) entryPoint.accountBookDao().demoBookId() else null
             val snapshot = fetchSnapshot(entryPoint, demoBook ?: configured)
             sizedRemoteViews(
                 appWidgetManager.getAppWidgetOptions(appWidgetId),
@@ -388,7 +388,7 @@ open class BillWidgetProvider : ScopedWidgetProvider() {
             bookId: Long?
         ): BillSnapshot {
             val yearMonth = DateTimeFormatter.ofPattern("yyyy-MM").format(LocalDate.now())
-            val includeDemo = entryPoint.preferencesManager().lifeDemoMode.first()
+            val includeDemo = entryPoint.preferencesManager().demoMode.first()
             // 预算按月设置：全部账本视图用「月度总预算」，选中具体账本时优先用该账本的
             // 月度预算（v21 起支持账本维度）；该账本没设则置空，绝不拿全账本预算去
             // 除 A 账本的支出。演示口径同理（直连 DAO 必须自带口径）。
