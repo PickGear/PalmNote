@@ -266,6 +266,22 @@ class LifeDataSeederTest {
     }
 
     @Test
+    fun `anniversary template carries v2 fields`() {
+        // 纪念日 v2：与生日同族（关系 / 提前量 / 农历），提醒走同一条每年重复 worker 通道
+        val anniversary = seeder().lifeTemplateSeeds.first { it.icon == "celebration" }
+        assertTrue(anniversary.repeatYearly)
+        val fields = Json.decodeFromString<JsonArray>(anniversary.fieldsConfig)
+        val keys = fields.map { it.jsonObject["key"]?.jsonPrimitive?.content }
+        assertTrue(keys.containsAll(listOf("date", "reminder", "relation", "advanceDays", "person", "photos", "lunar", "note")))
+        val relation = fields.first { it.jsonObject["key"]?.jsonPrimitive?.content == "relation" }.jsonObject
+        assertEquals("SELECT", relation["type"]?.jsonPrimitive?.content)
+        val advance = fields.first { it.jsonObject["key"]?.jsonPrimitive?.content == "advanceDays" }.jsonObject
+        assertEquals("30.0", advance["max"]?.jsonPrimitive?.content)
+        val lunar = fields.first { it.jsonObject["key"]?.jsonPrimitive?.content == "lunar" }.jsonObject
+        assertEquals("BOOLEAN", lunar["type"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun `savings template is present with correct key fields`() {
         val seeds = seeder().lifeTemplateSeeds
         val savings = seeds.firstOrNull { it.icon == "savings" }

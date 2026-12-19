@@ -1,6 +1,7 @@
 package com.palmnote.data.repository
 
 import com.palmnote.data.db.AppDatabase
+import com.palmnote.data.db.dao.ExchangeRateDao
 import com.palmnote.data.db.dao.WalletDao
 import com.palmnote.data.db.entity.Wallet
 import com.palmnote.domain.repository.BillRepository
@@ -20,12 +21,15 @@ import org.junit.Test
 class WalletRepositoryTest {
 
     private lateinit var walletDao: WalletDao
+    private lateinit var exchangeRateDao: ExchangeRateDao
     private lateinit var walletRepository: WalletRepositoryImpl
     private lateinit var context: android.content.Context
 
     @Before
     fun setUp() {
         walletDao = mockk(relaxUnitFun = true)
+        exchangeRateDao = mockk(relaxed = true)
+        every { exchangeRateDao.getAll() } returns flowOf(emptyList())
         context = mockk(relaxUnitFun = true)
 
         // 模拟Context.getString()
@@ -39,7 +43,8 @@ class WalletRepositoryTest {
             mockk<AppDatabase>(relaxUnitFun = true),
             context,
             com.palmnote.data.event.EventBusImpl(),
-            demoOffPrefs()
+            demoOffPrefs(),
+            exchangeRateDao
         )
     }
 
@@ -128,6 +133,7 @@ class WalletRepositoryTest {
 
     @Test
     fun `delete delegates to dao`() = runTest {
+        coEvery { walletDao.getWalletById(1) } returns null
         walletRepository.delete(1)
 
         coVerify { walletDao.deleteWallet(1) }
@@ -148,7 +154,11 @@ class WalletRepositoryTest {
 
     @Test
     fun `getTotalBalance returns sum`() = runTest {
-        coEvery { walletDao.getTotalBalance(any()) } returns flowOf(150000L)
+        val wallets = listOf(
+            Wallet(id = 1, name = "现金", type = "CASH", currentBalance = 100000),
+            Wallet(id = 2, name = "微信", type = "E_WALLET", currentBalance = 50000)
+        )
+        coEvery { walletDao.getAllWallets() } returns flowOf(wallets)
 
         val result = walletRepository.getTotalBalance().first()
 

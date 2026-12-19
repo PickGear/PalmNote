@@ -44,12 +44,13 @@ class AssetExpiryCsvRoundTripTest {
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    /** 导出会读这三条偏好；relaxed mock 返回的是空 Flow，`first()` 会抛 NoSuchElementException。 */
+    /** 导出会读这几条偏好；relaxed mock 返回的是空 Flow，`first()` 会抛 NoSuchElementException。 */
     private fun preferences(): PreferencesManager = mockk(relaxed = true) {
         every { themeMode } returns flowOf("SYSTEM")
         every { defaultBillType } returns flowOf("EXPENSE")
         every { budgetReminderEnabled } returns flowOf(true)
         every { budgetNotifyEnabled } returns flowOf(true)
+        every { budgetCardTrend } returns flowOf(false)
     }
 
     private fun exporterFor(database: AppDatabase) =

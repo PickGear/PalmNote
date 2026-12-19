@@ -52,7 +52,8 @@ class LifeDataSeederEndToEndTest {
                 itemDao = db.lifeItemDao(),
                 fieldValueDao = db.fieldValueDao(),
                 recycleBinDao = db.lifeRecycleBinDao(),
-                appDatabase = db
+                appDatabase = db,
+                appContext = context
             ),
             db,
             syncPrefs

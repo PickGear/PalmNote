@@ -4,11 +4,13 @@ import com.palmnote.data.db.dao.BudgetSpendRow
 import com.palmnote.data.db.entity.Budget
 import com.palmnote.domain.model.BudgetPeriod
 import com.palmnote.domain.model.BudgetScope
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,6 +23,8 @@ import org.junit.Test
 class BudgetCalculatorTest {
 
     private val zone: ZoneId = ZoneId.systemDefault()
+
+    private fun asDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     private val now: Long = LocalDateTime.of(2026, 3, 18, 12, 0).atZone(zone).toInstant().toEpochMilli()
 
@@ -195,5 +199,128 @@ class BudgetCalculatorTest {
         // 16.777% 四舍五入成 17（口径与页面 / 弹窗 / 小组件一致）
         assertEquals(17, progress.usedPercent)
         assertEquals(0.167772171, progress.spent.toDouble() / progress.limit, 0.000000001)
+    }
+    // ── 上一期同期窗口与环比（环比功能的地基，卡片上那句「较上月」全靠它） ──
+
+    /** 上期同期 = 上期起点到「与本期内已过天数相同」的那一天。 */
+    @Test
+    fun `上期同期窗口按本期内已过天数截取`() {
+        // 2026-03-18 是周三：本月已过 17 天、本周已过 2 天、今年已过 76 天
+        val month = BudgetCalculator.previousWindowOf(BudgetPeriod.MONTH, now)
+        assertEquals(LocalDate.of(2026, 2, 1), asDate(month.first))
+        assertEquals(LocalDate.of(2026, 2, 18), asDate(month.second))
+
+        val week = BudgetCalculator.previousWindowOf(BudgetPeriod.WEEK, now)
+        assertEquals(LocalDate.of(2026, 3, 9), asDate(week.first))
+        assertEquals(LocalDate.of(2026, 3, 11), asDate(week.second))
+
+        val year = BudgetCalculator.previousWindowOf(BudgetPeriod.YEAR, now)
+        assertEquals(LocalDate.of(2025, 1, 1), asDate(year.first))
+        assertEquals(LocalDate.of(2025, 3, 18), asDate(year.second))
+    }
+
+    /** 同期日整天都算：结束时刻必须是当天 23:59:59.999，与周期窗口同一口径，不能停在零点。 */
+    @Test
+    fun `上期同期窗口含尾到当天最后一毫秒`() {
+        val (start, end) = BudgetCalculator.previousWindowOf(BudgetPeriod.MONTH, now)
+        assertEquals(
+            LocalDateTime.of(2026, 2, 1, 0, 0),
+            Instant.ofEpochMilli(start).atZone(zone).toLocalDateTime()
+        )
+        assertEquals(
+            LocalDateTime.of(2026, 2, 18, 23, 59, 59, 999_000_000),
+            Instant.ofEpochMilli(end).atZone(zone).toLocalDateTime()
+        )
+    }
+
+    /** 期初第一天：同期只有上期第一天一天（元旦对应上一年 1 月 1 日）。 */
+    @Test
+    fun `期初第一天的上期同期只有一天`() {
+        val mar1 = LocalDateTime.of(2026, 3, 1, 9, 0).atZone(zone).toInstant().toEpochMilli()
+        val month = BudgetCalculator.previousWindowOf(BudgetPeriod.MONTH, mar1)
+        assertEquals(LocalDate.of(2026, 2, 1), asDate(month.first))
+        assertEquals(LocalDate.of(2026, 2, 1), asDate(month.second))
+
+        // 2026-03-16 是周一
+        val monday = LocalDateTime.of(2026, 3, 16, 9, 0).atZone(zone).toInstant().toEpochMilli()
+        val week = BudgetCalculator.previousWindowOf(BudgetPeriod.WEEK, monday)
+        assertEquals(LocalDate.of(2026, 3, 9), asDate(week.first))
+        assertEquals(LocalDate.of(2026, 3, 9), asDate(week.second))
+
+        val newYear = LocalDateTime.of(2026, 1, 1, 0, 0, 1).atZone(zone).toInstant().toEpochMilli()
+        val year = BudgetCalculator.previousWindowOf(BudgetPeriod.YEAR, newYear)
+        assertEquals(LocalDate.of(2025, 1, 1), asDate(year.first))
+        assertEquals(LocalDate.of(2025, 1, 1), asDate(year.second))
+    }
+
+    /** 上期比本期短：3 月 31 日的同期日落在 2 月之后，截到 2 月最后一天。 */
+    @Test
+    fun `上期更短时截到上期最后一天`() {
+        val mar31 = LocalDateTime.of(2026, 3, 31, 23, 0).atZone(zone).toInstant().toEpochMilli()
+        val month = BudgetCalculator.previousWindowOf(BudgetPeriod.MONTH, mar31)
+        assertEquals(LocalDate.of(2026, 2, 1), asDate(month.first))
+        assertEquals(LocalDate.of(2026, 2, 28), asDate(month.second))
+    }
+
+    /** 闰日对齐：2025-03-01 是当年第 60 天，上一年（闰年）的同序日是 2 月 29 日。 */
+    @Test
+    fun `闰年按 day-of-year 对齐到二月二十九`() {
+        val mar1 = LocalDateTime.of(2025, 3, 1, 12, 0).atZone(zone).toInstant().toEpochMilli()
+        val year = BudgetCalculator.previousWindowOf(BudgetPeriod.YEAR, mar1)
+        assertEquals(LocalDate.of(2024, 1, 1), asDate(year.first))
+        assertEquals(LocalDate.of(2024, 2, 29), asDate(year.second))
+    }
+
+    /** 没查上期时给 null，不能退化成 0——否则界面会显示「比上期多 ∞%」。 */
+    @Test
+    fun `不传上期聚合时 previousSpent 为 null 且不产生环比`() {
+        val budget = Budget.total(BudgetPeriod.MONTH, 10_000)
+        val progress = BudgetCalculator.compute(
+            listOf(budget), mapOf(BudgetPeriod.MONTH to rows), now
+        ).single()
+        assertNull(progress.previousSpent)
+        assertNull(progress.previousDeltaRatio)
+    }
+
+    /** 上期聚合要走同一套口径：分类预算只跟该分类的上期比，不能被别的分类稀释。 */
+    @Test
+    fun `上期支出按预算口径切分`() {
+        val categoryBudget = Budget(
+            period = BudgetPeriod.MONTH.name,
+            scope = BudgetScope.CATEGORY.name,
+            category = "餐饮",
+            totalBudget = 10_000
+        )
+        val current = listOf(BudgetSpendRow(accountBookId = 1L, category = "餐饮", total = 3_000))
+        val previous = listOf(
+            BudgetSpendRow(accountBookId = 1L, category = "餐饮", total = 4_000),
+            BudgetSpendRow(accountBookId = 2L, category = "餐饮", total = 1_000),
+            BudgetSpendRow(accountBookId = 1L, category = "交通", total = 9_000)
+        )
+        val progress = BudgetCalculator.compute(
+            listOf(categoryBudget),
+            mapOf(BudgetPeriod.MONTH to current),
+            now,
+            mapOf(BudgetPeriod.MONTH to previous)
+        ).single()
+
+        // 餐饮跨账本合并 4000 + 1000 = 5000；交通的 9000 不能算进来
+        assertEquals(5_000L, progress.previousSpent)
+        // 3000 vs 5000 = 少 40%
+        assertEquals(-0.4f, progress.previousDeltaRatio!!, 0.0001f)
+    }
+
+    /** 上期为 0 时算不出百分比，必须给 null 而不是 0% 或无穷。 */
+    @Test
+    fun `上期支出为零时不产生环比`() {
+        val budget = Budget.total(BudgetPeriod.MONTH, 10_000)
+        val progress = BudgetCalculator.compute(
+            listOf(budget),
+            mapOf(BudgetPeriod.MONTH to rows),
+            now,
+            mapOf(BudgetPeriod.MONTH to emptyList())
+        ).single()
+        assertEquals(0L, progress.previousSpent)
+        assertNull(progress.previousDeltaRatio)
     }
 }

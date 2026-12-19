@@ -231,7 +231,11 @@ class LifeTemplateEditViewModelTest {
         val viewModel = createViewModel()
 
         assertTrue(viewModel.hasOptions(FieldType.SELECT))
-        assertTrue(viewModel.hasOptions(FieldType.CHECKLIST))
+        // TABLE 的列定义就存在 options（key:列名:类型），没有这个入口自建表格无法配置列。
+        assertTrue(viewModel.hasOptions(FieldType.TABLE))
+        // CHECKLIST 不在此列：它的行在填写页就地增删，ChecklistField 不读 options
+        //（露出「选项」只会产生被忽略的死配置）。
+        assertFalse(viewModel.hasOptions(FieldType.CHECKLIST))
         assertFalse(viewModel.hasOptions(FieldType.TEXT))
 
         assertTrue(viewModel.supportsDefaultValue(FieldType.NUMBER))

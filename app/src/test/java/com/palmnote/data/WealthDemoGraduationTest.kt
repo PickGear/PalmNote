@@ -58,7 +58,7 @@ class WealthDemoGraduationTest {
             billRecycleBinDao = db.billRecycleBinDao(),
             assetRecycleBinDao = db.assetRecycleBinDao()
         )
-        every { prefs.lifeDemoMode } returns flowOf(true)
+        every { prefs.demoMode } returns flowOf(true)
     }
 
     @After

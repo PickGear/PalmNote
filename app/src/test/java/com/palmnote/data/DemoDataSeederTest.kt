@@ -52,7 +52,7 @@ class DemoDataSeederTest {
     private fun preferences(demoOn: Boolean, seededLocale: String?): PreferencesManager {
         var locale = seededLocale
         val prefs = mockk<PreferencesManager>(relaxed = true)
-        every { prefs.lifeDemoMode } returns flowOf(demoOn)
+        every { prefs.demoMode } returns flowOf(demoOn)
         every { prefs.demoSeedLanguage } answers { flowOf(locale) }
         coEvery { prefs.setDemoSeedLanguage(any()) } answers { locale = firstArg() }
         return prefs

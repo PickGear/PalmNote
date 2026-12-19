@@ -88,26 +88,22 @@ class WidgetConfigTest {
     }
 
     @Test
-    fun `单组件不透明度默认跟随全局，可覆盖也可恢复`() = runBlocking {
+    fun `单组件不透明度默认不透明，可覆盖也可恢复`() = runBlocking {
         val preferences = PreferencesManager(context, CoroutineScope(Dispatchers.IO))
 
-        // 没覆盖过 → 跟随全局（默认 1.0）
+        // 没覆盖过 → 默认完全不透明
         assertEquals(1f, preferences.widgetOpacityFor(21).first(), 0.001f)
         assertNull(preferences.widgetOpacityOverride(21).first())
 
-        // 改全局默认 → 没覆盖的实例跟着变
-        preferences.setWidgetOpacity(0.6f)
-        assertEquals(0.6f, preferences.widgetOpacityFor(21).first(), 0.001f)
-
-        // 覆盖一个实例 → 只有它变，另一个仍跟全局
+        // 覆盖一个实例 → 只有它变，另一个仍是默认
         preferences.setWidgetOpacityFor(21, 0.4f)
         assertEquals(0.4f, preferences.widgetOpacityFor(21).first(), 0.001f)
-        assertEquals(0.6f, preferences.widgetOpacityFor(22).first(), 0.001f)
+        assertEquals(1f, preferences.widgetOpacityFor(22).first(), 0.001f)
 
-        // 恢复跟随默认 → 覆盖键删掉，值重新跟全局
+        // 取消覆盖 → 覆盖键删掉，值回到默认
         preferences.setWidgetOpacityFor(21, null)
         assertNull(preferences.widgetOpacityOverride(21).first())
-        assertEquals(0.6f, preferences.widgetOpacityFor(21).first(), 0.001f)
+        assertEquals(1f, preferences.widgetOpacityFor(21).first(), 0.001f)
     }
 
     // ── 配置页 ──

@@ -10,4 +10,7 @@ import kotlinx.coroutines.flow.flowOf
  * 不测演示口径的用例统一用「关演示」——否则真实数据会被过滤掉。
  */
 internal fun demoOffPrefs(): PreferencesManager =
-    mockk { every { lifeDemoMode } returns flowOf(false) }
+    mockk {
+        every { demoMode } returns flowOf(false)
+        every { baseCurrency } returns flowOf("CNY")
+    }

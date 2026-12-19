@@ -13,9 +13,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,12 +50,12 @@ class LifeDataSafetyRoomTest {
             .allowMainThreadQueries()
             .build()
         templateRepo = LifeTemplateRepositoryImpl(
-            db.lifeTemplateDao(), db.lifeItemDao(), db.fieldValueDao(), db.lifeRecycleBinDao(), db
+            db.lifeTemplateDao(), db.lifeItemDao(), db.fieldValueDao(), db.lifeRecycleBinDao(), db, context
         )
         itemRepo = LifeItemRepositoryImpl(
             db.lifeItemDao(), db.fieldValueDao(), db, templateRepo,
             PreferencesManager(context, CoroutineScope(Dispatchers.IO)), EventBusImpl(),
-            db.lifeRecycleBinDao()
+            db.lifeRecycleBinDao(), context
         )
     }
 
@@ -201,6 +203,41 @@ class LifeDataSafetyRoomTest {
 
         assertEquals(0, db.lifeRecycleBinDao().getTopLevel().first().size)
         assertTrue(db.lifeItemDao().getAllItemsIncludingHidden().first().isEmpty())
+    }
+
+    @Test
+    fun `hardDeleteRecycled reclaims images of the whole group including subtasks`() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val imageDir = File(context.filesDir, "images").apply { mkdirs() }
+        val parentImage = File(imageDir, "parent.jpg").apply { writeText("x") }
+        val childImage = File(imageDir, "child.jpg").apply { writeText("x") }
+
+        val templateId = templateRepo.insertTemplate(template(numberConfig))
+        val parentId = itemRepo.insertItem(
+            LifeItem(
+                templateId = templateId,
+                title = "父",
+                fieldsData = """{"p":"${parentImage.absolutePath}"}"""
+            )
+        )
+        itemRepo.insertItem(
+            LifeItem(
+                templateId = templateId,
+                title = "子",
+                parentId = parentId,
+                fieldsData = """{"p":"${childImage.absolutePath}"}"""
+            )
+        )
+
+        // 删父记录：父 + 子一起进回收站（同一批次）
+        itemRepo.delete(parentId)
+        val binId = db.lifeRecycleBinDao().getTopLevel().first().single().id
+        itemRepo.hardDeleteRecycled(binId)
+
+        // 整组都不可恢复了——两张图片都必须回收，只删父的会留下子任务图片永久滞留
+        assertFalse("父记录的图片应被回收", parentImage.exists())
+        assertFalse("子记录的图片也必须被回收（整组删除）", childImage.exists())
+        assertEquals(0, db.lifeRecycleBinDao().getTopLevel().first().size)
     }
 
     @Test

@@ -154,8 +154,9 @@ class DemoDataIntegrityTest {
         // 播种器的版本号都必须 > 0（0 表示从未播种，会让 ensureSeeded 判定失效）
         assertTrue(com.palmnote.data.LifeDemoSeeder.SEED_VERSION > 0)
         assertTrue(com.palmnote.data.WealthDemoSeeder.SEED_VERSION > 0)
-        // 引用一下 PreferencesManager 的演示偏好，保证改名时编译期就断
-        val p = PreferencesManager::class.java
-        assertTrue(p.methods.any { it.name == "setLifeCategoryCompact" })
+        // 播种版本号的键名是持久化标识：改名会让所有用户读回「从未播种」而整批重播。
+        // 这里在编译期引用键本身，键或存取器改名时直接断（原先用反射查方法名，改名断不了）。
+        assertTrue(PreferencesManager.LIFE_DEMO_SEED_VERSION.name == "life_demo_seed_version")
+        assertTrue(PreferencesManager.WEALTH_DEMO_SEED_VERSION.name == "wealth_demo_seed_version")
     }
 }

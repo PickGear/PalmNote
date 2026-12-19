@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import com.palmnote.data.datastore.PreferencesManager
 import com.palmnote.data.db.entity.Asset
 import com.palmnote.ui.components.CategoryItem
 import com.palmnote.ui.theme.PalmNoteTheme
@@ -56,6 +57,9 @@ class AssetBoardStickyFilterRenderTest {
             every { presetCategoryOverrides } returns MutableStateFlow<Map<String, String>>(emptyMap())
             every { this@mockk.panelExpandedInitial } returns panelExpandedInitial
             every { this@mockk.panelExpanded } returns MutableStateFlow(panelExpandedInitial)
+            // 卡片样式是普通 String 流：relaxed mock 的 StateFlow 会给出 Object，读 value 时炸 CCE
+            every { this@mockk.gridCardStyle } returns MutableStateFlow(PreferencesManager.DEFAULT_ASSET_GRID_STYLE)
+            every { this@mockk.listCardStyle } returns MutableStateFlow(PreferencesManager.ASSET_LIST_STYLE_SMALL)
         }
 
     @Test
@@ -173,6 +177,35 @@ class AssetBoardStickyFilterRenderTest {
         assertTrue(
             "下拉后面板应展开：收起=$collapsedTop 展开=$expandedTop",
             expandedTop > collapsedTop + 40
+        )
+    }
+
+    @Test
+    fun `搜索时隐藏汇总卡且下拉不得展开`() {
+        compose.setContent {
+            PalmNoteTheme { AssetScreen(viewModel = mockViewModel()) }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("全部").onFirst().fetchSemanticsNode().boundsInRoot.top > 100
+        }
+        val expandedTop = compose.onAllNodesWithText("全部").onFirst().fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithContentDescription("搜索").performClick()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        val searchTop = compose.onAllNodesWithText("全部").onFirst().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "搜索时汇总卡应隐藏（筛选行上移）：展开=$expandedTop 搜索=$searchTop",
+            searchTop < expandedTop - 40
+        )
+        // 在结果区顶部下拉：搜索态不接受滑动展开
+        compose.onNodeWithText("测试物品01").performTouchInput {
+            swipe(start = center, end = center + Offset(0f, 160.dp.toPx()), durationMillis = 800)
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        val afterDragTop = compose.onAllNodesWithText("全部").onFirst().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "搜索时下拉不得展开汇总卡：搜索=$searchTop 下拉后=$afterDragTop",
+            afterDragTop < expandedTop - 40
         )
     }
 

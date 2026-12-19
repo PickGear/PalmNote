@@ -49,6 +49,20 @@ class CurrencyUtilsTest {
     }
 
     @Test
+    fun `legacy formatting follows global base currency`() {
+        val context = mockContext()
+        try {
+            CurrencyUtils.baseCurrency = "USD"
+            assertEquals("US$1,234.56", CurrencyUtils.formatCurrency(context, Money(123456)))
+            assertEquals("-US$1,234.56", CurrencyUtils.formatCurrency(context, Money(-123456)))
+            CurrencyUtils.baseCurrency = "JPY"
+            assertEquals("JP¥1,235", CurrencyUtils.formatCurrency(context, Money(1235)))
+        } finally {
+            CurrencyUtils.baseCurrency = "CNY"
+        }
+    }
+
+    @Test
     fun `formatCurrency handles small amounts without separator`() {
         val context = mockContext()
         assertEquals("¥0.05", CurrencyUtils.formatCurrency(context, Money(5)))

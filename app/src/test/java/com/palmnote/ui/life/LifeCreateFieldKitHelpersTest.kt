@@ -363,11 +363,12 @@ class LifeCreateFieldKitHelpersTest {
         val cfg = FieldConfig("note", "备注", FieldType.TEXT)
         val before = """{"title":"买菜","note":"旧的"}"""
 
-        val changed = Json.parseToJsonElement(applyFieldValue(before, cfg, "新的")) as JsonObject
+        // applyFieldValue 对「非法输入 / fieldsData 损坏」返回 null；这里的合法输入必须写入成功。
+        val changed = Json.parseToJsonElement(requireNotNull(applyFieldValue(before, cfg, "新的")) { "合法输入不应返回 null" }) as JsonObject
         assertEquals("新的", (changed["note"] as JsonPrimitive).content)
         assertEquals("买菜", (changed["title"] as JsonPrimitive).content)
 
-        val cleared = Json.parseToJsonElement(applyFieldValue(changed.toString(), cfg, "")) as JsonObject
+        val cleared = Json.parseToJsonElement(requireNotNull(applyFieldValue(changed.toString(), cfg, "")) { "清空键必须成功" }) as JsonObject
         assertNull(cleared["note"])
         assertEquals("买菜", (cleared["title"] as JsonPrimitive).content)
     }

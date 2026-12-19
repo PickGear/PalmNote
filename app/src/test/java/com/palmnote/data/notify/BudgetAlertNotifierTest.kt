@@ -55,7 +55,7 @@ class BudgetAlertNotifierTest {
         every { accountBookRepository.getAllBooks() } returns flowOf(emptyList())
         // 通知里的账本名要能落到隐藏账本，实现已改走 IncludingHidden，这里同步铺桩
         every { accountBookRepository.getAllBooksIncludingHidden() } returns flowOf(emptyList())
-        every { preferences.lifeDemoMode } answers { flowOf(demoMode) }
+        every { preferences.demoMode } answers { flowOf(demoMode) }
         every { preferences.budgetNotifyEnabled } answers { flowOf(notifyEnabled) }
         coEvery { preferences.budgetAlertNotified() } answers { notifiedStore.toMap() }
         coEvery { preferences.setBudgetAlertNotified(any()) } answers {
@@ -198,5 +198,93 @@ class BudgetAlertNotifierTest {
         notifier().checkAndNotify()
 
         assertEquals(2, notificationCount())
+    }
+    /**
+     * 换期后上一期的预警必须撤掉。
+     *
+     * 通知 id 按预算固定、同一期就地更新；记录里的键含 windowStart，换期会被 retainAll 清掉，
+     * 但**通知本身不会自己消失** —— 不补撤销，12 月 1 日的通知栏还挂着「本月总预算已超支」。
+     */
+    @Test
+    fun `换期后撤掉上一期还挂在通知栏的预警`() = runBlocking {
+        val notifier = notifier()
+
+        givenProgresses(progress(id = 1, spent = 12_000, windowStart = 1_000L))
+        notifier.checkAndNotify()
+        assertEquals(1, notificationCount())
+
+        // 新一期：窗口变了，本期还没花，严重度归 0
+        givenProgresses(progress(id = 1, spent = 0L, windowStart = 2_000L))
+        notifier.checkAndNotify()
+
+        assertEquals("上期的超支预警不该留在通知栏", 0, notificationCount())
+        assertEquals(null, notifiedStore["1:1000"])
+    }
+
+    /**
+     * 换期后新一期**仍然超支**时不能误撤。
+     *
+     * 同一预算的通知 id 固定，新一期的通知已就地覆盖成新内容；若撤销逻辑不看「是否仍在告警」，
+     * 会把刚发的这条一起撤掉——用户就再也收不到提醒了。
+     */
+    @Test
+    fun `换期后新一期仍超支时保留新通知`() = runBlocking {
+        val notifier = notifier()
+
+        givenProgresses(progress(id = 1, spent = 12_000, windowStart = 1_000L))
+        notifier.checkAndNotify()
+
+        givenProgresses(progress(id = 1, spent = 13_000, windowStart = 2_000L))
+        notifier.checkAndNotify()
+
+        assertEquals("新一期的告警要留着", 1, notificationCount())
+        assertEquals(2, notifiedStore["1:2000"])
+    }
+
+    /**
+     * 同一期内预警不再成立（退款 / 删账单 / 调高额度）：通知栏那条还写着「已超支」，要撤掉。
+     * 去重记录不动——本期「超支」这一级已经提醒过。
+     */
+    @Test
+    fun `同一期内回落到阈值以下时撤掉预警但保留提醒记录`() = runBlocking {
+        val notifier = notifier()
+
+        givenProgresses(progress(id = 1, spent = 12_000))
+        notifier.checkAndNotify()
+        assertEquals(1, notificationCount())
+
+        givenProgresses(progress(id = 1, spent = 1_000))
+        notifier.checkAndNotify()
+
+        assertEquals("不再成立的超支预警不该留在通知栏", 0, notificationCount())
+        assertEquals("提醒记录照旧保留", 2, notifiedStore["1:1000"])
+    }
+
+    @Test
+    fun `同一期内从超支回落到阈值时也撤掉超支预警`() = runBlocking {
+        val notifier = notifier()
+
+        givenProgresses(progress(id = 1, spent = 12_000))
+        notifier.checkAndNotify()
+        assertEquals(1, notificationCount())
+
+        givenProgresses(progress(id = 1, spent = 9_000))
+        notifier.checkAndNotify()
+
+        assertEquals("已不再超支，写着「已超支」的通知要撤掉", 0, notificationCount())
+    }
+
+    @Test
+    fun `撤掉之后再涨回同一级不重复提醒`() = runBlocking {
+        val notifier = notifier()
+
+        givenProgresses(progress(id = 1, spent = 12_000))
+        notifier.checkAndNotify()
+        givenProgresses(progress(id = 1, spent = 1_000))
+        notifier.checkAndNotify()
+        givenProgresses(progress(id = 1, spent = 12_000))
+        notifier.checkAndNotify()
+
+        assertEquals("本期「超支」这一级已经提醒过，撤掉后不再补发", 0, notificationCount())
     }
 }

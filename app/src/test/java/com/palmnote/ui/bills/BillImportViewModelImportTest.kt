@@ -98,7 +98,7 @@ class BillImportViewModelImportTest {
         MutableStateFlow<List<AccountBook>>(emptyList()),
         // 演示开关：导入入口会读它（演示模式拦保存），relaxed mock 的 Flow 永不发射会等到超时
         mockk<com.palmnote.data.datastore.PreferencesManager>(relaxed = true) {
-            every { lifeDemoMode } returns kotlinx.coroutines.flow.flowOf(false)
+            every { demoMode } returns kotlinx.coroutines.flow.flowOf(false)
         }
     ).also { createdViewModels += it }
 

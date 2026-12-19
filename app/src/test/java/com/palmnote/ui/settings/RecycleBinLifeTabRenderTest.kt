@@ -48,8 +48,10 @@ class RecycleBinLifeTabRenderTest {
             PalmNoteTheme { RecycleBinScreen(viewModel = viewModel()) }
         }
 
-        compose.onNodeWithText("生活").performClick()
-        compose.onNode(hasText("打卡 - 晨跑")).assertExists()
+        // 页签带计数（如「生活 1」），按子串定位；行内主标题是条目名、副标题是模板名
+        compose.onNode(hasText("生活", substring = true)).performClick()
+        compose.onNodeWithText("晨跑").assertExists()
+        compose.onNodeWithText("打卡").assertExists()
     }
 
     @Test
@@ -60,7 +62,7 @@ class RecycleBinLifeTabRenderTest {
             }) }
         }
 
-        compose.onNodeWithText("生活").performClick()
+        compose.onNode(hasText("生活", substring = true)).performClick()
         compose.onNodeWithText("回收站为空").assertExists()
     }
 }

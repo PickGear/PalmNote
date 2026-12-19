@@ -66,7 +66,7 @@ class LifeDetailViewModelRoutingTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         WidgetUpdateHelper.init(InstrumentationRegistry.getInstrumentation().targetContext)
-        every { preferences.lifeDemoMode } returns flowOf(false)
+        every { preferences.demoMode } returns flowOf(false)
         every { preferences.lifeFocusTimerStartAt } returns flowOf(0L)
         every { preferences.lifeFocusTimerAccumMs } returns flowOf(0L)
         every { preferences.lifeFocusTimerItemId } returns flowOf(0L)

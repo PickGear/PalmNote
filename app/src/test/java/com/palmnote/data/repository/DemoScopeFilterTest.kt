@@ -35,7 +35,7 @@ import org.junit.Test
 class DemoScopeFilterTest {
 
     private fun prefs(demo: Boolean): PreferencesManager =
-        mockk { every { lifeDemoMode } returns flowOf(demo) }
+        mockk { every { demoMode } returns flowOf(demo) }
 
     private fun books() = listOf(
         AccountBook(id = 1, name = "我的账本", isDefault = true),
@@ -96,7 +96,7 @@ class DemoScopeFilterTest {
     private fun walletRepo(demo: Boolean): WalletRepositoryImpl {
         val dao = mockk<WalletDao>(relaxUnitFun = true)
         every { dao.getEnabledWallets() } returns flowOf(wallets())
-        return WalletRepositoryImpl(dao, mockk(), mockk(), mockk(), mockk(), prefs(demo))
+        return WalletRepositoryImpl(dao, mockk(), mockk(), mockk(), mockk(), prefs(demo), mockk())
     }
 
     @Test
@@ -168,7 +168,7 @@ class DemoScopeFilterTest {
     @Test
     fun `演示模式下编辑示例钱包保持示例身份`() = runBlocking {
         val dao = mockk<WalletDao>(relaxUnitFun = true)
-        val repo = WalletRepositoryImpl(dao, mockk(), mockk(), mockk(), mockk(), prefs(demo = true))
+        val repo = WalletRepositoryImpl(dao, mockk(), mockk(), mockk(), mockk(), prefs(demo = true), mockk())
         coEvery { dao.getWalletById(2) } returns Wallet(
             id = 2, name = "示例零钱", type = "E_WALLET", currentBalance = 200L,
             isDemo = true, demoOrigin = DemoOrigin.SEED

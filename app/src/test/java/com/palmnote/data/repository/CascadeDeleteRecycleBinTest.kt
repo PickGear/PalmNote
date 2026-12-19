@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * 「删除xx（连同账单/物品）」三个级联入口的回收站验收：真实 Repository 跑在 in-memory Room 上。
@@ -56,7 +57,8 @@ class CascadeDeleteRecycleBinTest {
         )
         walletRepo = WalletRepositoryImpl(
             db.walletDao(), billRepo, db, context,
-            com.palmnote.data.event.EventBusImpl(), com.palmnote.data.repository.demoOffPrefs()
+            com.palmnote.data.event.EventBusImpl(), com.palmnote.data.repository.demoOffPrefs(),
+            db.exchangeRateDao()
         )
         bookRepo = AccountBookRepositoryImpl(db.accountBookDao(), billRepo, db, context, com.palmnote.data.repository.demoOffPrefs())
         assetRepo = AssetRepositoryImpl(
@@ -105,6 +107,58 @@ class CascadeDeleteRecycleBinTest {
         val bin = db.billRecycleBinDao().getAll().first()
         assertEquals("该钱包的账单全部进回收站", setOf(e1, i1), bin.map { it.originalId }.toSet())
         assertEquals("账单表只剩别的钱包的", listOf(e2), billRepo.getAllBills().first().map { it.id })
+    }
+
+    @Test
+    fun `deleteAccountBookWithData cleans custom icon file`() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val icon = File(context.cacheDir, "book_icon_test_${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val id = bookRepo.insertBook(AccountBook(name = "图标账本", iconImage = icon.absolutePath))
+        assertTrue(icon.exists())
+
+        bookRepo.deleteAccountBookWithData(id)
+
+        assertNull(db.accountBookDao().getBookById(id))
+        assertTrue(!icon.exists())
+    }
+
+    @Test
+    fun `deleteBook cleans custom icon file`() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val icon = File(context.cacheDir, "book_icon_test_${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val id = bookRepo.insertBook(AccountBook(name = "图标账本2", iconImage = icon.absolutePath))
+
+        bookRepo.deleteBook(id)
+
+        assertNull(db.accountBookDao().getBookById(id))
+        assertTrue(!icon.exists())
+    }
+
+    @Test
+    fun `deleteWalletWithData cleans custom icon and background files`() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val icon = File(context.cacheDir, "wallet_icon_test_${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val bg = File(context.cacheDir, "wallet_bg_test_${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(4, 5, 6))
+        }
+        val id = db.walletDao().insert(
+            Wallet(
+                name = "图标钱包", initialBalance = 0, currentBalance = 0,
+                iconImage = icon.absolutePath, backgroundImage = bg.absolutePath
+            )
+        )
+
+        walletRepo.deleteWalletWithData(id)
+
+        assertNull(db.walletDao().getWalletById(id))
+        assertTrue("删除钱包后图标文件不应残留", !icon.exists())
+        assertTrue("删除钱包后卡面背景不应残留", !bg.exists())
     }
 
     @Test

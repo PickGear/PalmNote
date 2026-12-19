@@ -13,6 +13,7 @@ import com.palmnote.data.db.entity.Bill
 import com.palmnote.data.db.entity.Budget
 import com.palmnote.data.db.entity.CategoryConfig
 import com.palmnote.data.db.entity.CategoryMapping
+import com.palmnote.data.db.entity.ExchangeRate
 import com.palmnote.data.db.entity.LifeItem
 import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.data.db.entity.Moment
@@ -66,6 +67,7 @@ class ExchangeRoundTripTest {
         every { defaultBillType } returns flowOf("EXPENSE")
         every { budgetReminderEnabled } returns flowOf(true)
         every { budgetNotifyEnabled } returns flowOf(true)
+        every { budgetCardTrend } returns flowOf(false)
     }
 
     private fun exporterFor(database: AppDatabase) =
@@ -329,6 +331,93 @@ class ExchangeRoundTripTest {
             // 欠款余额往返后由重算复现同一数字（方向翻转口径下）
             assertEquals(300_000, wallet.initialBalance)
             assertEquals(330_000, wallet.currentBalance)
+        } finally {
+            fresh.close()
+        }
+    }
+
+    /** 跨币种账单与跨币种转账经 CSV 交换包往返后，三层金额和汇率快照必须保真。 */
+    @Test
+    fun `跨币种账单与转账往返保留币种三层金额与汇率快照`() = runBlocking {
+        db.accountBookDao().insertBook(AccountBook(id = 1, name = "默认账本", isDefault = true))
+        val usdWallet = db.walletDao().insert(
+            Wallet(
+                name = "美元卡", currency = "USD", isDefault = true,
+                initialBalance = 100_000, currentBalance = 77_500
+            )
+        )
+        val cnyWallet = db.walletDao().insert(
+            Wallet(
+                name = "人民币卡", currency = "CNY",
+                initialBalance = 0, currentBalance = 72_000
+            )
+        )
+        val billDate = ts(2026, 12, 18)
+        db.billDao().insertBill(
+            Bill(
+                amount = 12_500, type = BillType.EXPENSE, category = "餐饮", note = "美元消费",
+                date = billDate, yearMonth = "2026-12", accountBookId = 1, walletId = usdWallet,
+                currency = "USD", walletCurrency = "USD", walletAmount = 12_500,
+                baseCurrency = "CNY", baseAmount = 90_000,
+                rateToWallet = "1", rateWalletToBase = "7.2",
+                rateDate = 20_000L, rateSource = ExchangeRate.SOURCE_AUTO,
+                createdAt = billDate, updatedAt = billDate
+            )
+        )
+        db.billDao().insertBill(
+            Bill(
+                amount = 10_000, type = BillType.TRANSFER, category = "转账", note = "美元转人民币",
+                date = billDate, yearMonth = "2026-12", accountBookId = 1,
+                walletId = usdWallet, toWalletId = cnyWallet,
+                currency = "USD", walletCurrency = "USD", walletAmount = 10_000,
+                toWalletAmount = 72_000, toWalletCurrency = "CNY",
+                baseCurrency = "CNY", baseAmount = 72_000,
+                rateToWallet = "1", rateWalletToBase = "7.2",
+                rateDate = 20_001L, rateSource = ExchangeRate.SOURCE_AUTO,
+                createdAt = billDate, updatedAt = billDate
+            )
+        )
+
+        val exported = exportAll()
+        val fresh = freshDb()
+        try {
+            val report = importAll(fresh, exported)
+            assertEquals(4, report.inserted) // 2 钱包 + 2 账单
+
+            val wallets = fresh.walletDao().getAllWallets().first()
+            val importedUsd = wallets.single { it.name == "美元卡" }
+            val importedCny = wallets.single { it.name == "人民币卡" }
+            val bills = fresh.billDao().getAllBills().first()
+            assertEquals(2, bills.size)
+
+            val expense = bills.single { it.type == BillType.EXPENSE }
+            assertEquals(12_500, expense.amount)
+            assertEquals("USD", expense.currency)
+            assertEquals("USD", expense.walletCurrency)
+            assertEquals(12_500, expense.walletAmount)
+            assertEquals("CNY", expense.baseCurrency)
+            assertEquals(90_000, expense.baseAmount)
+            assertEquals("1", expense.rateToWallet)
+            assertEquals("7.2", expense.rateWalletToBase)
+            assertEquals(20_000L, expense.rateDate)
+            assertEquals(ExchangeRate.SOURCE_AUTO, expense.rateSource)
+            assertEquals(importedUsd.id, expense.walletId)
+
+            val transfer = bills.single { it.type == BillType.TRANSFER }
+            assertEquals(10_000, transfer.amount)
+            assertEquals("USD", transfer.currency)
+            assertEquals("USD", transfer.walletCurrency)
+            assertEquals(10_000, transfer.walletAmount)
+            assertEquals(72_000L, transfer.toWalletAmount)
+            assertEquals("CNY", transfer.toWalletCurrency)
+            assertEquals("CNY", transfer.baseCurrency)
+            assertEquals(72_000, transfer.baseAmount)
+            assertEquals("1", transfer.rateToWallet)
+            assertEquals("7.2", transfer.rateWalletToBase)
+            assertEquals(20_001L, transfer.rateDate)
+            assertEquals(ExchangeRate.SOURCE_AUTO, transfer.rateSource)
+            assertEquals(importedUsd.id, transfer.walletId)
+            assertEquals(importedCny.id, transfer.toWalletId)
         } finally {
             fresh.close()
         }

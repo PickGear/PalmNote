@@ -126,7 +126,9 @@ class ChangelogAssetTest {
         // 每个版本至少一个非空分区；最新版本的首分区中英各自就位
         val zh = parseChangelog(readRepoFile(CHANGELOG_ASSET_PATH))
         val en = parseChangelog(readRepoFile(CHANGELOG_EN_ASSET_PATH))
-        assertTrue("中文历史解析出 ${zh.size} 个版本", zh.size >= 11)
+        // 1.5.0 正式版将 1.4.2 / 1.4.3 的预发布记录合并为单一正式版本后，
+        // 时间轴保留 1.5.0 与 1.4.1 及更早的 6 个正式版本，共 7 条。
+        assertTrue("中文历史解析出 ${zh.size} 个版本", zh.size >= 7)
         assertEquals("中英版本序列不一致", zh.map { it.version }, en.map { it.version })
         assertEquals("中英日期不一致", zh.map { it.date }, en.map { it.date })
         (zh + en).forEach { entry ->

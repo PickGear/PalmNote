@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * 删分类时预算的级联清理。
@@ -78,6 +79,21 @@ class CategoryBudgetCascadeTest {
         repository.deleteCategoryById(assetId)
 
         assertEquals(1, db.budgetDao().getAllBudgetsOnce().size)
+    }
+
+    @Test
+    fun `删分类时清理自定义图标文件`() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val icon = File(context.cacheDir, "category_icon_test_${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val id = db.categoryConfigDao().insert(
+            CategoryConfig(type = "BILL_EXPENSE", name = "餐饮图标", iconImage = icon.absolutePath)
+        )
+
+        repository.deleteCategoryById(id)
+
+        assertEquals(false, icon.exists())
     }
 
     @Test

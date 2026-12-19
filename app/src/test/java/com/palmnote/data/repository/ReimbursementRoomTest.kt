@@ -340,6 +340,43 @@ class ReimbursementRoomTest {
         )
     }
 
+    // ── 报销 v1 只列本位币 + 分位四舍五入 ──
+
+    @Test
+    fun `报销列表与汇总都排除非本位币支出`() = runBlocking {
+        // demoOffPrefs 的本位币是 CNY；一笔 CNY 可报销支出 + 一笔 USD 可报销支出
+        repo.insertBill(expense(100000))
+        repo.insertBill(
+            expense(90000).copy(
+                currency = "USD",
+                walletCurrency = "USD",
+                baseCurrency = "USD",
+                walletAmount = 90000,
+                baseAmount = 90000
+            )
+        )
+
+        val pending = repo.getUnreimbursedBills().first()
+        assertEquals("跨币种支出不进待报销列表", 1, pending.size)
+        assertEquals("只留 CNY", "CNY", pending.first().currency)
+
+        val summary = requireNotNull(repo.getPendingReimbursementSummary().first())
+        assertEquals("汇总笔数与列表同源", 1, summary.count)
+        assertEquals("汇总金额只算本位币那笔", 100000L, summary.remaining)
+    }
+
+    @Test
+    fun `已报销汇总对报销比例做四舍五入而非截断`() = runBlocking {
+        // amount=3、baseAmount=8、本笔报销额 1：应报折算 = round(1*8/3) = 3，截断会得到 2
+        val expenseId = repo.insertBill(
+            expense(3).copy(amount = 3, baseAmount = 8)
+        )
+        repo.applyReimbursement(expenseId = expenseId, paid = 1, date = DATE, byBillId = null)
+
+        val total = repo.getTotalReimbursedAmount().first()
+        assertEquals("报销折算四舍五入到 3，而不是整数除法截断成 2", 3L, total)
+    }
+
     private companion object {
         /** 2026-01-01 08:00 (UTC+8)。 */
         const val DATE = 1767225600000L

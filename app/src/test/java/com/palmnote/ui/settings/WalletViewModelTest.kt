@@ -6,6 +6,7 @@ import com.palmnote.data.db.entity.Wallet
 import com.palmnote.domain.repository.WalletRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,7 +46,12 @@ class WalletViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel(): WalletViewModel = WalletViewModel(walletRepository)
+    private fun createViewModel(): WalletViewModel {
+        val prefs = mockk<com.palmnote.data.datastore.PreferencesManager>(relaxed = true)
+        every { prefs.baseCurrency } returns MutableStateFlow("CNY")
+        every { prefs.walletQuickPresetIds } returns MutableStateFlow(listOf("cash", "wechat", "alipay", "debit_card"))
+        return WalletViewModel(walletRepository, prefs)
+    }
 
     /** 全部测试共用 Main 的 scheduler，避免双调度器把协程残留给下一测。 */
     private fun runTestOnMain(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
