@@ -43,6 +43,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 
 
+@Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(

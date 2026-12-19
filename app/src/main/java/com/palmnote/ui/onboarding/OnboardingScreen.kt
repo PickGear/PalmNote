@@ -831,7 +831,7 @@ private val CornerIconGlyph = 22.dp
 
 /**
  * 水印图形所在的容器尺寸。`ic_launcher_foreground_bw` 的 viewport 是 108dp，图形只占
- * 居中的 x/y 35~71（1/3，36dp），故容器须取图形的 3 倍，图形才会以 22dp 渲染。
+ * 居中的 x/y 36~72（1/3，36dp），故容器须取图形的 3 倍，图形才会以 22dp 渲染。
  *
  * 容器比图形大且必须突破父级约束：普通 `size` 会被父级钳到图形尺寸，图形只剩 1/3，
  * 因此 Icon 上必须用 `requiredSize`。

@@ -55,13 +55,15 @@ private fun qqGroupJoinUri(): String =
  *
  * 卡片内用 [SettingsMenuItem] 统一行样式；页尾保留开源致谢与技术栈一行。
  */
+@Suppress("LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
     onNavigateBack: () -> Unit = {},
     onNavigateToPrivacy: () -> Unit = {},
     onNavigateToLicense: () -> Unit = {},
-    onNavigateToVersionHistory: () -> Unit = {}
+    onNavigateToVersionHistory: () -> Unit = {},
+    onNavigateToUpdate: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -174,6 +176,14 @@ fun AboutScreen(
             // 条目只有 6 行且标题自解释，加标题只多三行噪声；见 2026-10-05 与用户的对齐）──
             item {
                 SettingsCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsMenuItem(
+                        icon = Icons.Outlined.SystemUpdate,
+                        title = stringResource(R.string.update_settings_title),
+                        subtitle = stringResource(R.string.update_settings_subtitle),
+                        tint = DopamineAmber,
+                        onClick = onNavigateToUpdate
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
                     SettingsMenuItem(
                         icon = Icons.Outlined.History,
                         title = stringResource(R.string.about_version_history),
@@ -391,18 +401,23 @@ internal val privacyPolicyLinesZh = """
 隐私政策
 
 应用名称：PalmNote（掌记）
-最后更新：2026年10月18日
+最后更新：2026年12月19日
 
-PalmNote 是一款纯本地应用。这份说明只想讲清楚一件事：你的数据不离开你的设备。
+PalmNote 的数据默认只存本机。这份说明讲清楚哪些功能会联网、发送什么，以及其余数据如何处理。
 
-一、我们不收集数据
+一、会联网的功能
 
-不收集。PalmNote 在清单中移除了网络权限（INTERNET），在系统层面就没有联网能力，因此不存在上传、回传或遥测。应用内没有广告、统计或崩溃上报 SDK，也不提供账号注册——没有服务器可言。
+自动联网均可在设置中关闭：
 
-二、你主动使用功能时，在本机处理的数据
+- 汇率更新：从公开接口获取汇率，或在检查更新时读取 GitHub Release 信息
+- 版本检查与更新包下载：访问 GitHub Release，下载后校验 SHA-256，由系统安装器确认安装
 
-- 账单导入：通过系统文件选择器选中你下载的账单文件，解析全程在本机完成，文件不外传
-- 应用锁：PIN 经加盐哈希后存储；指纹 / 面部仅用于本机校验，不存储、不上传
+这些请求只发送必要的网址与参数（如要查询的币种、版本号），不附带账单、笔记、密码本等本地数据。应用内没有广告、统计或崩溃上报 SDK，也不提供账号注册。
+
+二、在本机处理的数据
+
+- 账单导入：通过系统文件选择器选中你下载的账单文件，解析在本机完成
+- 应用锁：PIN 经加盐哈希后存储；指纹 / 面部仅用于本机校验
 - 日历同步：仅在你开启后写入系统日历，不读取其它日历数据
 
 三、数据存在哪里
@@ -428,18 +443,23 @@ internal val privacyPolicyLinesEn = """
 Privacy Policy
 
 App name: PalmNote
-Last updated: October 18, 2026
+Last updated: December 19, 2026
 
-PalmNote is a fully local app. This document says one thing: your data never leaves your device.
+PalmNote keeps data on your device by default. This document explains which features use the network, what they send, and how the rest of your data is handled.
 
-1. We Do Not Collect Data
+1. Features That Access the Network
 
-We collect nothing. PalmNote removes the network permission (INTERNET) in the manifest, so it has no network capability at the OS level - there is no upload, no telemetry, no data reporting. The app contains no advertising, analytics or crash-reporting SDKs, and provides no account registration, because there is no server.
+Automatic network access can be turned off in settings:
 
-2. Data Processed On-Device When You Use Certain Features
+- Exchange rates: fetched from a public endpoint; checking for updates also reads GitHub Release information
+- Update checks and downloads: access GitHub Release, verify the download with SHA-256, then hand the install to the system installer
 
-- Photos and bill recognition: uses the system camera / photo picker; recognition runs on-device with an offline model, and images never leave your device
-- App lock: PINs are stored as salted hashes; fingerprint / face is used only for on-device verification and is never stored or transmitted
+These requests send only the necessary URL and parameters (such as the currency queried or the version number), without bills, notes, or password-vault contents. The app contains no advertising, analytics or crash-reporting SDKs, and provides no account registration.
+
+2. Data Processed On-Device
+
+- Bill import: you pick a downloaded bill file through the system file picker, and parsing happens on the device
+- App lock: PINs are stored as salted hashes; fingerprint / face is used only for on-device verification
 - Calendar sync: only writes to the system calendar when you enable it, and never reads other calendar data
 
 3. Where Data Is Stored

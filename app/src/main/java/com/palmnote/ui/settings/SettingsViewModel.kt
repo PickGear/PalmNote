@@ -36,7 +36,6 @@ import javax.inject.Inject
 data class SettingsState(
     val themeMode: String = "SYSTEM",
     val defaultBillType: BillType = BillType.EXPENSE,
-    val budgetReminderEnabled: Boolean = true,
     /** 预算系统通知（与页内预警卡分开）。 */
     val budgetNotifyEnabled: Boolean = true,
     val calendarSyncEnabled: Boolean = false,
@@ -47,8 +46,15 @@ data class SettingsState(
     val defaultStartPage: String = "dashboard",
     val language: String = "SYSTEM",
     val receiptStyle: String = PreferencesManager.RECEIPT_STYLE_DETAIL,
-    /** 网格视图物品卡样式（小图 / 大图）；只影响物品页网格，列表视图不跟它走。 */
-    val assetGridCardStyle: String = PreferencesManager.ASSET_GRID_STYLE_SMALL,
+    /** 网格视图物品卡样式（小图浅底 / 小图无面板 / 大图 / 自适应大图 / 沉浸大图）；只影响物品页网格。 */
+    val assetGridCardStyle: String = PreferencesManager.DEFAULT_ASSET_GRID_STYLE,
+    /** 列表视图物品卡样式（横向小图 / 左大图）；只影响物品页列表。 */
+    val assetListCardStyle: String = PreferencesManager.ASSET_LIST_STYLE_SMALL,
+    /**
+     * 物品页当前是网格还是列表。卡片样式页用它决定默认停在哪个分段 ——
+     * 进来的人多半是想调自己正在看的那个视图，省一次切换。
+     */
+    val assetViewModeIsGrid: Boolean = false,
     val assetCount: Int = 0,
     val goalCount: Int = 0,
     val momentCount: Int = 0,
@@ -97,17 +103,6 @@ class SettingsViewModel @Inject constructor(
     private val _state = MutableStateFlow(SettingsState())
     val state: StateFlow<SettingsState> = _state.asStateFlow()
 
-    /**
-     * 生活首页分类卡形态：true（默认）= 紧凑胶囊行，false = 三张计数大卡。
-     * 只影响生活页首页的视觉形态，属显示偏好（演示模式那个 app 级开关在「数据与备份 → 示例数据」）。
-     */
-    val categoryCompactEnabled: StateFlow<Boolean> = preferencesManager.lifeCategoryCompact
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    fun setCategoryCompact(enabled: Boolean) {
-        viewModelScope.launch { preferencesManager.setLifeCategoryCompact(enabled) }
-    }
-
     init {
         loadSettings()
     }
@@ -118,7 +113,6 @@ class SettingsViewModel @Inject constructor(
             combine(
                 preferencesManager.themeMode,
                 preferencesManager.defaultBillType,
-                preferencesManager.budgetReminderEnabled,
                 preferencesManager.calendarSyncEnabled,
                 preferencesManager.defaultStartPage,
                 preferencesManager.language,
@@ -149,50 +143,53 @@ class SettingsViewModel @Inject constructor(
                 momentRepository.getMomentCount(),
                 anniversaryRepository.getAnniversaryCount(),
                 preferencesManager.autoLockTimeoutMinutes,
-                preferencesManager.lifeDemoMode,
+                preferencesManager.demoMode,
                 preferencesManager.receiptStyle,
                 preferencesManager.assetGridCardStyle,
-                preferencesManager.budgetNotifyEnabled
+                preferencesManager.budgetNotifyEnabled,
+                preferencesManager.assetListCardStyle,
+                preferencesManager.assetViewMode
             ) { args ->
                 val i = { idx: Int -> args.getOrNull(idx) }
                 _state.update { current ->
                     current.copy(
                         themeMode = (i(0) as? String) ?: "SYSTEM",
                         defaultBillType = BillType.from((i(1) as? String) ?: "EXPENSE"),
-                        budgetReminderEnabled = (i(2) as? Boolean) ?: true,
-                        calendarSyncEnabled = (i(3) as? Boolean) ?: false,
-                        defaultStartPage = (i(4) as? String) ?: "dashboard",
-                        language = (i(5) as? String) ?: "SYSTEM",
-                        reminderAdvanceDays = (i(6) as? Int) ?: 3,
-                        dailyReminderEnabled = (i(7) as? Boolean) ?: true,
-                        billReminderEnabled = (i(8) as? Boolean) ?: true,
-                        assetExpiryReminderEnabled = (i(9) as? Boolean) ?: true,
-                        dailyReminderHour = (i(10) as? Int) ?: 9,
-                        dailyReminderMinute = (i(11) as? Int) ?: 0,
-                        biometricEnabled = (i(12) as? Boolean) ?: false,
-                        autoLockMode = (i(13) as? String) ?: com.palmnote.data.datastore.PreferencesManager.AUTO_LOCK_MODE_SYSTEM,
-                        appLockEnabled = (i(14) as? Boolean) ?: false,
-                        profileNickname = (i(15) as? String) ?: "",
-                        profileSignature = (i(16) as? String) ?: "",
-                        profileAvatar = (i(17) as? String) ?: "Spa",
-                        profileAvatarPath = (i(18) as? String) ?: "",
-                        appIconStyle = (i(19) as? String) ?: PreferencesManager.DEFAULT_APP_ICON_STYLE,
-                        themeColor = (i(20) as? String) ?: PreferencesManager.DEFAULT_THEME_COLOR,
-                        wallpaperStyle = (i(21) as? String) ?: PreferencesManager.DEFAULT_WALLPAPER_STYLE,
-                        wallpaperBlur = (i(22) as? Float) ?: PreferencesManager.DEFAULT_WALLPAPER_BLUR,
-                        wallpaperOpacity = (i(23) as? Float) ?: PreferencesManager.DEFAULT_WALLPAPER_OPACITY,
-                        wallpaperCustomUri = (i(24) as? String) ?: "",
-                        wallpaperCustomGen = (i(25) as? Int) ?: PreferencesManager.DEFAULT_WALLPAPER_CUSTOM_GEN,
-                        wallpaperCustomColor = (i(26) as? String) ?: PreferencesManager.DEFAULT_WALLPAPER_CUSTOM_COLOR,
-                        assetCount = (i(27) as? Int) ?: 0,
-                        goalCount = (i(28) as? Int) ?: 0,
-                        momentCount = (i(29) as? Int) ?: 0,
-                        anniversaryCount = (i(30) as? Int) ?: 0,
-                        autoLockTimeoutMinutes = (i(31) as? Int) ?: 5,
-                        demoModeEnabled = (i(32) as? Boolean) ?: true,
-                        receiptStyle = (i(33) as? String) ?: PreferencesManager.RECEIPT_STYLE_DETAIL,
-                        assetGridCardStyle = (i(34) as? String) ?: PreferencesManager.ASSET_GRID_STYLE_SMALL,
-                        budgetNotifyEnabled = (i(35) as? Boolean) ?: true
+                        calendarSyncEnabled = (i(2) as? Boolean) ?: false,
+                        defaultStartPage = (i(3) as? String) ?: "dashboard",
+                        language = (i(4) as? String) ?: "SYSTEM",
+                        reminderAdvanceDays = (i(5) as? Int) ?: 3,
+                        dailyReminderEnabled = (i(6) as? Boolean) ?: true,
+                        billReminderEnabled = (i(7) as? Boolean) ?: true,
+                        assetExpiryReminderEnabled = (i(8) as? Boolean) ?: true,
+                        dailyReminderHour = (i(9) as? Int) ?: 9,
+                        dailyReminderMinute = (i(10) as? Int) ?: 0,
+                        biometricEnabled = (i(11) as? Boolean) ?: false,
+                        autoLockMode = (i(12) as? String) ?: com.palmnote.data.datastore.PreferencesManager.AUTO_LOCK_MODE_SYSTEM,
+                        appLockEnabled = (i(13) as? Boolean) ?: false,
+                        profileNickname = (i(14) as? String) ?: "",
+                        profileSignature = (i(15) as? String) ?: "",
+                        profileAvatar = (i(16) as? String) ?: "Spa",
+                        profileAvatarPath = (i(17) as? String) ?: "",
+                        appIconStyle = (i(18) as? String) ?: PreferencesManager.DEFAULT_APP_ICON_STYLE,
+                        themeColor = (i(19) as? String) ?: PreferencesManager.DEFAULT_THEME_COLOR,
+                        wallpaperStyle = (i(20) as? String) ?: PreferencesManager.DEFAULT_WALLPAPER_STYLE,
+                        wallpaperBlur = (i(21) as? Float) ?: PreferencesManager.DEFAULT_WALLPAPER_BLUR,
+                        wallpaperOpacity = (i(22) as? Float) ?: PreferencesManager.DEFAULT_WALLPAPER_OPACITY,
+                        wallpaperCustomUri = (i(23) as? String) ?: "",
+                        wallpaperCustomGen = (i(24) as? Int) ?: PreferencesManager.DEFAULT_WALLPAPER_CUSTOM_GEN,
+                        wallpaperCustomColor = (i(25) as? String) ?: PreferencesManager.DEFAULT_WALLPAPER_CUSTOM_COLOR,
+                        assetCount = (i(26) as? Int) ?: 0,
+                        goalCount = (i(27) as? Int) ?: 0,
+                        momentCount = (i(28) as? Int) ?: 0,
+                        anniversaryCount = (i(29) as? Int) ?: 0,
+                        autoLockTimeoutMinutes = (i(30) as? Int) ?: 5,
+                        demoModeEnabled = (i(31) as? Boolean) ?: true,
+                        receiptStyle = (i(32) as? String) ?: PreferencesManager.RECEIPT_STYLE_DETAIL,
+                        assetGridCardStyle = (i(33) as? String) ?: PreferencesManager.DEFAULT_ASSET_GRID_STYLE,
+                        budgetNotifyEnabled = (i(34) as? Boolean) ?: true,
+                        assetListCardStyle = (i(35) as? String) ?: PreferencesManager.ASSET_LIST_STYLE_SMALL,
+                        assetViewModeIsGrid = (i(36) as? Boolean) ?: false
                     )
                 }
             }.catch { AppLogger.w("SettingsVM", "Settings flow failed", it) }.collect()
@@ -216,8 +213,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesManager.setAssetGridCardStyle(style) }
     }
 
-    fun setBudgetReminderEnabled(enabled: Boolean) {
-        viewModelScope.launch { preferencesManager.setBudgetReminderEnabled(enabled) }
+    /** 列表物品卡样式：同上，切换即刻落盘。 */
+    fun setAssetListCardStyle(style: String) {
+        viewModelScope.launch { preferencesManager.setAssetListCardStyle(style) }
     }
 
     fun setBudgetNotifyEnabled(enabled: Boolean) {
@@ -241,7 +239,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = demoSeeder.clearAll(preferencesManager, keepUserCreated = keep)
             _state.update { it.copy(demoClearPromptKept = null) }
-            preferencesManager.setLifeDemoMode(false)
+            preferencesManager.setDemoMode(false)
             com.palmnote.ui.widget.WidgetUpdateHelper.refreshAllWidgets()
             _state.value = _state.value.copy(
                 resultMessage = context.getString(
@@ -258,7 +256,7 @@ class SettingsViewModel @Inject constructor(
             if (enabled) {
                 // 开启 = 载入 / 重置：未播种或示例内容版本落后才重建（编辑过、删过的都会复原）。
                 // 先把开关落库（播种策略里要读它判断开/关），再交给播种器。
-                preferencesManager.setLifeDemoMode(true)
+                preferencesManager.setDemoMode(true)
                 demoSeeder.ensureSeeded(preferencesManager)
                 com.palmnote.ui.widget.WidgetUpdateHelper.refreshAllWidgets()
             } else {
@@ -281,7 +279,7 @@ class SettingsViewModel @Inject constructor(
 
     /** 关闭演示收尾：开关落库 + 小组件刷新（直清与毕业询问两条路径共用）。 */
     private suspend fun finishDemoDisable() {
-        preferencesManager.setLifeDemoMode(false)
+        preferencesManager.setDemoMode(false)
         com.palmnote.ui.widget.WidgetUpdateHelper.refreshAllWidgets()
     }
 

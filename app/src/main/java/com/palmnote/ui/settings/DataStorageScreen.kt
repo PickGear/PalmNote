@@ -2,9 +2,15 @@ package com.palmnote.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
@@ -12,6 +18,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +44,7 @@ import kotlinx.coroutines.withContext
  * **存储与清理**（回收站 / 清除 / 缓存 / 日志）。
  * 两组同构：分区标题 + 单卡多行，页面节奏统一。
  */
+@Suppress("LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataStorageScreen(
@@ -45,8 +53,11 @@ fun DataStorageScreen(
     onNavigateToDataClear: () -> Unit,
     onNavigateToBackup: () -> Unit,
     onNavigateToDataExchange: () -> Unit,
+    onNavigateToCurrency: () -> Unit = {},
+    focusDemo: Boolean = false,
     viewModel: SettingsViewModel
 ) {
+    val listState = rememberLazyListState()
     var showClearCacheDialog by remember { mutableStateOf(false) }
     // 崩溃日志（cacheDir/crash_*.log，已脱敏）：展示份数与体积，提供导出/清空
     var showCrashLogDialog by remember { mutableStateOf(false) }
@@ -86,6 +97,22 @@ fun DataStorageScreen(
         }
     }
 
+    // 点顶部「示例模式」横幅进来时滚到示例模式区域，并让开关卡片「弹动一下」提示在这里关闭。
+    val demoCardScale = remember { Animatable(1f) }
+    LaunchedEffect(focusDemo) {
+        if (focusDemo) {
+            listState.animateScrollToItem(6)
+            // 页面切换动画约 300ms，等落定后再弹，否则用户到页面时动画已经播完了
+            delay(360)
+            demoCardScale.animateTo(1.06f, tween(320, easing = FastOutSlowInEasing))
+            demoCardScale.animateTo(0.97f, tween(240))
+            demoCardScale.animateTo(
+                1f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -100,6 +127,7 @@ fun DataStorageScreen(
         }
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
@@ -126,6 +154,26 @@ fun DataStorageScreen(
                         subtitle = stringResource(R.string.settings_data_exchange_subtitle),
                         tint = DopamineSky,
                         onClick = onNavigateToDataExchange
+                    )
+                }
+            }
+
+            // ── 币种与汇率：独立分区标题 + 独立卡片，与其它分组保持一致 ──
+            item {
+                SectionHeader(
+                    stringResource(R.string.currency_settings_title),
+                    Icons.Outlined.CurrencyExchange,
+                    DopamineAmber
+                )
+            }
+            item {
+                SettingsCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsMenuItem(
+                        icon = Icons.Outlined.CurrencyExchange,
+                        title = stringResource(R.string.currency_settings_subtitle),
+                        subtitle = stringResource(R.string.currency_settings_item_subtitle),
+                        tint = DopamineAmber,
+                        onClick = onNavigateToCurrency
                     )
                 }
             }
@@ -164,7 +212,14 @@ fun DataStorageScreen(
             // 排序上收在最后：备份与清理都是对「自己的数据」动手，演示模式只切展示来源，风险最低。
             item { SectionHeader(stringResource(R.string.settings_demo_section), Icons.Outlined.AutoAwesome, DopamineViolet) }
             item {
-                SettingsCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            scaleX = demoCardScale.value
+                            scaleY = demoCardScale.value
+                        }
+                ) {
                     SettingsMenuItem(
                         icon = Icons.Outlined.AutoAwesome,
                         title = stringResource(R.string.settings_demo_mode),

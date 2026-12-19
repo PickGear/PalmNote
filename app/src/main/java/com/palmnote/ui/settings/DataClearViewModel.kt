@@ -42,11 +42,20 @@ class DataClearViewModel @Inject constructor(
         if (!_state.value.clearing) _state.value = DataClearUiState()
     }
 
-    fun clearAssets() = launchClear { db.assetDao().deleteAll(); clearImagesDir() }
+    fun clearAssets() = launchClear {
+        db.assetDao().deleteAll()
+        clearImagesDir(prefixes = setOf(IMAGE_PREFIX_ASSET))
+        // 生活侧关联到这些物品的链接悬挂，修剪
+        db.crossLinkDao().pruneDangling()
+    }
 
     fun clearBills() = launchClear {
         db.billDao().deleteAll(); db.budgetDao().deleteAll(); db.walletDao().deleteAll()
-        db.recurringTemplateDao().deleteAll(); clearImagesDir()
+        db.recurringTemplateDao().deleteAll()
+        db.recurringTransferDao().deleteAll()
+        clearImagesDir(prefixes = setOf(IMAGE_PREFIX_BILL))
+        // 生活侧关联到这些账单的链接悬挂，修剪
+        db.crossLinkDao().pruneDangling()
     }
 
     fun clearLife() = launchClear {
@@ -63,7 +72,8 @@ class DataClearViewModel @Inject constructor(
         db.moodDiaryDao().deleteAll()
         db.lifeReportDao().deleteAll()
         db.lifeMomentDao().deleteAll()
-        clearImagesDir()
+        // 生活页图片存的是 content:// URI（LifeCreateFieldKit.ImageSection 原样落库），
+        // 不在 filesDir/images 下——清生活数据不该碰这个目录里的任何文件。
         resetLifeDemoSeed()
     }
 
@@ -98,9 +108,12 @@ class DataClearViewModel @Inject constructor(
         }
     }
 
-    /** 清理文件存储中的图片孤儿文件（DB 已清，文件不再引用） */
-    private suspend fun clearImagesDir() = withContext(Dispatchers.IO) {
-        File(context.filesDir, "images").listFiles()?.forEach { it.delete() }
+    /**
+     * 按归属前缀清理图片孤儿（DB 已清，文件不再引用）。
+     * [prefixes] 为 null 表示「全部清空」，只由 [clearAll] 使用；其余调用点必须显式传本模块前缀。
+     */
+    private suspend fun clearImagesDir(prefixes: Set<String>? = null) = withContext(Dispatchers.IO) {
+        imageFilesToClear(File(context.filesDir, "images"), prefixes).forEach { it.delete() }
     }
 
     /** 清理密码本头像目录（仅「全部清空」时调用） */
@@ -108,3 +121,23 @@ class DataClearViewModel @Inject constructor(
         File(context.filesDir, "vault_avatars").listFiles()?.forEach { it.delete() }
     }
 }
+
+/** 物品 / 账单图片的落盘前缀，来自 core 的 CropSpec（ImageCrop.kt）。 */
+internal const val IMAGE_PREFIX_ASSET = "asset_"
+internal const val IMAGE_PREFIX_BILL = "bill_"
+
+/**
+ * 挑出本次要删的图片文件。
+ *
+ * [prefixes] 为 null → 全删（仅「全部清空」）；非 null → 只删命中前缀的文件。
+ * 未命中的一律保留：交换包恢复的文件名不受前缀约定控制、生活页图片是 content:// URI
+ * 本就不在此目录，**宁可留下孤儿文件，也不能误删仍在使用的用户图片**。
+ * 演示图（demo_ 前缀）由 DemoImageStore.clear() 在毕业时单独清，清模块数据不碰。
+ */
+internal fun imageFilesToClear(dir: File, prefixes: Set<String>?): List<File> =
+    dir.listFiles()
+        ?.filter { file ->
+            !file.isDirectory &&
+                (prefixes == null || prefixes.any { file.name.startsWith(it) })
+        }
+        ?: emptyList()

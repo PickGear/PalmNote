@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,12 +58,27 @@ import com.palmnote.ui.components.toComposeColor
 import com.palmnote.ui.theme.*
 import com.palmnote.ui.theme.ModuleBill
 
+// 展示顺序即选择器里的排列顺序：青白（默认）、白青、黑白、白黑。
+// 用 linkedMapOf 保序，不要换回 mapOf —— 那样顺序会跟着 hashCode 变。
 private val iconVisuals = linkedMapOf(
-    PreferencesManager.APP_ICON_GREEN_WHITE to Pair(Color(0xFF2D4A3E), Color.White),
-    PreferencesManager.APP_ICON_BLACK_WHITE to Pair(Color.Black, Color.White),
     PreferencesManager.APP_ICON_CYAN_WHITE to Pair(Color(0xFF0891B2), Color.White),
+    PreferencesManager.APP_ICON_WHITE_CYAN to Pair(Color.White, Color(0xFF0891B2)),
+    PreferencesManager.APP_ICON_BLACK_WHITE to Pair(Color.Black, Color.White),
     PreferencesManager.APP_ICON_WHITE_BLACK to Pair(Color.White, Color.Black),
 )
+
+/**
+ * 应用图标预览里前景图层的放大倍数（相对底框）。
+ *
+ * `ic_launcher_foreground_bw` 是 108 单位的自适应图标图层，但桌面只显示其中居中的 72 单位
+ * —— 外圈各 18 单位留给遮罩和视差，实际会被裁掉（实测桌面图标 163px 里记号 81px，正好 50%）。
+ * 记号本身占 36 单位，于是「记号 = 可见底框的一半」。
+ *
+ * 预览若按底框尺寸原样渲染整份 108 图层，记号就只有底框的 1/3，比桌面上的图标明显偏小。
+ * 所以前景要按 108/72 = 1.5 倍放大，并用 requiredSize 突破底框约束（否则会被钳回底框尺寸），
+ * 多出来的部分由 Box 的 clip 裁掉 —— 与桌面上被遮罩裁掉的是同一块区域。
+ */
+private const val AppIconLayerScale = 1.5f
 
 private fun wallpaperLabelRes(id: String): Int = when (id) {
     "ocean" -> R.string.wallpaper_ocean
@@ -83,10 +97,10 @@ private fun wallpaperLabelRes(id: String): Int = when (id) {
 fun GeneralSettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToReceiptStyle: () -> Unit,
+    onNavigateToAssetCardStyle: () -> Unit,
     viewModel: SettingsViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val categoryCompactEnabled by viewModel.categoryCompactEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val isDarkTheme = LocalIsDarkTheme.current
     // 实时预览卡要画「当前这张壁纸」。Dialog 是独立窗口，CompositionLocal 跨不过去，
@@ -98,7 +112,6 @@ fun GeneralSettingsScreen(
     var showWallpaperPicker by rememberSaveable { mutableStateOf(false) }
     var showStartPagePicker by remember { mutableStateOf(false) }
     var showBillTypePicker by remember { mutableStateOf(false) }
-    var showAssetGridStylePicker by remember { mutableStateOf(false) }
     var showIconPicker by remember { mutableStateOf(false) }
     var pendingIconStyle by remember { mutableStateOf<String?>(null) }
     var showCalendarPermissionDialog by remember { mutableStateOf(false) }
@@ -224,7 +237,8 @@ fun GeneralSettingsScreen(
                                     painter = painterResource(id = R.drawable.ic_launcher_foreground_bw),
                                     contentDescription = null,
                                     colorFilter = ColorFilter.tint(fgColor),
-                                    modifier = Modifier.size(32.dp)
+                                    // 按桌面比例放大 1.5 倍，记号才是底框的一半；见 AppIconLayerScale
+                                    modifier = Modifier.requiredSize(32.dp * AppIconLayerScale)
                                 )
                             }
                             Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -241,15 +255,8 @@ fun GeneralSettingsScreen(
                         SettingRowContent(title = stringResource(R.string.settings_default_bill_type), value = billTypes[state.defaultBillType.value], showChevron = true)
                     }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SettingRow {
-                        SettingRowContent(title = stringResource(R.string.settings_budget_reminder))
-                        CapsuleSwitch(
-                            checked = state.budgetReminderEnabled,
-                            onCheckedChange = { viewModel.setBudgetReminderEnabled(it) },
-                            checkedTrackColor = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    // 「预算卡是否显示」不在这里：它属于卡片外观，统一在首页「卡片管理」里，
+                    // 否则同一个开关有两处入口、两处状态还会打架（预算卡早前就是这种状态）。
                     // 预算通知：达到每条预算自己的阈值时发系统通知（页内预警卡不受它控制）
                     SettingRow {
                         SettingRowContent(
@@ -284,40 +291,17 @@ fun GeneralSettingsScreen(
                 }
             }
 
-            // 物品相关偏好独立成区：只影响物品页网格卡片的排版，与小票样式同属「模块自己的形态」。
+            // 物品相关偏好独立成区：只影响物品页卡片排版，与小票样式同属「模块自己的形态」。
+            // 网格五档与列表两档共用一页，页内用「网格视图 | 列表视图」分段切换 —— 设置页因此只留
+            // 一个入口。副标题只说明这行管什么，不列档位名：档位名只在样式页出现，避免两处叫法漂移。
             item { SectionHeader(stringResource(R.string.settings_asset_section), Icons.Outlined.Inventory2, ModuleItem) }
             item {
                 SettingsCard(modifier = Modifier.fillMaxWidth()) {
-                    SettingRow(clickable = { showAssetGridStylePicker = true }) {
+                    SettingRow(clickable = onNavigateToAssetCardStyle) {
                         SettingRowContent(
-                            title = stringResource(R.string.settings_asset_grid_style),
-                            subtitle = stringResource(R.string.settings_asset_grid_style_subtitle),
-                            value = if (state.assetGridCardStyle == PreferencesManager.ASSET_GRID_STYLE_LARGE) {
-                                stringResource(R.string.asset_grid_style_large)
-                            } else {
-                                stringResource(R.string.asset_grid_style_small)
-                            },
+                            title = stringResource(R.string.settings_asset_card_style),
+                            subtitle = stringResource(R.string.settings_asset_card_style_subtitle),
                             showChevron = true
-                        )
-                    }
-                }
-            }
-
-            // 生活相关偏好独立成区：只影响生活首页，和「语言/启动页」这类全局通用项关切点不同。
-            // 「分类卡紧凑显示」原先暂放在外观区（按"显示偏好"归类），但它实际改变的是生活首页的
-            // 信息密度，属于生活模块自己的形态，用户 2026-10-18 要求归到本分区。
-            item { SectionHeader(stringResource(R.string.settings_life_section), Icons.Filled.Favorite, ModuleLife) }
-            item {
-                SettingsCard(modifier = Modifier.fillMaxWidth()) {
-                    SettingRow {
-                        SettingRowContent(
-                            title = stringResource(R.string.settings_life_category_compact),
-                            subtitle = stringResource(R.string.settings_life_category_compact_subtitle)
-                        )
-                        CapsuleSwitch(
-                            checked = categoryCompactEnabled,
-                            onCheckedChange = { viewModel.setCategoryCompact(it) },
-                            checkedTrackColor = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -684,41 +668,12 @@ fun GeneralSettingsScreen(
         )
     }
 
-    if (showAssetGridStylePicker) {
-        // 未知值按小图归一：将来若新增第三种样式、被旧版本读到，弹窗里不会出现「两个都没选中」
-        val currentGridStyle =
-            if (state.assetGridCardStyle == PreferencesManager.ASSET_GRID_STYLE_LARGE) {
-                PreferencesManager.ASSET_GRID_STYLE_LARGE
-            } else {
-                PreferencesManager.ASSET_GRID_STYLE_SMALL
-            }
-        // 两个选项用同一枚图标：差别在排版不在功能，换图标反而暗示「两种东西」
-        val gridStyleOptions = listOf(
-            PreferencesManager.ASSET_GRID_STYLE_SMALL,
-            PreferencesManager.ASSET_GRID_STYLE_LARGE
-        )
-        ChoiceDialog(
-            title = stringResource(R.string.settings_asset_grid_style),
-            options = gridStyleOptions,
-            selected = currentGridStyle,
-            optionLabel = {
-                stringResource(
-                    if (it == PreferencesManager.ASSET_GRID_STYLE_LARGE) R.string.asset_grid_style_large
-                    else R.string.asset_grid_style_small
-                )
-            },
-            optionIcon = { Icons.Outlined.Inventory2 },
-            optionTint = { ModuleItem },
-            onSelect = { viewModel.setAssetGridCardStyle(it) },
-            onDismiss = { showAssetGridStylePicker = false }
-        )
-    }
-
     if (showIconPicker) {
+        // 与 iconVisuals 同序：青白、白青、黑白、白黑
         val iconLabels = linkedMapOf(
-            PreferencesManager.APP_ICON_GREEN_WHITE to stringResource(R.string.settings_icon_green_white),
-            PreferencesManager.APP_ICON_BLACK_WHITE to stringResource(R.string.settings_icon_black_white),
             PreferencesManager.APP_ICON_CYAN_WHITE to stringResource(R.string.settings_icon_cyan_white),
+            PreferencesManager.APP_ICON_WHITE_CYAN to stringResource(R.string.settings_icon_white_cyan),
+            PreferencesManager.APP_ICON_BLACK_WHITE to stringResource(R.string.settings_icon_black_white),
             PreferencesManager.APP_ICON_WHITE_BLACK to stringResource(R.string.settings_icon_white_black),
         )
         AppDialog(
@@ -763,7 +718,8 @@ fun GeneralSettingsScreen(
                                         painter = painterResource(id = R.drawable.ic_launcher_foreground_bw),
                                         contentDescription = null,
                                         colorFilter = ColorFilter.tint(visual.second),
-                                        modifier = Modifier.size(60.dp)
+                                        // 按桌面比例放大 1.5 倍，记号才是底框的一半；见 AppIconLayerScale
+                                        modifier = Modifier.requiredSize(60.dp * AppIconLayerScale)
                                     )
                                     if (isSelected) {
                                         Box(
