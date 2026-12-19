@@ -48,6 +48,13 @@ data class FieldConfig(
     val step: Double? = null,
     val showInCard: Boolean = false,
     /**
+     * 详情页**结构区**是否渲染该字段（v2 新增，配置型字段置 false）。
+     * 消费方 = `DetailAssembler.assemble` 的 visible 过滤；false 时主视野让给内容，
+     * 字段本身仍可被 hero / 副行 / 提醒行等专属渲染读取（如生日的 reminder/lunar/advanceDays）。
+     * 缺省 true：旧数据无此键 → 照常渲染，向后兼容零迁移。
+     */
+    val showInDetail: Boolean = true,
+    /**
      * ⚠️ **目前无消费方**（只在"停用字段"时被置 false；字段面板无开关、渲染层不读）。
      * 语义本应是「在完整清单/列表行里显示这个字段的值」，但那一行是固定 44dp 单行胶囊，
      * 要接上得先重设计列表行 —— 别以为打开它就有效果。

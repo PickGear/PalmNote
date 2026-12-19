@@ -453,7 +453,13 @@ fun AppSaveButton(
 }
 
 @Stable
-data class CategoryItem(val name: String, val icon: ImageVector, val color: Color)
+data class CategoryItem(
+    val name: String,
+    val icon: ImageVector,
+    val color: Color,
+    /** 自定义上传图标（本地文件路径）；非空且文件存在时优先于 [icon] 显示。 */
+    val iconImage: String = ""
+)
 
 @Composable
 fun CategoryPicker(
@@ -490,6 +496,7 @@ fun CategoryPicker(
                         color = cat.color,
                         isSelected = selected == cat.name,
                         onClick = { onSelected(cat.name) },
+                        iconImage = cat.iconImage,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -513,6 +520,7 @@ fun CategoryPicker(
                         color = cat.color,
                         isSelected = selected == cat.name,
                         onClick = { onSelected(cat.name) },
+                        iconImage = cat.iconImage,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -561,6 +569,7 @@ fun CategoryPicker(
                             icon = cat.icon,
                             color = cat.color,
                             isSelected = isSelected,
+                            iconImage = cat.iconImage,
                             onClick = {
                                 onSelected(cat.name)
                                 showPopup = false
@@ -617,7 +626,8 @@ fun CategoryGridItem(
     color: Color,
     isSelected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconImage: String = ""
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -641,12 +651,29 @@ fun CategoryGridItem(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = name,
-                tint = color,
-                modifier = Modifier.size(22.dp)
-            )
+            if (hasCustomIconImage(iconImage)) {
+                CustomIconImage(
+                    path = iconImage,
+                    contentDescription = name,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(MaterialTheme.shapes.medium)
+                )
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .border(2.dp, color, MaterialTheme.shapes.medium)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = name,
+                    tint = color,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -942,7 +969,10 @@ fun BottomFormSheet(
 fun DatePickerField(
     selectedDate: Long?,
     onDateSelected: (Long) -> Unit,
-    placeholder: String = stringResource(R.string.field_select_date)
+    placeholder: String = stringResource(R.string.field_select_date),
+    /** 给了就把标签放进框内（浮动标签），省掉框上方那行标签；不给则沿用旧排版。 */
+    label: String? = null,
+    labelFontSize: androidx.compose.ui.unit.TextUnit? = null
 ) {
     val context = LocalContext.current
     var showDatePicker by remember { mutableStateOf(false) }
@@ -953,6 +983,16 @@ fun DatePickerField(
             onValueChange = {},
             readOnly = true,
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp),
+            label = label?.let { text ->
+                {
+                    Text(
+                        text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = labelFontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified
+                    )
+                }
+            },
             placeholder = {
                 Text(
                     text = placeholder,
@@ -995,7 +1035,7 @@ fun DatePickerField(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DatePickerFieldDialog(
+internal fun DatePickerFieldDialog(
     initialDate: Long,
     onDateSelected: (Long) -> Unit,
     onDismiss: () -> Unit
@@ -1290,3 +1330,4 @@ fun ColorPicker(
         }
     }
 }
+

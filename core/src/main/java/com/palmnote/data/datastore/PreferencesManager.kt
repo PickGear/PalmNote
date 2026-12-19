@@ -51,10 +51,24 @@ class PreferencesManager @Inject constructor(
         val BUDGET_ALERT_NOTIFIED = stringPreferencesKey("budget_alert_notified")
         val ASSET_VIEW_MODE = booleanPreferencesKey("asset_view_mode")
         val DASHBOARD_CARD_CONFIGS = stringPreferencesKey("dashboard_card_configs")
+        /**
+         * 全 App 唯一演示开关的存储键。**键名沿用历史 `life_demo_mode` 永不改**——
+         * 改键会让老用户「已关闭演示」的状态丢失，升级后演示复活、示例数据凭空重现。
+         * API 层已改名 [demoMode]（见下）。
+         */
         val LIFE_DEMO_MODE = booleanPreferencesKey("life_demo_mode")
         val LIFE_LAST_TEMPLATE_ID = longPreferencesKey("life_last_template_id")
         val LIFE_DEMO_SEEDED = booleanPreferencesKey("life_demo_seeded")
         val LIFE_DEMO_SEED_VERSION = intPreferencesKey("life_demo_seed_version")
+
+        /**
+         * 示例数据上次播种的**本地日期**（`LocalDate.toEpochDay()`）。
+         *
+         * 示例行的日期是「相对播种当天」算出来的（见 LifeDemoSeeder：`iso(0)` = 播种日）。
+         * 只按版本号重播的话，隔一天「今天」就没有任何示例行 —— 首页三分类全 0、
+         * 今日安排空，看起来像数据丢了。所以要按**日期**再重锚一次。
+         */
+        val LIFE_DEMO_SEED_DAY = longPreferencesKey("life_demo_seed_day")
         val WEALTH_DEMO_SEEDED = booleanPreferencesKey("wealth_demo_seeded")
         val WEALTH_DEMO_SEED_VERSION = intPreferencesKey("wealth_demo_seed_version")
 
@@ -70,9 +84,6 @@ class PreferencesManager @Inject constructor(
         /** 计时归属的条目 id（0 = 旧版遗留/无归属）：会话必须记回开始计时的那条记录。 */
         val LIFE_FOCUS_TIMER_ITEM_ID = longPreferencesKey("life_focus_timer_item_id")
         val LIFE_CALENDAR_SELECTED_DATE = longPreferencesKey("life_calendar_selected_date")
-        val LIFE_CALENDAR_WEEK_MODE = booleanPreferencesKey("life_calendar_week_mode")
-        val LIFE_CATEGORY_COMPACT = booleanPreferencesKey("life_category_compact")
-        val DISMISSED_BANNER_IDS = stringSetPreferencesKey("dismissed_banner_ids")
         val CALENDAR_SYNC_ENABLED = booleanPreferencesKey("calendar_sync_enabled")
         val DEFAULT_START_PAGE = stringPreferencesKey("default_start_page")
         val LANGUAGE = stringPreferencesKey("language")
@@ -113,15 +124,54 @@ class PreferencesManager @Inject constructor(
         val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
-        val LIFE_PLAN_EXPANDED = booleanPreferencesKey("life_plan_expanded")
-        val LIFE_TIME_EXPANDED = booleanPreferencesKey("life_time_expanded")
-        val LIFE_RECORD_EXPANDED = booleanPreferencesKey("life_record_expanded")
         val ASSET_PANEL_EXPANDED = booleanPreferencesKey("asset_panel_expanded")
 
-        /** 网格视图物品卡样式：小图（默认，两列密排）/ 大图（图占上半）。全局一套，切换即生效。 */
+        /** GitHub 版本更新检查：默认关闭自动检查；间隔 1/7/30 天；发现新版本默认弹窗提醒。 */
+        val UPDATE_AUTO_CHECK = booleanPreferencesKey("update_auto_check")
+        val UPDATE_CHECK_INTERVAL_DAYS = intPreferencesKey("update_check_interval_days")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+        val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
+        const val DEFAULT_UPDATE_INTERVAL_DAYS = 7
+
+        /** 多币种：本位币（默认 CNY）、锁定标记；汇率自动更新默认关闭，间隔 1/7/30 天。 */
+        val BASE_CURRENCY = stringPreferencesKey("base_currency")
+        /** 添加账户页外露的 4 个常用账户预设 id（逗号分隔）。 */
+        val WALLET_QUICK_PRESET_IDS = stringPreferencesKey("wallet_quick_preset_ids")
+        const val DEFAULT_WALLET_QUICK_PRESET_IDS = "cash,wechat,alipay,debit_card"
+        val BASE_CURRENCY_LOCKED = booleanPreferencesKey("base_currency_locked")
+        val EXCHANGE_RATE_AUTO_UPDATE = booleanPreferencesKey("exchange_rate_auto_update")
+        val EXCHANGE_RATE_UPDATE_INTERVAL_DAYS = intPreferencesKey("exchange_rate_update_interval_days")
+        val LAST_EXCHANGE_RATE_UPDATE_AT = longPreferencesKey("last_exchange_rate_update_at")
+        val EXCHANGE_RATE_AUTO_DIRECTION_FIXED = booleanPreferencesKey("exchange_rate_auto_direction_fixed")
+        val EXCHANGE_RATE_ANCHOR_MIGRATED = booleanPreferencesKey("exchange_rate_anchor_migrated")
+        const val DEFAULT_EXCHANGE_RATE_INTERVAL_DAYS = 1
+
+        /**
+         * 网格视图物品卡样式（全局一套，切换即生效）：
+         * - [ASSET_GRID_STYLE_SMALL] 小图 · 浅底面板（沿用旧值 "small"）
+         * - [ASSET_GRID_STYLE_SMALL_LINE] 小图 · 无面板（**默认**，见 [DEFAULT_ASSET_GRID_STYLE]）
+         * - [ASSET_GRID_STYLE_LARGE] 大图（沿用旧值 "large"）
+         * - [ASSET_GRID_STYLE_LARGE_ADAPTIVE] 大图 · 自适应比例（内嵌圆角封面，高度随原图）
+         * - [ASSET_GRID_STYLE_LARGE_IMMERSIVE] 沉浸大图（图上覆字）
+         * 旧版本存下的 "small"/"large" 直接对应前两套样式，无需迁移。
+         */
         const val ASSET_GRID_STYLE_SMALL = "small"
+        const val ASSET_GRID_STYLE_SMALL_LINE = "small_line"
         const val ASSET_GRID_STYLE_LARGE = "large"
+        const val ASSET_GRID_STYLE_LARGE_ADAPTIVE = "large_adaptive"
+        const val ASSET_GRID_STYLE_LARGE_IMMERSIVE = "large_immersive"
+
+        /**
+         * 网格卡片样式的缺省值：**小图 · 无面板**（2026-12 用户定稿，不再用浅底面板那一档）。
+         * 只有本地没写过这个键时才生效；老用户已选的样式不受影响。
+         */
+        const val DEFAULT_ASSET_GRID_STYLE = ASSET_GRID_STYLE_SMALL_LINE
         val ASSET_GRID_CARD_STYLE = stringPreferencesKey("asset_grid_card_style")
+
+        /** 列表视图物品卡样式：[ASSET_LIST_STYLE_SMALL] 横向小图（默认）/ [ASSET_LIST_STYLE_LARGE] 左大图横卡。 */
+        const val ASSET_LIST_STYLE_SMALL = "small"
+        const val ASSET_LIST_STYLE_LARGE = "large"
+        val ASSET_LIST_CARD_STYLE = stringPreferencesKey("asset_list_card_style")
         val PROFILE_NICKNAME = stringPreferencesKey("profile_nickname")
         val PROFILE_SIGNATURE = stringPreferencesKey("profile_signature")
         val PROFILE_AVATAR = stringPreferencesKey("profile_avatar")
@@ -139,7 +189,6 @@ class PreferencesManager @Inject constructor(
         val AUTO_LOCK_MODE = stringPreferencesKey("auto_lock_mode")
         val AUTO_LOCK_TIMEOUT_MINUTES = intPreferencesKey("auto_lock_timeout_minutes")
         val VAULT_CARD_IDENTITY = stringPreferencesKey("vault_card_identity")
-        val RECENT_SEARCHES = stringPreferencesKey("life_recent_searches")
         val APP_ICON_STYLE = stringPreferencesKey("app_icon_style")
         val THEME_COLOR = stringPreferencesKey("theme_color")
         val WALLPAPER_STYLE = stringPreferencesKey("wallpaper_style")
@@ -148,9 +197,14 @@ class PreferencesManager @Inject constructor(
         val WALLPAPER_CUSTOM_URI = stringPreferencesKey("wallpaper_custom_uri")
         val WALLPAPER_CUSTOM_COLOR = stringPreferencesKey("wallpaper_custom_color")
         val WALLPAPER_CUSTOM_GEN = intPreferencesKey("wallpaper_custom_gen")
-        val WIDGET_OPACITY = floatPreferencesKey("widget_opacity")
+        /**
+         * 首页预算卡支出列下方那一行显示什么：true = 较上期同期的环比，false = 剩余 / 超出金额。
+         *
+         * 默认 false（显示剩余）：环比要等上期有记账才出现，新用户第一次看到的是空白，
+         * 而「还剩多少」任何时候都算得出。键名固定，改名会让老用户的开关重置。
+         */
+        val BUDGET_CARD_TREND = booleanPreferencesKey("budget_card_trend")
         val DASHBOARD_MESSAGE_MODE = booleanPreferencesKey("dashboard_message_mode")
-        val DASHBOARD_MESSAGE_LAST_DATE = stringPreferencesKey("dashboard_message_last_date")
         val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
         val AUTO_BACKUP_INTERVAL_DAYS = intPreferencesKey("auto_backup_interval_days")
         val AUTO_BACKUP_KEEP_COUNT = intPreferencesKey("auto_backup_keep_count")
@@ -165,13 +219,15 @@ class PreferencesManager @Inject constructor(
         const val AUTO_LOCK_MODE_TIMEOUT = "timeout"
         const val DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES = 5
 
-        const val APP_ICON_GREEN_WHITE = "green_white"
+        const val APP_ICON_WHITE_CYAN = "white_cyan"
         const val APP_ICON_BLACK_WHITE = "black_white"
         const val APP_ICON_WHITE_BLACK = "white_black"
         const val APP_ICON_CYAN_WHITE = "cyan_white"
 
         // 旧版图标别名（对应 alias 已从 Manifest 移除），仅为老用户升级后归一化保留
         const val APP_ICON_WHITE_GREEN_LEGACY = "white_green"
+        // 「绿白」已下线并入白青（2026-12）：老用户归一化到白青，桌面图标由同一个 alias 承接、不会消失
+        const val APP_ICON_GREEN_WHITE_LEGACY = "green_white"
         const val DEFAULT_APP_ICON_STYLE = APP_ICON_CYAN_WHITE
         const val DEFAULT_THEME_COLOR = "cyan"
         const val DEFAULT_WALLPAPER_STYLE = "none"
@@ -207,6 +263,9 @@ class PreferencesManager @Inject constructor(
     val budgetNotifyEnabled: Flow<Boolean> = prefsFlow.map { it[BUDGET_NOTIFY_ENABLED] ?: true }
     val assetViewMode: Flow<Boolean> = prefsFlow.map { it[ASSET_VIEW_MODE] ?: false }
 
+    /** 预算卡第三行：true = 较上月环比，false = 剩余 / 超出金额（默认）。 */
+    val budgetCardTrend: Flow<Boolean> = prefsFlow.map { it[BUDGET_CARD_TREND] ?: false }
+
     suspend fun setThemeMode(mode: String) {
         // 同步镜像给启动窗口用（见 themeModeForSplash）：DataStore 是异步的，MainActivity
         // 在 super.onCreate() 之前读不到它。
@@ -236,6 +295,13 @@ class PreferencesManager @Inject constructor(
         val raw = kotlinx.serialization.json.Json.encodeToString(map)
         context.dataStore.edit { it[BUDGET_ALERT_NOTIFIED] = raw }
     }
+    suspend fun setBudgetCardTrend(showTrend: Boolean) {
+        context.dataStore.edit { it[BUDGET_CARD_TREND] = showTrend }
+    }
+
+    /** 同步读（首页首帧要用，不等 DataStore 首发射）。 */
+    fun getBudgetCardTrendSync(): Boolean = prefsState.value[BUDGET_CARD_TREND] ?: false
+
     suspend fun setAssetViewMode(isGrid: Boolean) {
         context.dataStore.edit { it[ASSET_VIEW_MODE] = isGrid }
     }
@@ -272,6 +338,8 @@ class PreferencesManager @Inject constructor(
         when (val style = it[APP_ICON_STYLE]) {
             // 升级前选过已下线的 white_green 图标：归一化到新的默认青白，避免设置页选中态异常
             APP_ICON_WHITE_GREEN_LEGACY -> DEFAULT_APP_ICON_STYLE
+            // 绿白已并入白青：老用户升级后落到白青（alias 组件名仍是 IconGreenWhite，桌面图标不会消失）
+            APP_ICON_GREEN_WHITE_LEGACY -> APP_ICON_WHITE_CYAN
             null -> DEFAULT_APP_ICON_STYLE
             else -> style
         }
@@ -347,15 +415,6 @@ class PreferencesManager @Inject constructor(
         return resolved
     }
 
-    /** 桌面组件整卡不透明度（1 = 不透明）。越界值一律夹回合法区间，避免坏值写进偏好后组件隐形。 */
-    val widgetOpacity: Flow<Float> = prefsFlow.map {
-        (it[WIDGET_OPACITY] ?: DEFAULT_WIDGET_OPACITY).coerceIn(MIN_WIDGET_OPACITY, 1f)
-    }
-
-    suspend fun setWidgetOpacity(opacity: Float) {
-        context.dataStore.edit { it[WIDGET_OPACITY] = opacity.coerceIn(MIN_WIDGET_OPACITY, 1f) }
-    }
-
     // ── 小组件按实例的配置（账本选择）：键带 appWidgetId，一个组件一份 ──
 
     private fun widgetBookKey(appWidgetId: Int) = stringPreferencesKey("widget_book_$appWidgetId")
@@ -387,20 +446,20 @@ class PreferencesManager @Inject constructor(
     }
 
     /**
-     * 某个组件实例的**实际**不透明度：有按实例的覆盖就用它，没有就跟随全局默认。
-     * 「全局默认 + 单组件覆盖」是刻意的模型——多数人只想调一次，少数人想给某个组件特殊处理。
+     * 某个组件实例的**实际**不透明度：有按实例的覆盖就用它，没有就是 [DEFAULT_WIDGET_OPACITY]。
+     * 越界值一律夹回合法区间，避免坏值写进偏好后组件隐形。
      */
     fun widgetOpacityFor(appWidgetId: Int): Flow<Float> = prefsFlow.map { prefs ->
-        (prefs[widgetOpacityKey(appWidgetId)] ?: prefs[WIDGET_OPACITY] ?: DEFAULT_WIDGET_OPACITY)
+        (prefs[widgetOpacityKey(appWidgetId)] ?: DEFAULT_WIDGET_OPACITY)
             .coerceIn(MIN_WIDGET_OPACITY, 1f)
     }
 
-    /** 该实例的**覆盖值**；null = 跟随全局（配置页要据此显示「跟随默认」还是「已自定义」）。 */
+    /** 该实例的**覆盖值**；null = 没有覆盖、用默认值（配置页要据此显示「跟随默认」还是「已自定义」）。 */
     fun widgetOpacityOverride(appWidgetId: Int): Flow<Float?> = prefsFlow.map { prefs ->
         prefs[widgetOpacityKey(appWidgetId)]?.coerceIn(MIN_WIDGET_OPACITY, 1f)
     }
 
-    /** 传 null = 取消覆盖、回到跟随全局（直接删键，不留脏值）。 */
+    /** 传 null = 取消覆盖、回到默认（直接删键，不留脏值）。 */
     suspend fun setWidgetOpacityFor(appWidgetId: Int, opacity: Float?) {
         context.dataStore.edit { prefs ->
             val key = widgetOpacityKey(appWidgetId)
@@ -459,14 +518,11 @@ class PreferencesManager @Inject constructor(
     }
 
     val dashboardMessageMode: Flow<Boolean> = prefsFlow.map { it[DASHBOARD_MESSAGE_MODE] ?: false }
-    val dashboardMessageLastDate: Flow<String> = prefsFlow.map { it[DASHBOARD_MESSAGE_LAST_DATE] ?: "" }
 
     suspend fun setDashboardMessageMode(enabled: Boolean) {
         context.dataStore.edit { it[DASHBOARD_MESSAGE_MODE] = enabled }
     }
-    suspend fun setDashboardMessageLastDate(date: String) {
-        context.dataStore.edit { it[DASHBOARD_MESSAGE_LAST_DATE] = date }
-    }
+
     fun getDashboardMessageModeSync(): Boolean = prefsState.value[DASHBOARD_MESSAGE_MODE] ?: false
 
     // ========== 自动备份 ==========
@@ -561,14 +617,16 @@ class PreferencesManager @Inject constructor(
     }
 
     /**
-     * 演示模式：开启时生活页使用按设计稿铺好的模拟数据（供截图/演示）；**默认开启**。
+     * **全 App 唯一演示开关**（API 名改自历史上的 `lifeDemoMode`——它早已不只管生活页）：
+     * 开启时财富模块播种示例账本/账单/物品、生活模块按互斥口径取示例行（生活示例内容
+     * 暂空载，见 [LifeDemoSeeder]）；供截图/演示与新手引导；**默认开启**。
      * `distinctUntilChanged`：DataStore 任意键写入都会重发 prefsFlow，不去重的话
      * 每存一条无关偏好，下游按演示态展开的 4 条查询就会全部重跑。
      */
-    val lifeDemoMode: Flow<Boolean> =
+    val demoMode: Flow<Boolean> =
         prefsFlow.map { it[LIFE_DEMO_MODE] ?: true }.distinctUntilChanged()
 
-    suspend fun setLifeDemoMode(enabled: Boolean) {
+    suspend fun setDemoMode(enabled: Boolean) {
         context.dataStore.edit { it[LIFE_DEMO_MODE] = enabled }
     }
 
@@ -612,6 +670,16 @@ class PreferencesManager @Inject constructor(
         context.dataStore.edit { it[LIFE_DEMO_SEED_VERSION] = version }
     }
 
+    /**
+     * 示例数据上次播种的**本地日期**（epochDay；0 = 从未记录，按"需要重锚"处理）。
+     * 见 [LIFE_DEMO_SEED_DAY]：示例行日期锚在播种当天，隔天必须重播才不会「今天全空」。
+     */
+    val lifeDemoSeedDay: Flow<Long> = prefsFlow.map { it[LIFE_DEMO_SEED_DAY] ?: 0L }
+
+    suspend fun setLifeDemoSeedDay(epochDay: Long) {
+        context.dataStore.edit { it[LIFE_DEMO_SEED_DAY] = epochDay }
+    }
+
     // ── 演示数据（记账 / 物品）：与生活页同款「已播种 + 版本」双条件 ──
 
     val wealthDemoSeeded: Flow<Boolean> = prefsFlow.map { it[WEALTH_DEMO_SEEDED] ?: false }
@@ -637,39 +705,6 @@ class PreferencesManager @Inject constructor(
 
     suspend fun setLifeCalendarSelectedDate(epochDay: Long) {
         context.dataStore.edit { it[LIFE_CALENDAR_SELECTED_DATE] = epochDay }
-    }
-
-    /** 看板日历视图模式：true（默认）= 周视图，false = 月视图。跨启动保持上次选择。 */
-    val lifeCalendarWeekMode: Flow<Boolean> = prefsFlow.map { it[LIFE_CALENDAR_WEEK_MODE] ?: true }
-
-    suspend fun setLifeCalendarWeekMode(week: Boolean) {
-        context.dataStore.edit { it[LIFE_CALENDAR_WEEK_MODE] = week }
-    }
-
-    /**
-     * 生活首页分类卡形态：true（默认）= 紧凑胶囊行（首屏让位给今日安排），
-     * false = 三张计数大卡。用户可在生活页设置弹层切换。
-     */
-    val lifeCategoryCompact: Flow<Boolean> = prefsFlow.map { it[LIFE_CATEGORY_COMPACT] ?: true }
-
-    suspend fun setLifeCategoryCompact(compact: Boolean) {
-        context.dataStore.edit { it[LIFE_CATEGORY_COMPACT] = compact }
-    }
-
-    /**
-     * **一次性提示的永久关闭集合**（按消息 id 记）。
-     *
-     * 统一原则：教学类提示可永久关闭，关闭状态必须持久化——"关掉下次又冒出来"是骚扰；
-     * 状态类提示（示例模式横幅）只可**本次会话**收起（进程内存态，不走本集合），
-     * 重启复现——关闭不是"永久同意"，状态还开着就再提醒一次（2026-10-15 用户决定）。
-     */
-    val dismissedBannerIds: Flow<Set<String>> =
-        prefsFlow.map { it[DISMISSED_BANNER_IDS] ?: emptySet() }
-
-    suspend fun dismissBanner(id: String) {
-        context.dataStore.edit { prefs ->
-            prefs[DISMISSED_BANNER_IDS] = (prefs[DISMISSED_BANNER_IDS] ?: emptySet()) + id
-        }
     }
 
     fun isAppLockEnabled(): Boolean = prefsState.value[APP_LOCK_ENABLED] ?: false
@@ -726,6 +761,89 @@ class PreferencesManager @Inject constructor(
         context.dataStore.edit { it[BILL_REMINDER_ENABLED] = enabled }
     }
 
+    val updateAutoCheck: Flow<Boolean> = prefsFlow.map { it[UPDATE_AUTO_CHECK] ?: false }
+
+    suspend fun setUpdateAutoCheck(enabled: Boolean) {
+        context.dataStore.edit { it[UPDATE_AUTO_CHECK] = enabled }
+    }
+
+    val updateCheckIntervalDays: Flow<Int> =
+        prefsFlow.map { it[UPDATE_CHECK_INTERVAL_DAYS] ?: DEFAULT_UPDATE_INTERVAL_DAYS }
+
+    suspend fun setUpdateCheckIntervalDays(days: Int) {
+        context.dataStore.edit { it[UPDATE_CHECK_INTERVAL_DAYS] = days }
+    }
+
+    val lastUpdateCheckAt: Flow<Long> = prefsFlow.map { it[LAST_UPDATE_CHECK_AT] ?: 0L }
+
+    suspend fun setLastUpdateCheckAt(at: Long) {
+        context.dataStore.edit { it[LAST_UPDATE_CHECK_AT] = at }
+    }
+
+    val ignoredUpdateVersion: Flow<String> = prefsFlow.map { it[IGNORED_UPDATE_VERSION] ?: "" }
+
+    suspend fun setIgnoredUpdateVersion(version: String) {
+        context.dataStore.edit { it[IGNORED_UPDATE_VERSION] = version }
+    }
+
+    val baseCurrency: Flow<String> =
+        prefsFlow.map { it[BASE_CURRENCY] ?: com.palmnote.domain.model.CurrencyMeta.DEFAULT_BASE_CURRENCY }
+
+    val walletQuickPresetIds: Flow<List<String>> = prefsFlow.map { prefs ->
+        val raw = prefs[WALLET_QUICK_PRESET_IDS] ?: DEFAULT_WALLET_QUICK_PRESET_IDS
+        val ids = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(4)
+        if (ids.isEmpty()) DEFAULT_WALLET_QUICK_PRESET_IDS.split(',') else ids
+    }.distinctUntilChanged()
+
+    suspend fun setWalletQuickPresetIds(ids: List<String>) {
+        val cleaned = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(4)
+        val value = cleaned.ifEmpty { DEFAULT_WALLET_QUICK_PRESET_IDS.split(',') }
+        context.dataStore.edit { it[WALLET_QUICK_PRESET_IDS] = value.joinToString(",") }
+    }
+
+    suspend fun setBaseCurrency(code: String) {
+        context.dataStore.edit { it[BASE_CURRENCY] = code }
+    }
+
+    val baseCurrencyLocked: Flow<Boolean> = prefsFlow.map { it[BASE_CURRENCY_LOCKED] ?: false }
+
+    suspend fun setBaseCurrencyLocked(locked: Boolean) {
+        context.dataStore.edit { it[BASE_CURRENCY_LOCKED] = locked }
+    }
+
+    val exchangeRateAutoUpdate: Flow<Boolean> = prefsFlow.map { it[EXCHANGE_RATE_AUTO_UPDATE] ?: false }
+
+    suspend fun setExchangeRateAutoUpdate(enabled: Boolean) {
+        context.dataStore.edit { it[EXCHANGE_RATE_AUTO_UPDATE] = enabled }
+    }
+
+    val exchangeRateUpdateIntervalDays: Flow<Int> =
+        prefsFlow.map { it[EXCHANGE_RATE_UPDATE_INTERVAL_DAYS] ?: DEFAULT_EXCHANGE_RATE_INTERVAL_DAYS }
+
+    suspend fun setExchangeRateUpdateIntervalDays(days: Int) {
+        context.dataStore.edit { it[EXCHANGE_RATE_UPDATE_INTERVAL_DAYS] = days.coerceIn(1, 365) }
+    }
+
+    val lastExchangeRateUpdateAt: Flow<Long> = prefsFlow.map { it[LAST_EXCHANGE_RATE_UPDATE_AT] ?: 0L }
+
+    suspend fun setLastExchangeRateUpdateAt(at: Long) {
+        context.dataStore.edit { it[LAST_EXCHANGE_RATE_UPDATE_AT] = at }
+    }
+
+    val exchangeRateAutoDirectionFixed: Flow<Boolean> =
+        prefsFlow.map { it[EXCHANGE_RATE_AUTO_DIRECTION_FIXED] ?: false }
+
+    suspend fun setExchangeRateAutoDirectionFixed(fixed: Boolean) {
+        context.dataStore.edit { it[EXCHANGE_RATE_AUTO_DIRECTION_FIXED] = fixed }
+    }
+
+    val exchangeRateAnchorMigrated: Flow<Boolean> =
+        prefsFlow.map { it[EXCHANGE_RATE_ANCHOR_MIGRATED] ?: false }
+
+    suspend fun setExchangeRateAnchorMigrated(migrated: Boolean) {
+        context.dataStore.edit { it[EXCHANGE_RATE_ANCHOR_MIGRATED] = migrated }
+    }
+
     val dailyReminderHour: Flow<Int> = prefsFlow.map { it[DAILY_REMINDER_HOUR] ?: 9 }
 
     suspend fun setDailyReminderHour(hour: Int) {
@@ -750,48 +868,48 @@ class PreferencesManager @Inject constructor(
         context.dataStore.edit { it[ONBOARDING_COMPLETED] = completed }
     }
 
-    val lifePlanExpanded: Flow<Boolean> = prefsFlow.map { it[LIFE_PLAN_EXPANDED] ?: true }
-    val lifeTimeExpanded: Flow<Boolean> = prefsFlow.map { it[LIFE_TIME_EXPANDED] ?: true }
-    val lifeRecordExpanded: Flow<Boolean> = prefsFlow.map { it[LIFE_RECORD_EXPANDED] ?: true }
-
-    suspend fun setLifePlanExpanded(v: Boolean) {
-        context.dataStore.edit { it[LIFE_PLAN_EXPANDED] = v }
-    }
-    suspend fun setLifeTimeExpanded(v: Boolean) {
-        context.dataStore.edit { it[LIFE_TIME_EXPANDED] = v }
-    }
-    suspend fun setLifeRecordExpanded(v: Boolean) {
-        context.dataStore.edit { it[LIFE_RECORD_EXPANDED] = v }
-    }
-    // 资产汇总卡面板展开/收起状态（默认展开）。prefsState 是 Application 启动即加载的
+    // 资产汇总卡面板展开/收起状态（**默认收起**：首次安装进入物品页直接看卡片，
+    // 想看汇总/筛选顶部往下拉一下即可展开）。prefsState 是 Application 启动即加载的
     // StateFlow，读取 assetPanelExpandedInitial 可同步拿到当前持久化值，供页面首帧初始化。
-    val assetPanelExpanded: Flow<Boolean> = prefsFlow.map { it[ASSET_PANEL_EXPANDED] ?: true }
-    val assetPanelExpandedInitial: Boolean get() = prefsState.value[ASSET_PANEL_EXPANDED] ?: true
+    val assetPanelExpanded: Flow<Boolean> = prefsFlow.map { it[ASSET_PANEL_EXPANDED] ?: false }
+    val assetPanelExpandedInitial: Boolean get() = prefsState.value[ASSET_PANEL_EXPANDED] ?: false
     suspend fun setAssetPanelExpanded(expanded: Boolean) {
         context.dataStore.edit { it[ASSET_PANEL_EXPANDED] = expanded }
     }
 
     /**
-     * 网格视图物品卡样式（[ASSET_GRID_STYLE_SMALL] / [ASSET_GRID_STYLE_LARGE]）。
+     * 网格视图物品卡样式（五档：小图浅底 / 小图无面板 / 大图 / 自适应大图 / 沉浸大图，见 [ASSET_GRID_STYLE_*]）。
      *
-     * 只有网格视图读它；列表视图的卡片形态固定，不跟这个开关走。
-     * 存字符串而不是布尔：以后加第三种样式不用改键名，也不用迁移已存的用户选择。
+     * 只影响网格视图；列表视图另用 [assetListCardStyle]。
+     * 存字符串而不是布尔：以后加样式不用改键名，也不用迁移已存的用户选择。
      */
     val assetGridCardStyle: Flow<String> =
-        prefsFlow.map { it[ASSET_GRID_CARD_STYLE] ?: ASSET_GRID_STYLE_SMALL }
+        prefsFlow.map { it[ASSET_GRID_CARD_STYLE] ?: DEFAULT_ASSET_GRID_STYLE }
 
     /**
      * 首帧用的同步快照（同 [assetPanelExpandedInitial] 的做法）。
      *
-     * 从设置页返回物品页时，`stateIn` 的初始值若写死「小图」，第一帧会先按小图画一遍、
-     * 下一帧才切成真正选中的大图——整屏卡片当场跳一下。prefsState 在 Application 启动时就已加载，
+     * 从设置页返回物品页时，`stateIn` 的初始值若写死某一档，第一帧会先按那一档画一遍、
+     * 下一帧才切成真正选中的样式——整屏卡片当场跳一下。prefsState 在 Application 启动时就已加载，
      * 这里直接读它，首帧即正确。
      */
     val assetGridCardStyleInitial: String
-        get() = prefsState.value[ASSET_GRID_CARD_STYLE] ?: ASSET_GRID_STYLE_SMALL
+        get() = prefsState.value[ASSET_GRID_CARD_STYLE] ?: DEFAULT_ASSET_GRID_STYLE
 
     suspend fun setAssetGridCardStyle(style: String) {
         context.dataStore.edit { it[ASSET_GRID_CARD_STYLE] = style }
+    }
+
+    /** 列表视图物品卡样式（[ASSET_LIST_STYLE_SMALL] / [ASSET_LIST_STYLE_LARGE]），与网格样式互不影响。 */
+    val assetListCardStyle: Flow<String> =
+        prefsFlow.map { it[ASSET_LIST_CARD_STYLE] ?: ASSET_LIST_STYLE_SMALL }
+
+    /** 列表样式首帧同步快照，理由同 [assetGridCardStyleInitial]。 */
+    val assetListCardStyleInitial: String
+        get() = prefsState.value[ASSET_LIST_CARD_STYLE] ?: ASSET_LIST_STYLE_SMALL
+
+    suspend fun setAssetListCardStyle(style: String) {
+        context.dataStore.edit { it[ASSET_LIST_CARD_STYLE] = style }
     }
 
     val profileNickname: Flow<String> = prefsFlow.map { it[PROFILE_NICKNAME] ?: "" }
@@ -942,37 +1060,6 @@ class PreferencesManager @Inject constructor(
 
     suspend fun setVaultCardIdentity(identity: String) {
         context.dataStore.edit { it[VAULT_CARD_IDENTITY] = identity }
-    }
-
-    /** 生活页搜索页最近搜索词（最多 8 条，最新在前）。 */
-    val recentSearches: Flow<List<String>> = prefsFlow.map { prefs ->
-        val raw = prefs[RECENT_SEARCHES]
-        if (raw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            try {
-                kotlinx.serialization.json.Json.decodeFromString<List<String>>(raw)
-            } catch (_: Exception) {
-                emptyList()
-            }
-        }
-    }
-
-    suspend fun addRecentSearch(query: String) {
-        val text = query.trim()
-        if (text.isEmpty()) return
-        // 在 edit 事务内基于最新快照变换，避免并发读-改-写丢词条
-        context.dataStore.edit { prefs ->
-            val current = prefs[RECENT_SEARCHES]?.let { raw ->
-                try {
-                    kotlinx.serialization.json.Json.decodeFromString<List<String>>(raw)
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            } ?: emptyList()
-            val updated = (listOf(text) + current.filter { !it.equals(text, ignoreCase = true) }).take(8)
-            prefs[RECENT_SEARCHES] = kotlinx.serialization.json.Json.encodeToString(updated)
-        }
     }
 }
 

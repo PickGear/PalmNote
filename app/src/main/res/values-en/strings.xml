@@ -9,6 +9,8 @@
     <!-- Asset -->
     <string name="asset_add">Add Asset</string>
     <string name="asset_name">Item Name</string>
+    <string name="asset_form_section_basic">Item info</string>
+    <string name="asset_form_manage_category">Manage Categories</string>
     <string name="asset_category">Category</string>
     <string name="asset_price">Purchase Price</string>
     <string name="asset_location">Storage Location</string>
@@ -63,11 +65,16 @@
     <string name="asset_cost_daily_price">Daily ¥%s</string>
     <!-- Acquisition Types -->
     <string name="acquisition_purchase">Purchase</string>
-    <string name="acquisition_gift">Gift</string>
+    <string name="acquisition_self_made">Self-made</string>
+    <string name="acquisition_exchange">Exchange</string>
+    <string name="acquisition_gift">Gift/Inherit</string>
+    <string name="acquisition_rent_share">Rent/Share</string>
+    <string name="acquisition_reward">Reward/Exchange</string>
     <string name="acquisition_lottery">Lottery</string>
     <string name="acquisition_prize">Prize</string>
     <string name="acquisition_inheritance">Inheritance</string>
     <string name="acquisition_other">Other</string>
+    <string name="asset_acquisition_legacy_kept">Original: %1$s (kept on save)</string>
     <!-- Bill -->
     <string name="bill_title">Bills</string>
     <string name="bill_add">Add Entry</string>
@@ -157,9 +164,7 @@
     <string name="settings_follow_system">Follow System</string>
     <string name="settings_default_start_page">Default Start Page</string>
     <string name="settings_default_bill_type">Default Bill Type</string>
-    <string name="settings_budget_reminder">Budget Reminder</string>
     <string name="settings_calendar_sync">Sync Anniversaries to Calendar</string>
-    <string name="demo_read_only">Sample data is read-only</string>
     <string name="settings_demo_mode">Demo Mode</string>
     <string name="settings_demo_mode_subtitle">Loads a set of sample records; turning it on again resets them</string>
     <string tools:ignore="PluralsCandidate" name="settings_demo_cleared">Removed %1$d sample records · kept %2$d you created</string>
@@ -171,19 +176,30 @@
     </plurals>
     <string name="settings_demo_clear_keep">Keep</string>
     <string name="settings_demo_clear_discard">Delete all</string>
-    <string name="life_swipe_tip">Tip: swipe right to complete, left to delete</string>
-    <string name="life_tip_dismiss">Don\'t show again</string>
     <string name="life_demo_banner">Demo mode · showing sample data; turn off in Settings</string>
     <string name="life_demo_banner_life_tab">Demo mode · this page shows samples only; your records return when you turn it off</string>
 
     <string name="settings_demo_section">Sample data</string>
     <string name="settings_bill_section">Bills</string>
     <string name="settings_asset_section">Items</string>
-    <string name="settings_asset_grid_style">Grid card style</string>
-    <string name="settings_asset_grid_style_subtitle">Affects the grid view only, applies immediately</string>
     <string name="asset_grid_style_small">Small</string>
     <string name="asset_grid_style_large">Large</string>
-    <string name="settings_life_section">Life</string>
+    <string name="asset_grid_style_small_panel">Small · Panel</string>
+    <string name="asset_grid_style_small_line">Small · Plain</string>
+    <string name="asset_grid_style_large_immersive">Immersive</string>
+    <string name="asset_grid_style_large_adaptive">Adaptive large</string>
+    <string name="asset_list_style_small">Compact row</string>
+    <string name="asset_list_style_large">Large image</string>
+    <string name="settings_asset_card_style">Item card style</string>
+    <string name="settings_asset_card_style_subtitle">Card layout for grid and list views</string>
+    <string name="settings_asset_card_style_hint">Tap a card style below; changes apply to the item list immediately</string>
+    <string name="asset_grid_style_small_panel_desc">Values sit in a tinted panel for a steadier block</string>
+    <string name="asset_grid_style_small_line_desc">No divider, lighter and airier</string>
+    <string name="asset_grid_style_large_desc">Large cover on top, details below</string>
+    <string name="asset_grid_style_large_immersive_desc">Full-bleed photo with text overlaid</string>
+    <string name="asset_grid_style_large_adaptive_desc">Cover height adapts to each photo ratio in a staggered grid</string>
+    <string name="asset_list_style_small_desc">Compact thumbnail row, more items on screen</string>
+    <string name="asset_list_style_large_desc">Large image on the left, values in a separate panel</string>
     <string name="widget_pin_background_label">Background color</string>
     <string name="widget_pin_background_permission_failed">Can\'t keep long-term access to this image — pick another one or use a preset color</string>
     <string name="widget_pin_blur_label">Blur</string>
@@ -202,8 +218,6 @@
     <string name="onboarding_demo_opt_off_title">Start empty</string>
     <string name="onboarding_demo_opt_off_body">No samples — everything will be created by you</string>
     <string name="onboarding_demo_footnote">Sample data is read-only; your own records are kept. Turn samples off in Settings → Data &amp; Backup → Sample data to remove them completely.</string>
-    <string name="settings_life_category_compact">Compact category chips</string>
-    <string name="settings_life_category_compact_subtitle">One row, more room for today</string>
     <string name="settings_calendar_sync_subtitle">Sync anniversaries to system calendar</string>
     <string name="settings_app_lock">App Lock</string>
     <string name="settings_app_lock_subtitle">Protect privacy, verify on startup</string>
@@ -391,6 +405,9 @@
     <string name="dashboard_card_net_worth">Net Worth</string>
     <string name="dashboard_card_quick_actions">Quick Actions</string>
     <string name="dashboard_card_budget_alert">Budget Alert</string>
+    <string name="dashboard_budget_subline">Show below spent</string>
+    <string name="dashboard_budget_subline_remaining">Left / over</string>
+    <string name="dashboard_budget_subline_trend">vs last period</string>
     <string name="dashboard_budget_pick">Budget shown</string>
     <string name="dashboard_budget_none">No budget for this period</string>
     <string name="budget_scope_total">Total budget</string>
@@ -398,7 +415,6 @@
     <string name="budget_scope_book">“%1$s” budget</string>
     <string name="budget_target_auto">Auto · most urgent</string>
     <string name="budget_target_over">over</string>
-    <string name="budget_alert_masked_hint">Amounts and ratio hidden</string>
     <string name="dashboard_card_anniversaries">Anniversaries</string>
     <string name="dashboard_card_asset_distribution">Asset Distribution</string>
     <string name="dashboard_card_today">Today</string>
@@ -446,6 +462,7 @@
     <!-- Life Module -->
     <string name="life_title">Life</string>
     <string name="life_data_load_error">Data loading error, please try again later</string>
+    <string name="life_data_retry_hint">Re-enter this page to retry</string>
     <!-- Life Screen -->
     <string name="life_screen_retry">Retry</string>
     <string name="life_search_no_result">No results found</string>
@@ -573,10 +590,6 @@
         <item quantity="one">day</item>
         <item quantity="other">days</item>
     </plurals>
-    <plurals name="widget_subscription_month_count">
-        <item quantity="one">%1$d this month</item>
-        <item quantity="other">%1$d this month</item>
-    </plurals>
     <!-- 物品组件：头部 Hero 数字的单位（数字本体在 Provider 里填，件数片内是纯数字） -->
     <string name="widget_asset_unit">items</string>
     <string name="widget_preview_todo_2">Inventory check</string>
@@ -676,7 +689,6 @@
     <string name="asset_cost_single">Cost per Use</string>
     <string name="asset_cost_daily_avg">Daily Average</string>
     <string name="asset_images_count">Images (%d)</string>
-    <string name="asset_basic_info">Basic Info</string>
     <string name="asset_subcategory">Subcategory</string>
     <string name="asset_brand">Brand</string>
     <string name="asset_brand_hint">Enter brand name</string>
@@ -694,8 +706,9 @@
     <string name="asset_favorite">Favorite</string>
     <string name="asset_yes">Yes</string>
     <string name="asset_acquisition_type">Acquisition</string>
+    <string name="acquisition_group_common">Common ways</string>
+    <string name="acquisition_group_more">More ways</string>
     <string name="asset_acquisition">Acquisition Info</string>
-    <string name="asset_location_warranty">Location &amp; Warranty</string>
     <string name="asset_advanced_options">Advanced Options</string>
     <string name="asset_purchase_date">Purchase Date</string>
     <string name="asset_acquisition_date">Acquisition Date</string>
@@ -703,7 +716,12 @@
     <string name="asset_room">Room</string>
     <string name="asset_value_info">Value Info</string>
     <string name="asset_current_value">Current Value</string>
-    <string name="asset_current_value_hint">Enter current value</string>
+    <string name="asset_current_value_hint">Current value</string>
+    <string name="asset_current_value_helper">Optional estimate; cards use purchase price as the main number when empty</string>
+    <string name="asset_card_purchase_value">Paid</string>
+    <string name="asset_card_daily_label">Daily</string>
+    <string name="asset_card_per_use_label">Per use</string>
+    <string name="asset_card_bought_short">Paid</string>
     <string name="asset_depreciation_rate">Annual Depreciation</string>
     <string name="asset_depreciation_rate_hint">Annual rate</string>
     <string name="asset_cost_calculation">Cost Calculation</string>
@@ -725,6 +743,7 @@
     <string name="asset_shelf_life_mode_duration">Shelf life period</string>
     <string name="asset_shelf_life_produced_date">Production date</string>
     <string name="asset_shelf_life_duration_hint">e.g. 12</string>
+    <string name="asset_duration_label">Duration</string>
     <string name="asset_shelf_life_unit_day">Days</string>
     <string name="asset_shelf_life_unit_month">Months</string>
     <string name="asset_shelf_life_unit_year">Years</string>
@@ -838,6 +857,23 @@
     <string name="asset_preset_secondhand">Second-hand recycling</string>
     <string name="asset_preset_gift_others">Gifted to others</string>
     <string name="asset_dialog_clear_title">Clear Item</string>
+    <string name="asset_clear_date">Clear-out Date</string>
+    <string name="asset_cost_companion_hint">%1$d days together, roughly this much per day</string>
+    <string name="asset_unit_per_day"> / day</string>
+    <string name="asset_unit_per_use"> / use</string>
+    <string name="asset_cost_bought">Bought %1$s</string>
+    <string name="asset_cost_today">Today · value %1$s</string>
+    <string name="asset_cost_days">%1$d days</string>
+    <string name="asset_cell_bought">Paid</string>
+    <string name="asset_cell_now">Value</string>
+    <string name="asset_cell_depreciated">Depreciation</string>
+    <string name="asset_cost_daily_short">¥%s/day</string>
+    <string name="asset_cost_per_use_short">¥%s/use</string>
+    <string name="asset_card_depreciation_short">Dep.</string>
+    <string name="asset_card_depreciation_full">Dep.</string>
+    <string name="asset_clear_subtitle">Records the current status and date for later reference</string>
+    <string name="asset_clear_confirm">Confirm clear-out</string>
+    <string name="asset_clear_reason_placeholder">Add any details</string>
     <string name="asset_clear_type_retire">Retire</string>
     <string name="asset_clear_type_lost">Lost</string>
     <string name="asset_clear_type_sell">Sell</string>
@@ -846,6 +882,7 @@
     <string name="asset_lost_reason_hint">Lost reason (optional)</string>
     <string name="asset_remark_hint">Remark (optional)</string>
     <string name="asset_sell_price">Sell Price</string>
+    <string name="asset_sell_channel_short">Channel (optional)</string>
     <string name="asset_sell_channel_hint">Sell channel (optional)</string>
     <string name="asset_dialog_delete_title">Delete Item</string>
     <string name="asset_dialog_delete_confirm">Delete \"%s\"? It can be restored from the recycle bin.</string>
@@ -854,16 +891,11 @@
     <!-- Add Asset Screen -->
     <string name="asset_add_title">Add Item</string>
     <string name="asset_edit_title">Edit Item</string>
-    <string name="asset_image_section">Item Images</string>
-    <string name="asset_image_hint">The cover is cropped 1:1; attachments keep their own ratio.</string>
-    <string name="asset_first_image">Cover</string>
     <string name="asset_extra_image">Attach</string>
-    <string name="asset_input_name_hint">Enter item name</string>
+    <string name="asset_input_name_hint">Enter item name (e.g. Sony headphones)</string>
     <string name="asset_custom_acquisition">Custom acquisition</string>
     <string name="asset_valuation_optional">Estimated value (optional)</string>
     <string name="asset_custom_location_hint">Enter custom location</string>
-    <string name="asset_warranty_date">Warranty Date</string>
-    <string name="asset_select_warranty_date">Select date</string>
     <string name="asset_add_remark_hint">Add notes...</string>
     <string name="asset_add_button">Add Item</string>
     <string name="asset_purchase_channel_hint">e.g. JD, Taobao, offline store</string>
@@ -939,6 +971,13 @@
     </plurals>
     <string name="notification_subscription_title">Subscription Billing Reminder</string>
     <string name="notification_subscription_message">"%1$s" billing today: %2$s</string>
+    <string name="notification_upkeep_title">Upkeep reminder</string>
+    <string name="notification_upkeep_due">%1$s is due for replacement today</string>
+    <!-- 计数文案：数量为 1 时英文用单数，故用 plurals。 -->
+    <plurals name="notification_upkeep_overdue_days">
+        <item quantity="one">%1$s replacement is %2$d day overdue</item>
+        <item quantity="other">%1$s replacement is %2$d days overdue</item>
+    </plurals>
     <!-- Notification Channels -->
     <!-- About Screen -->
     <string name="about_title">About</string>
@@ -982,7 +1021,7 @@
     <string name="onboarding_vault_f3">Field-level AES-256-GCM encryption</string>
     <string name="onboarding_safety_title">Four things to know before you start</string>
     <string name="onboarding_local_title">Your Data Stays on This Phone</string>
-    <string name="onboarding_local_body">No network, no collection, no upload — the app declares no network permission.</string>
+    <string name="onboarding_local_body">Your data stays on this phone and is never uploaded. Network is used only for exchange rate updates and version checks, which you can turn off in Settings.</string>
     <string name="onboarding_pin_title">A Forgotten Password Cannot Be Recovered</string>
     <string name="onboarding_pin_body">It protects your vault only; encrypted backups use a separate backup password you set. Both live only on this device, so please remember them.</string>
     <string name="onboarding_uninstall_title">Uninstalling or Clearing Data Erases Everything</string>
@@ -1211,7 +1250,7 @@
     <string name="budget_modify">Modify Budget</string>
     <string name="budget_set">Set Budget</string>
     <string name="budget_tips">Budget Tips</string>
-    <string name="budget_tips_content">① Plan a living-expense budget based on income\n② Set aside part of it for emergencies\n③ You will be reminded when the chosen threshold is reached</string>
+    <string name="budget_tips_content">① Plan a living-expense budget based on income\n② Set aside part of it for emergencies\n③ You will be reminded when the chosen threshold is reached\n④ Budgets carry over period to period; usage restarts from zero each new period</string>
     <!-- Report -->
     <string name="report_title">Statistics</string>
     <string name="report_previous">Previous</string>
@@ -1251,10 +1290,13 @@
     <string name="account_book_set_default">Set as Default</string>
     <string name="account_book_edit">Edit Book</string>
     <string name="account_book_new">New Book</string>
+    <string name="account_book_untitled">Untitled book</string>
     <string name="account_book_select_type">Select Book Type</string>
     <string name="account_book_custom">Custom Book</string>
     <string name="account_book_name">Name</string>
+    <string name="account_book_name_placeholder">e.g. Travel</string>
     <string name="account_book_desc">Description</string>
+    <string name="account_book_desc_hint">Optional note</string>
     <string name="account_book_icon">Icon</string>
     <string name="account_book_color">Color</string>
     <string name="account_book_back_to_template">← Back to Templates</string>
@@ -1322,16 +1364,10 @@
     <string name="payment_bank_transfer">Bank Transfer</string>
     <string name="payment_other">Other</string>
     <!-- Wallet Screen -->
-    <string name="wallet_title">Account Management</string>
-    <string name="wallet_add">Add Account</string>
-    <string name="wallet_total_assets">Total Assets</string>
-    <!-- 计数文案：数量为 1 时英文要用单数（%d items → 1 item），故用 plurals。 -->
-    <plurals name="wallet_count_format">
-        <item quantity="one">%d account</item>
-        <item quantity="other">%d accounts</item>
-    </plurals>
+        <string name="wallet_add">Add Account</string>
+    <string name="wallet_total_assets">Total assets (net)</string>
     <string name="wallet_empty">No Accounts</string>
-    <string name="wallet_empty_hint">Tap the button to add an account</string>
+    <string name="wallet_empty_hint">Tap Add Account at the top right</string>
     <string name="wallet_delete_title">Delete Account</string>
     <string name="wallet_delete_confirm">Delete "%s"? The account cannot be restored once deleted. Its bills will be moved to the recycle bin, where they can be restored anytime.</string>
     <string name="wallet_edit">Edit Account</string>
@@ -1341,18 +1377,13 @@
     <string name="wallet_card_last_four">Last 4 Digits</string>
     <string name="wallet_balance">Balance</string>
     <string name="wallet_icon">Icon</string>
-    <string name="wallet_color">Color</string>
-    <string name="wallet_name_required">Please enter an account name</string>
-    <string name="wallet_basic_info">Basic Info</string>
-    <string name="wallet_appearance">Appearance</string>
-    <string name="wallet_current_balance">Current Balance</string>
+<string name="wallet_name_required">Please enter an account name</string>
+<string name="wallet_current_balance">Current Balance</string>
     <string name="wallet_initial_balance">Initial Balance</string>
     <!-- Credit-card wallet (issue #51): balance field stores debt, positive = owed -->
     <string name="wallet_credit_debt_label">Credit Card Debt</string>
-    <string name="wallet_debt_label">Debt</string>
     <string name="wallet_initial_debt">Debt Amount</string>
     <string name="wallet_current_debt">Current Debt</string>
-    <string name="wallet_card_number">Card Number</string>
     <string name="wallet_balance_invalid">Enter a valid number</string>
     <string name="wallet_balance_negative">Amount cannot be negative</string>
     <!-- Category Screen -->
@@ -1384,6 +1415,8 @@
     <string name="recycle_bin_clear">Clear</string>
     <string name="recycle_bin_empty">Recycle Bin Empty</string>
     <string name="recycle_bin_empty_hint">Deleted records will appear here and be auto-cleared after 30 days</string>
+    <string name="recycle_bin_summary">%1$d restorable</string>
+    <string name="recycle_bin_deleted_at">Deleted %1$s</string>
     <string name="recycle_bin_restore">Restore</string>
     <string name="recycle_tab_assets">Assets</string>
     <string name="recycle_tab_bills">Bills</string>
@@ -1432,7 +1465,6 @@
     <string name="backup_restore_from_file">Restore from file</string>
     <string name="backup_restore_from_file_desc">Encrypted or plain packages; current data is auto-snapshotted before a restore</string>
     <string name="backup_file_not_package">Not a backup file. Import CSV data on the Export &amp; Import page</string>
-    <string name="backup_restoring">Restoring data…</string>
     <string name="backup_restore_confirm">Restoring replaces current data with this backup. A snapshot of current data is saved first, so you can restore it back.</string>
     <string name="backup_restore">Restore</string>
 
@@ -1598,6 +1630,7 @@
     <string name="life_template_field_progress_style">Progress style</string>
     <string name="life_template_progress_auto">Auto</string>
     <string name="life_template_field_options_hint">Options (comma-separated)</string>
+    <string name="life_template_field_table_columns_hint">Columns: key:label:type, comma-separated (e.g. name:Name:TEXT,paid:Paid:BOOLEAN)</string>
     <string name="life_template_field_image">Image</string>
     <string name="life_template_add_field">Add Field</string>
     <!-- P1-c: seven hands and detail skeleton -->
@@ -1611,6 +1644,14 @@
     <string name="life_row_remove">Remove row</string>
     <string tools:ignore="PluralsCandidate" name="life_map_points">%1$d places</string>
     <string name="life_map_import_track">Import track (GPX / KML)</string>
+    <string name="life_map_underlay_add">Add base image (your own)</string>
+    <string name="life_map_underlay_replace">Replace image</string>
+    <string name="life_map_underlay_remove">Remove base image</string>
+    <string name="life_map_pins_hint">Tap the image to add a pin; drag to adjust</string>
+    <string name="life_map_pin_label">Pin label</string>
+    <string name="life_map_pin_delete">Delete pin</string>
+    <string name="life_map_pin_save">Save</string>
+    <string name="life_map_pin_unlabeled">Unnamed pin</string>
     <string name="life_detail_group_compound">Details &amp; lists</string>
     <string name="life_detail_group_media">Media &amp; space</string>
     <string name="life_detail_group_numeric">Numbers</string>
@@ -1683,6 +1724,10 @@
     <string name="life_detail_word_today">Today</string>
     <string name="life_detail_word_since">Since</string>
     <string name="life_detail_word_anniversary">Anniversary</string>
+    <string name="life_detail_reminder_on">Reminder on</string>
+    <string name="life_detail_reminder_off">Reminder off</string>
+    <string name="life_detail_advance_days">Remind %1$d days ahead</string>
+    <string name="life_detail_lunar_repeat">Repeats by lunar calendar</string>
     <string name="life_detail_expand">Expand</string>
     <string name="life_detail_collapse">Collapse</string>
     <string name="life_detail_mood_date_line">%1$s · logged</string>
@@ -1746,7 +1791,10 @@
     <string name="cat_custom_detail_desc">Custom — editable, deletable</string>
     <string name="cat_edit_preset_title">Edit Preset Category</string>
     <string name="cat_edit_preset_desc">「%s」is a preset category, icon is fixed</string>
+    <string name="cat_name_placeholder">e.g. Coffee, Pets</string>
+    <string name="category_source_label">Source</string>
     <string name="cat_field_name">Category Name</string>
+    <string name="cat_untitled">Untitled category</string>
     <string name="cat_field_color">Color</string>
     <string name="cat_field_icon">Icon</string>
     <string name="cat_reset_default">Reset Default</string>
@@ -1758,20 +1806,33 @@
     <string name="cat_save">Save</string>
     <string name="transfer_from_required">Please select the source account</string>
     <string name="transfer_to_required">Please select the destination account</string>
+    <string name="bill_error_transfer_same_wallet">The source and destination accounts cannot be the same</string>
     <string name="budget_invalid_amount">Enter a valid amount</string>
     <!-- Budget v21: period / scope / notifications -->
     <string name="budget_period_week">This Week</string>
     <string name="budget_period_month">This Month</string>
     <string name="budget_period_year">This Year</string>
+    <string name="budget_period_each_week">Weekly</string>
+    <string name="budget_period_each_month">Monthly</string>
+    <string name="budget_period_each_year">Yearly</string>
     <string name="budget_label_total">%1$s Total</string>
     <string name="budget_label_category">%1$s \"%2$s\"</string>
     <string name="budget_label_book">%1$s \"%2$s\"</string>
     <string name="budget_label_book_missing">a book</string>
-    <string name="budget_alert_label_used">%1$s · used</string>
-    <string name="budget_alert_label_over">%1$s · over by</string>
-    <string name="budget_alert_label_over_masked">%1$s · over budget</string>
-    <string name="budget_alert_amounts">¥%1$.2f / ¥%2$.2f</string>
-    <string name="budget_card_action">Budget</string>
+    <string name="budget_card_percent">%1$d%%</string>
+    <string name="budget_card_used_percent">used %1$d%%</string>
+    <string name="budget_card_spent_label">Spent</string>
+    <string name="budget_card_limit_label">Budget</string>
+    <string name="budget_card_used_label">used</string>
+    <string name="budget_card_remaining_amount">%1$s left</string>
+    <string name="budget_card_over_amount">%1$s over</string>
+    <!-- 预算卡环比前缀：与上一期同期相比。英文的同期说法（to date）在支出列里放不下，按周期写 -->
+    <string name="budget_card_trend_none">%1$s —</string>
+    <string name="budget_card_trend_prefix_week">vs last week</string>
+    <string name="budget_card_trend_prefix_month">vs last month</string>
+    <string name="budget_card_trend_prefix_year">vs last year</string>
+    <string name="budget_card_days_left">%1$d d left</string>
+    <string name="budget_card_action">Manage</string>
     <string name="budget_section_category">Category Budgets</string>
     <string name="budget_section_book">Book Budgets</string>
     <string name="budget_add">Add</string>
@@ -1831,6 +1892,8 @@
     <string name="life_template_field_disabled">Disabled</string>
     <string name="life_template_field_disable">Disable field</string>
     <string name="life_template_field_disable_hint">In use by records — can only disable, not delete</string>
+    <string name="life_template_field_enable">Enable field</string>
+    <string name="life_template_field_enable_hint">Restore for filling and display (re-enable each display outlet)</string>
     <string name="life_template_field_delete">Delete field</string>
     <string name="life_template_field_delete_hint">Only fields with no data can be deleted</string>
     <string name="life_template_field_locked">Built-in field key and type are read-only</string>
@@ -2008,6 +2071,17 @@
     <string name="vault_settings_card_identity_username">Username first</string>
     <string name="vault_avatar_remove">Remove avatar</string>
     <string name="vault_avatar_hint">Tap to upload avatar</string>
+    <string name="account_book_overview">Books overview</string>
+    <string name="account_book_default_label">Default book</string>
+    <string name="account_book_total_count">%1$d books</string>
+    <string name="account_book_hidden_count">%1$d hidden</string>
+    <string name="account_book_summary_count">%1$d books · default %2$s</string>
+    <string name="account_book_chip_demo">Sample</string>
+    <string name="account_book_chip_hidden">Hidden</string>
+    <string name="account_book_created_at">Created</string>
+    <string name="account_book_show">Show in list</string>
+    <string name="account_book_hide">Hide from list</string>
+    <string name="account_book_custom_hint">Choose name and color</string>
     <string name="account_book_all_desc">Summary of all book data</string>
     <string name="account_book_all_name">All Books</string>
     <string name="account_book_daily_desc">Record daily expenses</string>
@@ -2039,6 +2113,13 @@
     <string tools:ignore="UnusedResources" name="date_format_display_year">yyyy/MM/dd</string>
     <string name="date_weekday_short_fri">Fri</string>
     <string name="date_weekday_short_mon">Mon</string>
+    <string name="life_cal_weekday_mon">M</string>
+    <string name="life_cal_weekday_tue">T</string>
+    <string name="life_cal_weekday_wed">W</string>
+    <string name="life_cal_weekday_thu">T</string>
+    <string name="life_cal_weekday_fri">F</string>
+    <string name="life_cal_weekday_sat">S</string>
+    <string name="life_cal_weekday_sun">S</string>
     <string name="date_weekday_short_sat">Sat</string>
     <string name="date_weekday_short_sun">Sun</string>
     <string name="date_weekday_short_thu">Thu</string>
@@ -2066,6 +2147,45 @@
     <string name="life_category_time">Time</string>
     <string name="life_category_record">Records</string>
     <string name="life_home_stats">Statistics</string>
+    <string tools:ignore="PluralsCandidate" name="life_home_overview_today">%1$d items today</string>
+    <string tools:ignore="PluralsCandidate" name="life_home_overview_on_day">%1$d items that day</string>
+    <string name="life_home_all_done">All done</string>
+    <string name="life_home_not_started">Not started</string>
+    <string name="life_home_overdue_handle">Handle now</string>
+    <string name="life_home_life_events">Life events</string>
+    <string name="life_home_back_today">Back to today</string>
+    <string name="life_calendar_select_date">Select date</string>
+    <string name="life_calendar_tab_this_month">This month</string>    <string name="life_calendar_tab_this_year">This year</string>
+    <string name="life_calendar_tab_near_three">Last 3 months</string>
+    <string name="life_calendar_tab_custom">Custom</string>
+    <string name="life_calendar_confirm">Confirm</string>
+    <string name="life_calendar_back_today">Back to today</string>
+    <string name="life_home_manage">Manage life</string>
+    <string name="life_home_recent">Recent</string>
+    <string name="life_full_all_records">All records</string>
+    <string name="life_full_todo_entry">%1$d unscheduled items</string>
+    <string name="life_full_all_records_total">All %1$d records</string>
+    <string name="life_home_recent_empty">No records yet</string>
+    <string name="life_home_recent_empty_hint">Tap New to add one</string>
+    <string name="life_home_view_all">View all</string>
+    <string name="life_home_today_badge">Today</string>
+    <!-- Yearly-repeat countdown chip: 0 days reads Today, otherwise "in N days". -->
+    <string name="life_yearly_today">Today</string>
+    <plurals name="life_yearly_in_days">
+        <item quantity="one">in %1$d day</item>
+        <item quantity="other">in %1$d days</item>
+    </plurals>
+    <string name="life_home_cat_plan_sub">To-dos · Trips</string>
+    <string name="life_home_cat_time_sub">Countdowns · Dates</string>
+    <string name="life_home_cat_record_sub">Diary · Mood</string>
+    <string name="life_home_cat_growth">Growth</string>
+    <string name="life_home_cat_growth_sub">Streaks · Focus</string>
+    <string name="life_home_calendar_open">Open calendar</string>
+    <string name="life_home_agenda_on">Day plan</string>
+    <string name="life_board_agenda_date_full">%1$d/%2$d</string>
+    <string name="life_home_agenda_count">%1$d things today</string>
+    <string name="life_home_agenda_more">%1$d more</string>
+    <string name="life_home_agenda_all_done">All done today</string>
     <string name="life_stats_today_todo">Today\'s To-dos</string>
     <string name="life_stats_habit_rate">Habit Rate</string>
     <string name="life_stats_focus_minutes">Today\'s Focus</string>
@@ -2076,12 +2196,16 @@
     <string name="life_stats_compare_title">vs last week</string>
     <string name="life_stats_records">Records</string>
     <string name="life_stats_records_count">%1$d</string>
+    <string name="life_stats_field_section">Field stats</string>
+    <string name="life_stats_field_avg_count">avg %1$s · %2$d records</string>
+    <string name="life_stats_field_count">%1$d records</string>
     <!-- 计数文案：数量为 1 时英文用单数，故用 plurals。 -->
     <plurals name="life_stats_days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
     <string name="life_stats_percent">%1$d%%</string>
+    <string name="life_category_detail_truncated">Showing the latest 200 only</string>
     <!-- 计数文案：数量为 1 时英文用单数，故用 plurals。 -->
     <plurals name="life_category_detail_count">
         <item quantity="one">%1$d item</item>
@@ -2101,7 +2225,6 @@
     <string name="life_quick_action_reopen">Mark as not completed</string>
     <string name="life_quick_action_reschedule">Push to today</string>
     <string name="life_quick_action_delete">Delete</string>
-    <string name="life_category_filter_all">All</string>
     <string name="life_category_pick_template">Pick a template</string>
     <string name="life_category_new_item">New Item</string>
     <string name="life_template_category">Category</string>
@@ -2121,29 +2244,26 @@
     <string name="life_template_field_duration">Duration</string>
     <string name="life_card_elapsed_today">Today</string>
     <string name="life_weekly_calendar_month_header">%1$d/%2$d</string>
+    <string name="life_calendar_year_label">%1$d</string>
+    <string name="life_calendar_month_label">%1$d</string>
+    <string name="life_calendar_year_range">%1$d–%2$d</string>
+    <string name="life_calendar_pick_month">Pick month</string>
+    <string name="life_calendar_prev_year">Previous year</string>
+    <string name="life_calendar_next_year">Next year</string>
+    <string name="life_calendar_close_picker">Close</string>
     <string name="life_calendar_view_week">W</string>
     <string name="life_calendar_view_month">M</string>
     <string name="life_calendar_toggle_week">Switch to week view</string>
     <string name="life_calendar_toggle_month">Switch to month view</string>
-    <string name="life_home_today_board">Today board</string>
-    <string name="life_home_board_selected">Board · %1$d/%2$d</string>
     <string name="life_board_agenda_today">Today\'s plan</string>
     <string name="life_board_agenda_on">Plan</string>
     <string name="life_board_agenda_date">%1$d/%2$d %3$s</string>
     <string tools:ignore="PluralsCandidate" name="life_board_agenda_progress">%1$d/%2$d done</string>
-    <string name="life_board_all_done_title">All done 🎉</string>
-    <string tools:ignore="PluralsCandidate" name="life_board_all_done_hint">All %1$d scheduled items are completed</string>
-    <string name="life_board_all_done_view">View all %1$d</string>
-    <string name="life_board_tomorrow_with">Tomorrow: %1$d · %2$s</string>
-    <string name="life_board_tomorrow_none">Nothing tomorrow · %1$s</string>
     <string name="life_board_empty">No items for this day</string>
     <string name="life_board_empty_hint">Add an item from a template</string>
-    <string name="life_home_today_count">Today: %1$d</string>
     <string name="life_home_todo">To schedule</string>
     <string tools:ignore="PluralsCandidate" name="life_home_todo_total">%1$d total</string>
     <string name="life_home_todo_empty">Nothing to schedule</string>
-    <string name="life_home_todo_empty_hint">Note it down, schedule it later</string>
-    <string name="life_home_todo_view_all_brief">View all %1$d</string>
     <string name="life_item_toggle_complete">Toggle completion</string>
     <string name="settings_app_icon">App Icon</string>
     <string name="settings_app_icon_subtitle">Switch launcher icon style</string>
@@ -2152,7 +2272,7 @@
     <string name="settings_icon_cyan_white">Cyan-White</string>
     <string name="settings_icon_white_black">White-Black</string>
     <string name="settings_icon_black_white">Black-White</string>
-    <string name="settings_icon_green_white">Green-White</string>
+    <string name="settings_icon_white_cyan">White-Cyan</string>
     <string name="settings_icon_confirm_title">Switch App Icon</string>
     <string name="settings_icon_confirm_text">The app will exit and the home screen icon will update.</string>
     <!-- Theme Colors -->
@@ -2175,7 +2295,6 @@
     <string name="wallpaper_custom_color">Custom Color</string>
     <string name="wallpaper_blur">Blur</string>
     <string name="wallpaper_opacity">Opacity</string>
-    <string name="wallpaper_load_failed">Failed to load wallpaper, please try again</string>
     <string name="wallpaper_done">Done</string>
     <string name="wallpaper_preset">Preset</string>
     <string name="wallpaper_from_gallery">From Gallery</string>
@@ -2196,7 +2315,6 @@
     <string name="data_clear_done">Cleared</string>
     <string name="data_clear_running">Clearing</string>
     <string name="data_clear_running_detail">Deleting, please wait</string>
-    <string name="backup_restoring_block_hint">The app cannot be used during restore. It will restart automatically when finished.</string>
     <string name="settings_data_transfer">Backup &amp; Migration</string>
     <string name="backup_location">Backup location</string>
     <string name="backup_location_desc">Where backups are saved; on-device copies are lost on uninstall — pick a folder to restore on a new device</string>
@@ -2226,7 +2344,7 @@
     <string name="about_group_copy">Copy group number</string>
     <string name="about_group_open">Open in QQ</string>
     <string name="about_group_open_failed">QQ not found — group number copied, you can add it manually</string>
-    <string name="about_privacy_desc">How your data is protected: local-only, no network permission</string>
+    <string name="about_privacy_desc">How your data is protected: stored locally, network only for rates and updates</string>
     <string name="about_license_desc">Open-source components used by this app</string>
     <string name="about_open_source_note">PalmNote is open source under GPL-3.0. Thanks to all open-source contributors.</string>
     <string name="wallet_default_set">Set as default wallet</string>
@@ -2275,9 +2393,7 @@
     <string name="life_template_field_ref_empty">No eligible fields yet — add a number or date field first</string>
     <string name="life_tpl_last_today">Last logged: today</string>
     <string tools:ignore="PluralsCandidate" name="life_tpl_last_days">Last logged: %1$d days ago</string>
-    <string name="life_tpl_last_short_never">Never</string>
     <string name="life_tpl_last_short_today">Today</string>
-    <string name="life_tpl_last_short_days">%1$dd ago</string>
     <string name="life_tpl_search_hint">Search templates</string>
     <string name="life_template_repeat_section">Repeat</string>
     <string name="life_template_repeat_yearly">Repeat yearly</string>
@@ -2289,32 +2405,11 @@
     <string name="life_share_failed">Couldn\'t create the share image</string>
     <string name="life_share_footer">Logged with PalmNote</string>
     <string name="life_template_advisory_contrast">Card color contrast may be too low (a darker shade works better)</string>
-    <string name="life_quick_add_hint">Quick add, e.g. 3pm tomorrow: meeting</string>
-    <string name="life_quick_add_send">Add</string>
-    <string name="life_quick_add_done">Added: %1$s</string>
-    <string name="life_quick_add_demo_suffix"> (demo mode is on; turn it off to see your entry)</string>
-    <string name="life_quick_add_close_demo">Turn off demo</string>
-    <string name="life_quick_add_no_template">No to-do template available for quick add</string>
-    <string name="life_quick_add_go_manage">Manage templates</string>
-    <string name="life_quick_add_undo">Undo</string>
-    <string name="life_quick_add_when_date">%1$d/%2$d</string>
-    <!-- 生活页**紧凑胶囊**右端的计数。**英文只给数字**：三张胶囊平分一屏宽，每张内宽约 95dp，
-         扣掉图标与间距只剩约 69dp ——「Records」+「Today: 12」约 96dp，横排必然截掉一头
-         （历史症状：先挤成 "PlansToday 0"，后截成 "P…"）。别"顺手补全"成 "Today: %1$d"，
-         那会把版式重新撑破；中文宽度够，仍是「今日 N」。
-         宽屏大卡（CategoryMiniCard）另用 `life_home_today_count`，那里放得下完整文案。 -->
-    <string name="life_home_chip_today">%1$d</string>
-    <string name="life_home_overdue_reschedule_all">Postpone all</string>
-    <string tools:ignore="PluralsCandidate" name="life_board_completed_collapsed">▸ %1$d completed</string>
-    <string tools:ignore="PluralsCandidate" name="life_board_completed_expanded">▾ %1$d completed</string>
-    <string name="life_on_this_day_brief">🕰 On this day · %1$d ▸</string>
-    <string name="life_unsched_schedule">Schedule</string>
     <string name="life_review_mode_month">Month</string>
     <string name="life_review_mode_year">Year</string>
     <string name="life_review_share">Share review image</string>
     <string name="life_review_shared">Review image ready, choose a target</string>
     <string name="life_review_share_failed">Failed to create review image</string>
-    <string name="life_on_this_day">On this day</string>
     <string name="life_review_title">Monthly review</string>
     <string name="life_review_month">%1$d-%2$d</string>
     <string name="life_review_records">records</string>
@@ -2350,8 +2445,35 @@
     <string name="life_reminder_kind_anniversary_hint">Reminds before the anniversary each year</string>
     <string name="life_reminder_kind_subscription">Subscription billing</string>
     <string name="life_reminder_kind_subscription_hint">Reminds on the billing day (de-duplicated by billing cycle)</string>
+    <string name="life_reminder_kind_upkeep">Upkeep cycle</string>
+    <string name="life_reminder_kind_upkeep_hint">Reminds when due or overdue, once per cycle</string>
     <string name="life_record_edit_title">Edit record</string>
     <string name="life_record_new_title">New record</string>
+    <string name="life_birthday_add_person">Add contact</string>
+    <string name="life_birthday_pick_date">Pick a date</string>
+    <string name="life_birthday_remind_me">Remind me</string>
+    <string name="life_birthday_advance_label">%1$s days ahead</string>
+    <string name="life_birthday_advance_default">On the day</string>
+    <string name="life_birthday_advance_title">Reminder lead time</string>
+    <string name="life_birthday_relation">Relation</string>
+    <string name="life_birthday_relation_custom_hint">Custom relation…</string>
+    <string name="life_birthday_reminder_time_default">09:00</string>
+    <string name="life_birthday_change_time">Change reminder time</string>
+    <string name="life_birthday_change_time_caption">Applies to all life reminders — this is the global reminder time</string>
+    <string name="life_birthday_advance_unit">days</string>
+    <string name="life_birthday_more_info">More info</string>
+    <string name="life_birthday_gifts">Gifts</string>
+    <string name="life_birthday_gift_pending_title">New gift</string>
+    <string name="life_birthday_gift_pending_photos_hint">Photos for the new gift — added together with its name</string>
+    <string name="life_birthday_photos">Birthday photos</string>
+    <string name="life_birthday_photos_hint">Add birthday photos, up to 3</string>
+    <string name="life_birthday_lunar">Lunar repeat</string>
+    <string name="life_birthday_note">Note</string>
+    <string name="life_birthday_note_hint">Write something…</string>
+    <string name="life_birthday_avatar_title">Avatar</string>
+    <string name="life_birthday_change_avatar">Change avatar</string>
+    <string name="life_birthday_remove_avatar">Remove avatar</string>
+    <string name="life_birthday_lunar_repeat">Repeats by lunar calendar</string>
     <string name="life_record_importing">Importing…</string>
     <string name="life_record_today">Today</string>
     <string name="life_record_tomorrow">Tomorrow</string>
@@ -2363,16 +2485,13 @@
     <string name="life_detail_pages_left">%1$s pages left</string>
     <string name="life_hero_remaining">%1$d to do</string>
     <string name="life_hero_done_group">Done · %1$d</string>
-    <string name="life_dayread_title">%1$d/%2$d</string>
-    <string tools:ignore="PluralsCandidate" name="life_dayread_count">%1$d records this day</string>
-    <string name="life_dayread_empty">Nothing recorded on this day</string>
-    <string name="life_dayread_empty_hint">Long-press another day on the calendar to look around</string>
-    <string name="life_demo_badge">Demo</string>
     <string name="life_template_untitled">Untitled template</string>
     <string name="life_record_error_template_not_found">Template not found</string>
     <string name="life_record_error_read_file">Unable to read the file</string>
     <string name="life_record_error_required">Please fill in “%1$s”</string>
+    <string name="life_record_error_invalid_field">“%1$s” has an invalid format</string>
     <string name="life_record_error_save_failed">Save failed</string>
+    <string name="life_template_load_config_error">Field config is corrupted and cannot be edited. Back up your data first to avoid overwriting it</string>
     <string tools:ignore="PluralsCandidate" name="life_record_track_imported">Imported %1$d track points</string>
     <string name="life_track_error_empty">No usable track points in the file</string>
     <string name="life_track_error_unsupported_kml">KML with external overlays or network links is not supported</string>
@@ -2384,6 +2503,7 @@
     <string name="life_stats_empty_title">No records yet</string>
     <string name="life_stats_empty_hint">Log something in Life and these charts will start growing</string>
     <string tools:ignore="PluralsCandidate" name="life_board_overdue_total">%1$d overdue</string>
+    <string tools:ignore="PluralsCandidate" name="life_board_overdue_total_excluding">%1$d overdue (excl. selected day)</string>
     <string tools:ignore="PluralsCandidate" name="life_route_board_desc">Route map with %1$d stops</string>
     <!-- Template editor v1.41 redesign (grouped list style) -->
     <string tools:ignore="PluralsCandidate" name="life_template_edit_field_count">%1$d active · %2$d total</string>
@@ -2413,6 +2533,7 @@
     <string name="life_template_field_derived_missing">Not configured</string>
     <string tools:ignore="PluralsCandidate" name="life_template_field_library_result">%1$d field types</string>
     <string tools:ignore="PluralsCandidate" name="life_template_field_group_title">%1$s · %2$d</string>
+    <string name="life_template_field_presets">Presets</string>
     <string name="life_template_field_library_empty">No matching fields</string>
     <string name="life_field_hint_number">Any number, for counting or stats</string>
     <string name="life_field_hint_currency">Amount with a currency sign</string>
@@ -2442,6 +2563,7 @@
     <string name="life_field_hint_phone">Phone number</string>
     <string name="life_field_hint_checklist">A set of checkable items</string>
     <string name="life_field_hint_table">A detail table with addable rows</string>
+    <string name="life_field_hint_table_where">Add column definitions in the field settings (format: key:label:type)</string>
     <string name="life_field_hint_range">Pick a value between two bounds</string>
     <string name="life_field_hint_person">One or more contacts</string>
     <string name="life_field_hint_formula">Computed from other fields, read-only; needs an expression (field keys with + − × ÷)</string>
@@ -2496,4 +2618,399 @@
     <string name="widget_next_up_events_unit">events</string>
     <string name="widget_next_up_all_day">All day</string>
     <string name="widget_shortcut_next">Coming up</string>
+    <!-- Update check -->
+    <string name="update_settings_title">Check for updates</string>
+    <string name="update_settings_subtitle">Check GitHub for a newer release</string>
+    <string name="update_current_version">Current version</string>
+    <string name="update_check_now">Check now</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_auto_check">Check automatically</string>
+    <string name="update_auto_check_subtitle">Check GitHub latest release at the chosen interval and show a dialog when a new version is found</string>
+    <string name="update_interval">Check interval</string>
+    <string name="update_interval_daily">Daily</string>
+    <string name="update_interval_weekly">Weekly</string>
+    <string name="update_interval_monthly">Monthly</string>
+    <string name="update_available_title">New version v%1$s available</string>
+    <string name="update_download_install">Download &amp; update</string>
+    <string name="update_downloading">Downloading %1$d%%</string>
+    <string name="update_open_github">View on GitHub</string>
+    <string name="update_ignore_version">Ignore this version</string>
+    <string name="update_notes_empty">No release notes provided</string>
+    <string name="update_info_note">The update is downloaded from GitHub Release and verified with SHA-256, then installed via the system installer; update checks and downloads access GitHub Release only.</string>
+    <string name="update_need_install_permission">Allow installing unknown apps, then tap Download &amp; update again</string>
+    <string name="update_download_done_opening">Download complete, opening system installer…</string>
+    <string name="update_ignored_version">Ignored v%1$s</string>
+    <string name="update_ignored_version_row">Ignored version: v%1$s</string>
+    <string name="update_clear_ignored">Clear</string>
+    <string name="update_notes_entry">Changelog</string>
+    <string name="update_notes_sheet_title">Release notes for this version</string>
+    <string name="update_notes_missing">No changelog entry for this version</string>
+    <string name="update_notes_open_history">View full version history</string>
+    <string name="update_already_latest">You are up to date</string>
+    <string name="update_build_info">Build %1$d · Released %2$s</string>
+    <string name="update_build_info_only">Build %1$d</string>
+    <string name="update_release_page">View release notes</string>
+    <string name="update_channel_github">GitHub Release</string>
+    <string name="update_copied_version">Version info copied</string>
+    <string name="update_copy_content_desc">Copy version info</string>
+    <string name="update_next_check">Next check: %1$s</string>
+    <string name="update_next_check_soon">when the app opens</string>
+    <string name="update_next_check_days">in about %1$d days</string>
+    <string name="update_trust_title">Security &amp; privacy</string>
+    <string name="update_trust_details">Verification details</string>
+    <string name="update_trust_tag_sha">SHA-256 integrity check</string>
+    <string name="update_trust_tag_installer">System installer overwrite</string>
+    <string name="update_trust_tag_privacy">No local data uploaded</string>
+    <string name="update_trust_dialog_title">Update security &amp; privacy</string>
+    <string name="update_trust_dialog_body_1">Version info and APKs come from the project\'s official GitHub Release.</string>
+    <string name="update_trust_dialog_body_2">After download, a SHA-256 digest is computed and compared with the Release manifest.</string>
+    <string name="update_trust_dialog_body_3">After verification, the Android system installer confirms the overwrite.</string>
+    <string name="update_trust_dialog_body_4">Checks and downloads send only standard HTTPS requests, with no device identifiers or local data.</string>
+    <string name="update_trust_dialog_confirm">Got it</string>
+    <!-- Currency & exchange rates -->
+    <string name="currency_settings_title">Currencies &amp; rates</string>
+    <string name="currency_settings_subtitle">Base currency and exchange rates</string>
+    <string name="currency_base_title">Base currency</string>
+    <string name="currency_base_desc">Used for totals, budgets, reports and widgets</string>
+    <string name="currency_auto_update">Update rates automatically</string>
+    <string name="currency_update_now">Update now</string>
+    <string name="currency_updating">Updating…</string>
+    <string name="currency_import">Import rates</string>
+    <string name="currency_never_updated">Never updated</string>
+    <string name="currency_rate_hint">1 %1$s equals how many %2$s</string>
+    <string name="currency_edit_success">Saved</string>
+    <string name="currency_import_success">Imported %1$d rates</string>
+    <string name="currency_update_success">Updated %1$d rates</string>
+    <string name="currency_select_base_title">Choose base currency</string>
+    <string name="currency_base_badge">Base</string>
+    <string name="currency_last_synced_at">Last %1$s</string>
+    <string name="currency_synced_count">%1$d synced</string>
+    <string name="currency_rate_attribution">Rates By Exchange Rate API</string>
+    <string name="currency_rates_section">Rates · Base %1$s</string>
+    <string name="currency_rates_toggle_hint">Tap to flip</string>
+    <string name="currency_search_hint">Search code or name</string>
+    <string name="currency_filter_all">All</string>
+    <string name="currency_filter_synced">Synced</string>
+    <string name="currency_filter_manual">Manual</string>
+    <string name="currency_filter_missing">Not set</string>
+    <string name="currency_filter_label">%1$s %2$d</string>
+    <string name="currency_rates_no_match">No matching currencies</string>
+    <string name="currency_manual_rate_title">Set exchange rate</string>
+    <string name="currency_source_missing">Not set</string>
+    <string name="currency_rate_reverse">1 %1$s ≈ %2$s</string>
+    <string name="currency_tap_to_set">Tap to set rate</string>
+    <!-- Multi-currency bill entry -->
+    <string name="bill_currency">Currency</string>
+    <string name="bill_currency_picker_title">Select currency</string>
+    <string name="bill_account_amount">Account deduction</string>
+    <string name="bill_rate_to_wallet">1 %1$s = ? %2$s</string>
+    <string name="bill_rate_auto_hint">Leave blank to use the latest rate</string>
+    <string name="bill_rate_input_hint">Enter rate</string>
+    <string name="bill_base_amount_preview">In reports: %1$s</string>
+    <string name="bill_missing_rate">Missing %1$s → %2$s rate. Add or update it in Settings → Currencies &amp; rates.</string>
+    <string name="bill_missing_transfer_rate">Missing %1$s → %2$s rate. Enter the received amount manually or add the rate in Settings → Currencies &amp; rates.</string>
+    <string name="bill_error_transfer_to_amount">Enter the received amount</string>
+    <string name="bill_to_amount">Received amount</string>
+    <string name="bill_rate_missing_short">Rate missing</string>
+    <string name="bill_go_currency_settings">Add exchange rates</string>
+    <string name="bill_same_currency">Same as source currency</string>
+    <string name="bill_wallet_currency_diff">Spending currency %1$s ≠ account currency %2$s</string>
+    <string name="bill_transfer_rate_hint">1 %1$s ≈ %2$s %3$s</string>
+    <string name="bill_manual_rate_note">Account deduction and reports use this rate</string>
+    <string name="bill_wallet_amount_detail">Account deduction</string>
+    <string name="bill_to_wallet_amount_detail">Received amount</string>
+    <string name="bill_base_amount_detail">In reports</string>
+    <string name="bill_rate_snapshot">Exchange rate snapshot</string>
+    <string name="wallet_currency">Currency</string>
+    <string name="wallet_currency_locked">Wallet currency cannot be changed after creation</string>
+    <string name="bill_rate_synced_hint">Current rate synced</string>
+    <string name="bill_rate_manual_hint">Rate edited manually</string>
+    <string name="bill_rate_lock">Edit lock</string>
+    <string name="bill_transfer_auto_hint">Auto-converted by rate; editable manually</string>
+    <plurals name="report_foreign_bills_count">
+        <item quantity="one">Includes %d foreign-currency bill</item>
+        <item quantity="other">Includes %d foreign-currency bills</item>
+    </plurals>
+    <string name="bill_rate_hint_auto">Using the latest rate from the rate table. Auto-update is on and will keep it current.</string>
+    <string name="bill_rate_hint_off">Using the latest rate from the rate table. Auto-update is off — update rates before saving.</string>
+    <string name="bill_rate_go_update">Update rates</string>
+    <string name="currency_settings_item_subtitle">Auto-update, manual import and editing</string>
+    <string name="wallet_manage">Manage</string>
+    <string name="wallet_select">Select account</string>
+    <string name="wallet_select_from">Select source account</string>
+    <string name="wallet_select_to">Select destination account</string>
+<string name="wallet_view_stack">Stack</string>
+    <string name="wallet_view_grid">Grid</string>
+    <string name="wallet_view_list">List</string>
+    <string name="wallet_group_daily">Daily</string>
+    <string name="wallet_group_savings">Savings</string>
+    <string name="wallet_group_investment">Investment &amp; Credit</string>
+    <string name="wallet_group_add">+ New group</string>
+    <string name="wallet_group_dialog_title">New group</string>
+    <string name="wallet_group_name_hint">Group name</string>
+    <string name="wallet_group_name_invalid">Group name can\'t start with @ or use a reserved name</string>
+    <string name="wallet_group_count">%1$d accounts</string>
+    <string name="wallet_group_title">Account group</string>
+    <string name="wallet_usage_tag">Usage tags (multi-select)</string>
+    <string name="wallet_usage_tag_daily_payment">Daily</string>
+    <string name="wallet_usage_tag_salary">Salary</string>
+    <string name="wallet_usage_tag_life_reserve">Reserve</string>
+    <string name="wallet_usage_tag_investing">Investing</string>
+    <string name="wallet_usage_tag_add_title">New usage tag</string>
+    <string name="wallet_usage_tag_name_hint">Tag name</string>
+    <string name="wallet_usage_tag_placeholder">e.g. Daily / Salary / Investing</string>
+    <string name="wallet_new_card_preview">New card preview</string>
+    <string name="wallet_main_card">Main</string>
+    <string name="wallet_main_card_position">Main %1$d/%2$d</string>
+    <string name="wallet_card_position">%1$d/%2$d</string>
+    <string name="wallet_current_due">Current due</string>
+    <string name="wallet_current_value">Current value</string>
+    <string name="wallet_detail_title">Account details</string>
+        <string name="wallet_detail_accumulated">Spent %1$s · Received %2$s</string>
+    <string name="wallet_detail_initial_debt">Initial debt</string>
+    <string name="wallet_detail_status_disabled">Disabled</string>
+    <string name="wallet_detail_month_title">Monthly</string>
+    <string name="wallet_detail_trend_title">Spending · last 6 months</string>
+    <string name="wallet_detail_recent_bills">Recent bills</string>
+    <string name="wallet_detail_view_all">All %1$d</string>
+    <string name="wallet_detail_bills_empty">No bills yet</string>
+    <string name="wallet_detail_bills_empty_hint">Bills you add will show up here for this account</string>
+    <string name="wallet_detail_info_title">Account info</string>
+    <string name="wallet_detail_info_type">Account type</string>
+    <string name="wallet_detail_info_bank">Bank</string>
+    <string name="wallet_detail_info_card">Card no.</string>
+    <string name="wallet_detail_info_group">Group</string>
+    <string name="wallet_detail_info_currency">Currency</string>
+    <string name="wallet_detail_info_note">Usage tag</string>
+    <string name="wallet_detail_info_created">Created</string>
+    <string name="wallet_detail_adjust_title">Adjust balance</string>
+    <string name="wallet_detail_adjust_debt_title">Adjust debt</string>
+    <string name="wallet_detail_adjust_new_balance">New balance</string>
+    <string name="wallet_detail_adjust_new_debt">New debt</string>
+    <string name="wallet_detail_adjust_current">Current %1$s</string>
+    <string name="wallet_detail_adjust_current_debt">Current debt %1$s</string>
+    <string name="wallet_detail_adjust_diff">Change %1$s</string>
+    <string name="wallet_credit_limit">Credit limit</string>
+    <string name="wallet_credit_limit_placeholder">Optional, leave blank if not set</string>
+    <string name="wallet_credit_limit_invalid">Enter a valid amount</string>
+    <string name="wallet_billing_day">Statement day</string>
+    <string name="wallet_repay_day">Due day</string>
+    <string name="wallet_day_of_month">Day %1$d monthly</string>
+    <string name="wallet_day_not_set">Not set</string>
+    <string name="wallet_day_pick_hint">Pick a day of the month (1–28)</string>
+    <string name="wallet_credit_section_title">Credit &amp; billing</string>
+    <string name="wallet_credit_available">Available</string>
+    <string name="wallet_credit_total">Total limit</string>
+    <string name="wallet_credit_used">Used %1$s</string>
+    <string name="wallet_credit_used_ratio">%1$d%% used</string>
+    <string name="wallet_credit_next_billing">Next statement</string>
+    <string name="wallet_credit_next_repay">Next payment</string>
+    <string name="wallet_credit_due_today">Today</string>
+    <string name="wallet_credit_due_tomorrow">Tomorrow</string>
+    <string name="wallet_credit_due_in_days">In %1$d days</string>
+    <string name="wallet_credit_setup_title">Set credit limit &amp; billing days</string>
+    <string name="wallet_credit_setup_hint">Add a credit limit, statement day and due day to see available credit and payment countdown here</string>
+    <string name="wallet_credit_go_set">Set up</string>
+    <string name="wallet_month_picker_title">Select month</string>
+    <string name="wallet_month_prev_year">Previous year</string>
+    <string name="wallet_month_next_year">Next year</string>
+    <string name="wallet_year_label">%1$d</string>
+    <string name="wallet_month_reset">Back to this month</string>
+    <string name="wallet_bills_title">Account bills</string>
+    <string name="wallet_bills_count">%1$d bills</string>
+    <string name="wallet_bills_month_header">%2$s %1$s</string>
+    <string name="wallet_bills_month_summary">Spent %1$s · Received %2$s</string>
+    <string name="wallet_disable">Disable account</string>
+    <string name="wallet_card_tail_suffix">ending %1$s</string>
+    <string name="wallet_select_currency">Select currency</string>
+<string name="wallet_currency_search_hint">Search currency code or name</string>
+    <string name="wallet_name_placeholder">e.g. Bank debit card</string>
+    <string name="wallet_enabled">Enabled</string>
+    <string name="wallet_background_image">Card background</string>
+    <string name="wallet_background_image_hint">Optional: choose an image as the account card background</string>
+    <string name="wallet_background_remove">Remove background image</string>
+    <string name="merchant_short_hint">Merchant</string>
+    <string name="location_short_hint">Location</string>
+        <string name="wallet_picker_search_hint">Search accounts or last digits</string>
+    <string name="wallet_picker_selected">Selected</string>
+    <string name="wallet_picker_mode_stack">Stack</string>
+    <string name="wallet_picker_mode_list">List</string>
+    <string name="wallet_picker_stack_hint">%1$d accounts · swipe to switch · tap card to select</string>
+    <string name="wallet_picker_list_hint">%1$d accounts · tap to select</string>
+    <string name="wallet_picker_result_count">%1$d accounts found</string>
+    <string name="wallet_picker_no_result">No matching accounts</string>
+    <string name="bill_transfer_amount">Transfer amount</string>
+    <string name="bill_fee_free">Fee: Free</string>
+    <string name="bill_fee_custom">Fee: %1$s</string>
+    <string name="bill_fee_invalid_short">Fee: Incomplete</string>
+    <string name="bill_fee_dialog_title">Transfer Fee</string>
+    <string name="bill_fee_option_free">No fee</string>
+    <string name="bill_fee_option_custom">Custom amount</string>
+    <string name="bill_fee_amount_label">Fee amount</string>
+    <string name="bill_fee_invalid">Enter a valid fee amount</string>
+    <string name="bill_transfer_swap">Swap from and to accounts</string>
+    <string name="bill_transfer_after_from_label">After transfer:\u0020</string>
+    <string name="bill_transfer_after_to_label">Recipient receives:\u0020</string>
+    <string name="bill_more_transfer_sub">(note, transfer receipt, recurring transfer)</string>
+    <string name="bill_voucher_section">Transfer Receipt</string>
+    <string name="bill_voucher_hint">Add transfer receipts or screenshots, up to 4</string>
+    <string name="recurring_transfer_title">Recurring Transfer</string>
+    <string name="recurring_transfer_sub">Automatically repeat this transfer</string>
+    <string name="recurring_transfer_sub_on">%1$s · Next %2$s</string>
+    <string name="recurring_transfer_desc">This transfer is saved as usual. Future transfers will be created automatically on schedule and both account balances will be updated.</string>
+    <string name="recurring_transfer_next_label">Next transfer</string>
+    <string name="recurring_transfer_hint">Cross-currency transfers use the received amount set now. If the source account balance is insufficient, that occurrence pauses and is flagged.</string>
+    <string name="recurring_transfer_enable">Enable Recurring Transfer</string>
+    <string name="recurring_transfer_save">Save</string>
+    <string name="recurring_freq_daily">Daily</string>
+    <string name="recurring_freq_weekly">Weekly</string>
+    <string name="recurring_freq_monthly">Monthly</string>
+    <string name="recurring_freq_yearly">Yearly</string>
+    <string name="recurring_transfer_empty_title">No Recurring Transfers</string>
+    <string name="recurring_transfer_empty_hint">Turn on Recurring Transfer on the transfer page to create transfers automatically</string>
+    <string name="recurring_transfer_next">Next: %1$s</string>
+    <string name="recurring_transfer_paused">Paused</string>
+    <string name="recurring_transfer_error_insufficient">Insufficient balance; waiting to process</string>
+    <string name="recurring_transfer_error_wallet">Account disabled or deleted; rule paused</string>
+    <string name="recurring_transfer_skip">Skip next</string>
+    <string name="recurring_transfer_edit">Edit Rule</string>
+    <string name="recurring_transfer_delete">Delete Rule</string>
+    <string name="recurring_transfer_delete_confirm">No more transfers will be created. Existing bills are not affected.</string>
+    <string name="recurring_transfer_amount">Transfer Amount</string>
+    <string name="recurring_transfer_to_amount">Received amount (%1$s)</string>
+    <string name="recurring_transfer_fee_label">Fee (%1$s)</string>
+    <string name="recurring_transfer_note">Note (optional)</string>
+    <string name="recurring_transfer_auto_tag">Auto</string>
+    <string name="common_delete">Delete</string>
+    <string name="bill_confirm_transfer">Confirm transfer</string>
+    <string name="bill_confirm_transfer_with_amount">Confirm transfer · %1$s</string>
+    <string name="bill_save_with_amount">Save %1$s · %2$s</string>
+    <string name="bill_transfer_from_slot">Transfer from</string>
+    <string name="bill_transfer_to_slot">Transfer to</string>
+    <string name="bill_transfer_after_from">Balance after transfer: %1$s</string>
+    <string name="bill_transfer_after_to">After transfer: %1$s</string>
+    <string name="bill_time">Time</string>
+    <string name="bill_more_info">More info</string>
+    <string name="bill_more_info_sub">(merchant, location, note, photos)</string>
+    <string name="bill_more_filled_count">%1$d filled</string>
+    <string name="bill_more_done">Done</string>
+    <string name="bill_note_optional">Note (optional)</string>
+    <string name="bill_voucher_count">Receipts %1$d/%2$d</string>
+    <string name="asset_acquisition_valuation">Acquisition &amp; value</string>
+    <string name="asset_location_reminder">Location &amp; reminders</string>
+    <string name="asset_tag_guarantee">Tag-based safeguards</string>
+    <string name="asset_warranty_until">Until %1$s</string>
+    <string name="asset_warranty_add">Add warranty</string>
+    <string name="asset_maintenance_every">Service every %1$s days</string>
+    <string name="asset_maintenance_add">Add maintenance</string>
+    <string name="asset_advanced_summary">Advanced: %1$s</string>
+    <string name="asset_advanced_summary_empty">Brand / condition / depreciation…</string>
+    <string name="asset_advanced_expand">Expand</string>
+    <string name="asset_depreciation_summary">Depreciation %1$s%%</string>
+    <string name="asset_more_images">More photos</string>
+    <string name="asset_more_images_count">%1$d/%2$d</string>
+    <string name="asset_more_entry">More info</string>
+    <string name="asset_more_info">More info</string>
+    <string name="asset_more_section_cost">Cost &amp; Protection</string>
+    <string name="asset_more_info_sub">(note, item info, cost &amp; warranty — optional)</string>
+        <string name="asset_more_filled_count">%1$d filled</string>
+    <string name="asset_optional_suffix">" (optional)"</string>
+    <string name="asset_description_optional">Note (optional)</string>
+    <string name="asset_meta_unset">Not set</string>
+    <string name="asset_channel_short_hint">e.g. JD</string>
+    <string name="asset_add_cover">Add cover</string>
+    <string name="asset_cover_ratio">1:1 · Tap to add</string>
+    <string name="asset_cover_hint">Tap to add</string>
+    <string name="asset_cover_change">Change cover</string>
+    <string name="wallet_edit_card">Edit card</string>
+    <string name="wallet_set_default_account">Set as default account</string>
+    <string name="wallet_distribution_investment">Investment</string>
+    <string name="bill_calculator">Calculator</string>
+    <string name="bill_calc_clear">Clear</string>
+    <string name="bill_calc_backspace">Backspace</string>
+    <string name="bill_voucher">Receipts</string>
+    <string name="asset_location_custom_add">+ Custom location</string>
+    <string name="asset_location_custom">Custom</string>
+    <string name="asset_location_common">Common places</string>
+    <string name="asset_shelf_life_method">Entry mode</string>
+    <string name="wallet_preset_huabei">Huabei</string>
+    <string name="wallet_preset_jiebei">Jiebei</string>
+    <string name="wallet_preset_jd_baitiao">JD Baitiao</string>
+    <string name="wallet_preset_douyin_pay">Douyin Pay</string>
+    <string name="wallet_preset_meituan_pay">Meituan Pay</string>
+    <string name="wallet_preset_stock">Stocks</string>
+    <string name="wallet_preset_fund">Funds</string>
+    <string name="wallet_preset_meal_card">Meal card</string>
+    <string name="wallet_preset_transit_card">Transit card</string>
+    <string name="wallet_preset_member_card">Membership card</string>
+    <string name="wallet_preset_borrow_in">Borrowed in</string>
+    <string name="wallet_preset_lend_out">Lent out</string>
+    <string name="wallet_category_common">General</string>
+    <string name="wallet_category_credit">Credit</string>
+    <string name="wallet_category_investment">Investment</string>
+    <string name="wallet_category_topup">Top-up</string>
+    <string name="wallet_category_other">Other</string>
+    <string name="wallet_category_payment">Payments</string>
+    <string name="wallet_category_bank">Banks</string>
+    <string name="wallet_category_general">General icons</string>
+    <string name="wallet_preset_more">More</string>
+    <string name="wallet_preset_more_title">Choose account type</string>
+    <string name="wallet_preset_desc_cash">Cash on hand</string>
+    <string name="wallet_preset_desc_wechat">WeChat balance</string>
+    <string name="wallet_preset_desc_alipay">Alipay / Yu\'ebao</string>
+    <string name="wallet_preset_desc_debit_card">Bank debit card</string>
+    <string name="wallet_preset_desc_other">Other account</string>
+    <string name="wallet_preset_desc_credit_card">Bank credit card</string>
+    <string name="wallet_preset_desc_huabei">Huabei pay later</string>
+    <string name="wallet_preset_desc_jiebei">Jiebei credit line</string>
+    <string name="wallet_preset_desc_jd_baitiao">JD pay later</string>
+    <string name="wallet_preset_desc_douyin_pay">Douyin pay later</string>
+    <string name="wallet_preset_desc_meituan_pay">Meituan pay later</string>
+    <string name="wallet_preset_desc_credit_other">Other credit account</string>
+    <string name="wallet_preset_desc_stock">Stocks / brokerage</string>
+    <string name="wallet_preset_desc_fund">Funds / investments</string>
+    <string name="wallet_preset_desc_invest_other">Other investment</string>
+    <string name="wallet_preset_desc_meal_card">Canteen meal card</string>
+    <string name="wallet_preset_desc_transit_card">Bus / metro card</string>
+    <string name="wallet_preset_desc_member_card">Store membership</string>
+    <string name="wallet_preset_desc_topup_other">Other stored-value</string>
+    <string name="wallet_preset_desc_borrow_in">Money you borrowed</string>
+    <string name="wallet_preset_desc_lend_out">Money you lent</string>
+    <string name="wallet_preset_customize">Customize</string>
+    <string name="wallet_preset_customize_title">Customize quick accounts</string>
+    <string name="wallet_preset_customize_hint">Choose up to 4 for quick access</string>
+    <string name="wallet_preset_customize_count">Selected %1$d/4</string>
+    <string name="wallet_preset_customize_reset">Reset default</string>
+    <string name="wallet_preset_customize_max_hint">Up to 4 selected</string>
+    <string name="wallet_icon_cat_all">All</string>
+    <string name="wallet_icon_cat_finance">Finance</string>
+    <string name="wallet_icon_cat_life">Life</string>
+    <string name="wallet_icon_cat_travel">Travel</string>
+    <string name="wallet_icon_cat_other">Other</string>
+    <string name="wallet_bank_boc">Bank of China</string>
+    <string name="wallet_bank_icbc">ICBC</string>
+    <string name="wallet_bank_ccb">China Construction Bank</string>
+    <string name="wallet_bank_abc">Agricultural Bank of China</string>
+    <string name="wallet_bank_bocom">Bank of Communications</string>
+    <string name="wallet_bank_psbc">Postal Savings Bank of China</string>
+    <string name="wallet_bank_cmb">China Merchants Bank</string>
+    <string name="wallet_bank_citic">China CITIC Bank</string>
+    <string name="wallet_bank_spdb">SPD Bank</string>
+    <string name="wallet_bank_cib">Industrial Bank</string>
+    <string name="wallet_bank_cmbc">China Minsheng Bank</string>
+    <string name="wallet_bank_ceb">China Everbright Bank</string>
+    <string name="wallet_bank_pingan">Ping An Bank</string>
+    <string name="wallet_bank_cgb">China Guangfa Bank</string>
+    <string name="wallet_bank_huaxia">Huaxia Bank</string>
+    <string name="wallet_change_icon">Icon settings</string>
+    <string name="wallet_icon_upload">Upload image</string>
+    <string name="wallet_icon_change_upload">Change image</string>
+    <string name="wallet_icon_remove">Remove custom icon</string>
+    <string name="wallet_icon_custom_label">Custom icon</string>
+    <string name="wallet_icon_color">Icon color</string>
+    <string name="wallet_icon_color_original">Brand icons and custom images keep original colors</string>
+    <string name="wallet_background_color">Card background color</string>
+    <string name="wallet_custom_image">Custom image</string>
+    <string name="wallet_usage_tags_total">%1$d total</string>
+    <string name="wallet_picker_group_all">All</string>
 </resources>

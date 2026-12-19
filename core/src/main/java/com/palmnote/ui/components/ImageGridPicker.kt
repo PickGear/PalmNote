@@ -88,6 +88,12 @@ fun ImageGridPicker(
     /** 其余格的占位文案（物品写「附件」）；null = 沿用通用的「上传」。 */
     otherSlotLabel: String? = null,
     /**
+     * 槽位行分几列（默认 4，账单/资产口径）。槽位全部排在**单行**里按 weight 均分，
+     * maxCount 超过 columns 时每格变小——要大预览就 columns 与 maxCount 一起调小
+     * （生日照片 3 列 × 3 张）。拖拽命中数学按本参数计算。
+     */
+    columns: Int = 4,
+    /**
      * 首图是否独立成槽：真 = 删掉首图后第 0 格空着、后续图不补位，且首图不能被拖走/被顶替
      * （要换封面就删了在第一格重挑，顺带保证它始终按 [cropPurpose] 的 1:1 裁剪）。
      * 账单附件是并列凭证，保持紧密排列。
@@ -220,7 +226,7 @@ fun ImageGridPicker(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .onSizeChanged { slotWidthPx = (it.width - spacingPx * 3) / 4f }
+            .onSizeChanged { slotWidthPx = (it.width - spacingPx * (columns - 1)) / columns }
             // key 只能用稳定值：slotImages 每次重组都是新 List，拿它当 key 会在拖拽途中
             // 反复重启手势（拖动时 dragTotal 变化就会重组），拖到一半就断
             .pointerInput(images.size, canDrag, dragMin, dragMax) {

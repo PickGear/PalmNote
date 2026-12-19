@@ -47,6 +47,7 @@ import com.palmnote.ui.theme.TypeScale
  *
  * @param text 状态文案（如「示例模式 · 数据为预置示例」）
  * @param accent 状态色（演示模式用品牌青；调用方决定，避免与模块色混淆）
+ * @param onClick 整条横幅点击回调（关闭叉独立响应，不触发整条点击）
  * @param onClose 关闭叉回调；传 null 则不渲染叉（保持不可关闭形态）
  */
 @Composable
@@ -54,12 +55,14 @@ fun AppBanner(
     text: String,
     accent: Color,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(lerp(accent, MaterialTheme.colorScheme.surface, 0.9f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

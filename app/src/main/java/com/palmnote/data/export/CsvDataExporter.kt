@@ -74,12 +74,13 @@ class CsvDataExporter(
             "warrantyExpireDate", "shelfLifeExpireDate", "shelfLifeProducedDate", "insuranceExpireDate", "lastMaintenanceDate",
             "nextMaintenanceDate", "retireDate", "lostDate", "soldDate",
             "reimbursedDate", "createdAt", "updatedAt",
-            "dueDate", "remindAt", "recurringEndDate"
+            "dueDate", "remindAt", "recurringEndDate",
+            "startAt", "nextRunAt", "lastRunAt"
         )
         private val MONEY_FIELDS = setOf(
             "amount", "purchasePrice", "currentValue", "soldPrice",
             "initialBalance", "currentBalance", "totalBudget", "unitPrice",
-            "reimbursedAmount"
+            "reimbursedAmount", "toWalletAmount"
         )
         private val LIST_FIELDS = setOf("tags", "applicableTypes", "multiRemindJson")
         private const val IMAGE_PREFIX = "img_"
@@ -98,7 +99,8 @@ class CsvDataExporter(
         val ENTITY_CLASSES = listOf(
             Asset::class.java, Bill::class.java, Wallet::class.java,
             Anniversary::class.java,
-            Moment::class.java, RecurringTemplate::class.java, Budget::class.java,
+            Moment::class.java, RecurringTemplate::class.java, RecurringTransfer::class.java,
+            Budget::class.java,
             CategoryConfig::class.java, CustomTag::class.java,
             CategoryMapping::class.java,
             LifeTemplate::class.java, LifeItem::class.java
@@ -107,7 +109,18 @@ class CsvDataExporter(
         private val CODE_TO_CN: Map<Class<*>, Map<String, Map<String, String>>> = mapOf(
             Asset::class.java to mapOf(
                 "status" to mapOf(AssetStatus.HELD.value to "持有中", AssetStatus.AWAY.value to "暂离中", AssetStatus.REMOVED.value to "已清出"),
-                "acquisitionType" to mapOf("PURCHASE" to "购买", "GIFT" to "赠送", "LOTTERY" to "抽奖", "PRIZE" to "奖品", "INHERITANCE" to "继承", "OTHER" to "其他"),
+                "acquisitionType" to mapOf(
+                    "PURCHASE" to "购买",
+                    "SELF_MADE" to "自制/生产",
+                    "EXCHANGE" to "交换",
+                    "GIFT" to "赠与/继承",
+                    "RENT_SHARE" to "租借/共享",
+                    "REWARD" to "奖励/兑换",
+                    "LOTTERY" to "抽奖",
+                    "PRIZE" to "奖品",
+                    "INHERITANCE" to "继承",
+                    "OTHER" to "其他"
+                ),
                 "condition" to mapOf("NEW" to "全新", "GOOD" to "良好", "FAIR" to "一般", "POOR" to "较差"),
                 "costMode" to mapOf("DAILY" to "按天计算", "PER_USE" to "按次计算", "DEPRECIATION" to "折旧"),
                 // 与其它代码列一致：导出成中文，导入侧靠反查表映射回代码
@@ -140,15 +153,28 @@ class CsvDataExporter(
             RecurringTemplate::class.java to mapOf(
                 "type" to mapOf(BillType.EXPENSE.value to "支出", BillType.INCOME.value to "收入"),
                 "frequency" to mapOf("DAILY" to "每日", "WEEKLY" to "每周", "MONTHLY" to "每月", "YEARLY" to "每年")
+            ),
+            RecurringTransfer::class.java to mapOf(
+                "frequency" to mapOf("DAILY" to "每日", "WEEKLY" to "每周", "MONTHLY" to "每月", "YEARLY" to "每年")
             )
         )
 
         val CN_TO_CODE: Map<Class<*>, Map<String, Map<String, String>>> by lazy {
-            CODE_TO_CN.mapValues { (_, fieldMap) ->
+            val base = CODE_TO_CN.mapValues { (_, fieldMap) ->
                 fieldMap.mapValues { (_, codeMap) ->
                     codeMap.entries.associate { (code, cn) -> cn to code }
                 }
             }
+            // 旧版本导出的获取方式中文标签仍要能导回规范代码（新导出把 GIFT 改成了「赠与/继承」）
+            val assetFields = base[Asset::class.java].orEmpty()
+            val assetAcquisition = assetFields["acquisitionType"].orEmpty() + mapOf(
+                "赠送" to "GIFT",
+                "自制" to "SELF_MADE",
+                "租借" to "RENT_SHARE"
+            )
+            base + mapOf(
+                Asset::class.java to (assetFields + ("acquisitionType" to assetAcquisition))
+            )
         }
 
         val FIELD_LABEL_CN: Map<String, String> = mapOf(
@@ -187,6 +213,7 @@ class CsvDataExporter(
             "merchant" to "商户名称", "transactionId" to "交易单号", "linkedAssetId" to "关联物品",
             "linkType" to "关联类型",
             "recurringId" to "模板ID", "recurringFrequency" to "周期频率",
+            "feeAmount" to "手续费",
             "splitGroupId" to "拆分组ID",
             "isReimbursable" to "可报销", "isReimbursed" to "已报销",
             "reimbursedDate" to "报销日期", "isTaxDeductible" to "可抵税",
@@ -238,7 +265,12 @@ class CsvDataExporter(
             "isBuiltin" to "内置", "isHidden" to "隐藏", "isSpecial" to "特殊",
             "kind" to "模板种类", "repeatYearly" to "每年重复",
             "templateId" to "所属模板", "fieldsData" to "字段数据",
-            "meta" to "元数据", "remindBeforeDays" to "提前提醒天数"
+            "meta" to "元数据", "remindBeforeDays" to "提前提醒天数",
+            // 周期转账规则专用列（避免与既有列名冲突）
+            "fromWalletId" to "转出钱包", "toWalletAmount" to "到账金额",
+            "toWalletCurrency" to "到账币种", "startAt" to "开始时间",
+            "anchorDay" to "锚定日", "nextRunAt" to "下次执行时间",
+            "lastRunAt" to "上次执行时间", "lastError" to "执行错误"
         )
 
         // 机制痕迹列不进交换包：导出已滤示例行，这两列恒为「否/NONE」，纯冗余
@@ -257,6 +289,7 @@ class CsvDataExporter(
                 // 示例行不进导出（与生活模块同政策：备份忠实、导出纯净）。
                 val bills = db.billDao().getAllBills().first().filter { !it.isDemo }
                 val templates = db.recurringTemplateDao().getAllTemplates().first()
+                val recurringTransfers = db.recurringTransferDao().observeAll().first()
                 // 演示预算不进交换包（与 bills/assets 同政策）：v21 迁移后真实与演示各有一条
                 // MONTH/TOTAL，混进包会同维度撞判重键、恢复后顶掉真实预算。
                 val budgets = db.budgetDao().getAllBudgets().first()
@@ -276,7 +309,9 @@ class CsvDataExporter(
 
                 val entityMap: Map<Class<*>, List<*>> = mapOf(
                     Bill::class.java to bills, Wallet::class.java to wallets,
-                    RecurringTemplate::class.java to templates, Budget::class.java to budgets,
+                    RecurringTemplate::class.java to templates,
+                    RecurringTransfer::class.java to recurringTransfers,
+                    Budget::class.java to budgets,
                     CategoryConfig::class.java to categoryConfigs, CategoryMapping::class.java to categoryMappings,
                     Asset::class.java to assets,
                     Anniversary::class.java to anniversaries, Moment::class.java to moments,
@@ -317,11 +352,13 @@ class CsvDataExporter(
                 val defaultBillType = preferencesManager.defaultBillType.first()
                 val budgetReminderEnabled = preferencesManager.budgetReminderEnabled.first()
                 val budgetNotifyEnabled = preferencesManager.budgetNotifyEnabled.first()
+                val budgetCardTrend = preferencesManager.budgetCardTrend.first()
                 val prefsJson = JsonObject(buildMap {
                     put("themeMode", JsonPrimitive(themeMode))
                     put("defaultBillType", JsonPrimitive(defaultBillType))
                     put("budgetReminderEnabled", JsonPrimitive(budgetReminderEnabled))
                     put("budgetNotifyEnabled", JsonPrimitive(budgetNotifyEnabled))
+                    put("budgetCardTrend", JsonPrimitive(budgetCardTrend))
                 }).toString()
 
                 val outputStream = context.contentResolver.openOutputStream(uri)
@@ -527,6 +564,11 @@ class CsvDataExporter(
                         prefsObj["budgetNotifyEnabled"]?.let { v ->
                             val str = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
                             preferencesManager.setBudgetNotifyEnabled(str == "true" || str == "是")
+                        }
+                        // 较新的包才带这一项；旧包没有就不动本机的设置
+                        prefsObj["budgetCardTrend"]?.let { v ->
+                            val str = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
+                            preferencesManager.setBudgetCardTrend(str == "true" || str == "是")
                         }
                     } catch (e: Exception) { AppLogger.e("CsvDataExporter", "Import preferences failed", e) }
                 }
@@ -884,6 +926,7 @@ class CsvDataExporter(
         "纪念日" to Anniversary::class.java,
         "瞬间" to Moment::class.java,
         "周期模板" to RecurringTemplate::class.java,
+        "周期转账" to RecurringTransfer::class.java,
         "预算" to Budget::class.java,
         "分类配置" to CategoryConfig::class.java,
         "标签" to CustomTag::class.java,
@@ -900,6 +943,7 @@ class CsvDataExporter(
             "记账",
             listOf(
                 Bill::class.java, Wallet::class.java, RecurringTemplate::class.java,
+                RecurringTransfer::class.java,
                 Budget::class.java, CategoryConfig::class.java, CategoryMapping::class.java
             )
         ),
@@ -941,6 +985,7 @@ class CsvDataExporter(
         Anniversary::class.java to { r, _ -> rowToAnniversary(r) },
         Moment::class.java to { r, pm -> rowToMoment(r, pm) },
         RecurringTemplate::class.java to { r, _ -> rowToRecurringTemplate(r) },
+        RecurringTransfer::class.java to { r, _ -> rowToRecurringTransfer(r) },
         Budget::class.java to { r, _ -> rowToBudget(r) },
         CategoryConfig::class.java to { r, _ -> rowToCategoryConfig(r) },
         CustomTag::class.java to { r, _ -> rowToCustomTag(r) },
@@ -962,6 +1007,7 @@ class CsvDataExporter(
         Anniversary::class.java to { e -> db.anniversaryDao().insertAnniversary(e as Anniversary) },
         Moment::class.java to { e -> db.momentDao().insertMoment(e as Moment) },
         RecurringTemplate::class.java to { e -> db.recurringTemplateDao().insertTemplate(e as RecurringTemplate) },
+        RecurringTransfer::class.java to { e -> db.recurringTransferDao().insert(e as RecurringTransfer) },
         Budget::class.java to { e -> db.budgetDao().insertBudget(e as Budget) },
         CategoryConfig::class.java to { e -> db.categoryConfigDao().insert(e as CategoryConfig) },
         CustomTag::class.java to { e -> db.customTagDao().insert(e as CustomTag) },
@@ -1073,6 +1119,12 @@ class CsvDataExporter(
                         if (target != budget.bookId) resolved = budget.copy(bookId = target)
                     }
                 }
+                // 周期转账规则的账本落位与账单一致：本机不存在的账本 id 回落到默认账本
+                if (clazz == RecurringTransfer::class.java) {
+                    val rule = resolved as RecurringTransfer
+                    val target = if (rule.accountBookId in localBookIds) rule.accountBookId else fallbackBookId
+                    if (target != rule.accountBookId) resolved = rule.copy(accountBookId = target)
+                }
                 val key = businessKeyOf(clazz, resolved)
 
                 if (key != null) {
@@ -1137,6 +1189,7 @@ class CsvDataExporter(
         snapshot[Bill::class.java] = db.billDao().getAllBills().first()
         snapshot[Wallet::class.java] = db.walletDao().getAllWallets().first()
         snapshot[RecurringTemplate::class.java] = db.recurringTemplateDao().getAllTemplates().first()
+        snapshot[RecurringTransfer::class.java] = db.recurringTransferDao().observeAll().first()
         snapshot[Budget::class.java] = db.budgetDao().getAllBudgets().first()
         snapshot[CategoryConfig::class.java] = db.categoryConfigDao().getAllCategories().first()
         snapshot[CategoryMapping::class.java] = db.categoryMappingDao().getAllMappings().first()
@@ -1175,6 +1228,21 @@ class CsvDataExporter(
         RecurringTemplate::class.java -> (entity as? RecurringTemplate)?.let {
             ImportKeys.recurringTemplate(it.name, it.type.value, it.frequency.value)
         }
+        RecurringTransfer::class.java -> (entity as? RecurringTransfer)?.let {
+            ImportKeys.recurringTransfer(
+                fromWalletId = it.fromWalletId,
+                toWalletId = it.toWalletId,
+                amount = it.amount,
+                currency = it.currency,
+                toWalletAmount = it.toWalletAmount,
+                toWalletCurrency = it.toWalletCurrency,
+                feeAmount = it.feeAmount,
+                frequency = it.frequency.value,
+                startAt = it.startAt,
+                anchorDay = it.anchorDay,
+                note = it.note
+            )
+        }
         Budget::class.java -> (entity as? Budget)?.let {
             ImportKeys.budget(it.period, it.scope, it.bookId, it.category)
         }
@@ -1203,6 +1271,7 @@ class CsvDataExporter(
         Anniversary::class.java to { e -> (e as Anniversary).copy(id = 0) },
         Moment::class.java to { e -> (e as Moment).copy(id = 0) },
         RecurringTemplate::class.java to { e -> (e as RecurringTemplate).copy(id = 0) },
+        RecurringTransfer::class.java to { e -> (e as RecurringTransfer).copy(id = 0) },
         Budget::class.java to { e -> (e as Budget).copy(id = 0) },
         CategoryConfig::class.java to { e -> (e as CategoryConfig).copy(id = 0) },
         CustomTag::class.java to { e -> (e as CustomTag).copy(id = 0) },
@@ -1224,6 +1293,18 @@ class CsvDataExporter(
                 val item = entity as? LifeItem ?: return entity
                 val mapped = idMaps[LifeTemplate::class.java]?.get(item.templateId) ?: return entity
                 return item.copy(templateId = mapped)
+            }
+            // 周期转账随钱包之后导入：钱包被改派新 id 时，规则必须指到本机钱包
+            RecurringTransfer::class.java -> {
+                val rule = entity as? RecurringTransfer ?: return entity
+                val walletMap = idMaps[Wallet::class.java] ?: return entity
+                val from = walletMap[rule.fromWalletId] ?: rule.fromWalletId
+                val to = walletMap[rule.toWalletId] ?: rule.toWalletId
+                return if (from != rule.fromWalletId || to != rule.toWalletId) {
+                    rule.copy(fromWalletId = from, toWalletId = to)
+                } else {
+                    entity
+                }
             }
             else -> return entity
         }
@@ -1380,10 +1461,36 @@ class CsvDataExporter(
     private fun rowToBill(row: Map<String, String>, pathMapping: Map<String, String>): Bill? {
         val billDate = parseDateOrNull(row["date"]) ?: return null
         return try {
+            val amount = row["amount"]?.let { Money.parse(it)?.cents } ?: return null
+            // v22 多币种三层金额与汇率快照：旧交换包没有这些列时保持原有 CNY 单币种默认值。
+            // walletAmount/baseAmount 是内部最小单位整数列（不在 MONEY_FIELDS），按 Long 原样读回；
+            // toWalletAmount 在 MONEY_FIELDS 中，导出为金额字符串，需按 Money.parse 换算。
+            val currency = row["currency"]?.takeIf { it.isNotBlank() } ?: "CNY"
+            val walletCurrency = row["walletCurrency"]?.takeIf { it.isNotBlank() } ?: currency
+            val walletAmount = row["walletAmount"]?.toLongOrNull() ?: amount
+            val toWalletAmount = row["toWalletAmount"]?.let { Money.parse(it)?.cents }
+            val toWalletCurrency = row["toWalletCurrency"]?.takeIf { it.isNotBlank() }
+            val baseCurrency = row["baseCurrency"]?.takeIf { it.isNotBlank() } ?: currency
+            val baseAmount = row["baseAmount"]?.toLongOrNull() ?: amount
+            val rateToWallet = row["rateToWallet"]?.takeIf { it.isNotBlank() } ?: "1"
+            val rateWalletToBase = row["rateWalletToBase"]?.takeIf { it.isNotBlank() } ?: "1"
+            val rateDate = row["rateDate"]?.toLongOrNull()
+            val rateSource = row["rateSource"]?.takeIf { it.isNotBlank() } ?: "LEGACY"
             Bill(
                 id = row["id"]?.toLongOrNull() ?: 0,
-                amount = row["amount"]?.let { Money.parse(it)?.cents } ?: return null,
+                amount = amount,
                 type = BillType.from(row["type"] ?: return null),
+                currency = currency,
+                walletCurrency = walletCurrency,
+                walletAmount = walletAmount,
+                toWalletAmount = toWalletAmount,
+                toWalletCurrency = toWalletCurrency,
+                baseCurrency = baseCurrency,
+                baseAmount = baseAmount,
+                rateToWallet = rateToWallet,
+                rateWalletToBase = rateWalletToBase,
+                rateDate = rateDate,
+                rateSource = rateSource,
                 category = row["category"] ?: "",
                 subCategory = row["subCategory"] ?: "",
                 note = row["note"] ?: "",
@@ -1409,6 +1516,7 @@ class CsvDataExporter(
                 reimbursedAmount = row["reimbursedAmount"]?.let { Money.parse(it)?.cents } ?: 0L,
                 reimbursedByBillId = row["reimbursedByBillId"]?.toLongOrNull(),
                 isTaxDeductible = row["isTaxDeductible"].toBoolean(),
+                feeAmount = row["feeAmount"]?.toLongOrNull() ?: 0L,
                 latitude = row["latitude"]?.toDoubleOrNull(),
                 longitude = row["longitude"]?.toDoubleOrNull(),
                 isAutoGenerated = row["isAutoGenerated"].toBoolean(),
@@ -1426,6 +1534,9 @@ class CsvDataExporter(
                 type = row["type"] ?: "CASH",
                 icon = AppIcon.fromName(row["icon"] ?: "Payments"),
                 color = row["color"] ?: "#4CAF50",
+                iconImage = row["iconImage"] ?: "",
+                backgroundImage = row["backgroundImage"] ?: "",
+                groupName = row["groupName"] ?: "",
                 bankName = row["bankName"] ?: "",
                 cardNumber = row["cardNumber"] ?: "",
                 initialBalance = row["initialBalance"]?.let { Money.parse(it)?.cents } ?: 0,
@@ -1435,6 +1546,15 @@ class CsvDataExporter(
                 isEnabled = row["isEnabled"].toBoolean(),
                 sortOrder = row["sortOrder"]?.toIntOrNull() ?: 0,
                 description = row["description"] ?: "",
+                // v26 信用卡列：旧包没有这几列 → 缺省 0（未设置）
+                creditLimit = row["creditLimit"]?.toLongOrNull() ?: 0L,
+                billingDay = row["billingDay"]?.toIntOrNull() ?: 0,
+                repayDay = row["repayDay"]?.toIntOrNull() ?: 0,
+                // v27 独立图标颜色；旧包没有该列时沿用卡片色
+                iconColor = row["iconColor"]?.takeIf { it.isNotBlank() }
+                    ?: row["color"] ?: "#4CAF50",
+                usageTags = row["usageTags"]?.takeIf { it.isNotBlank() }
+                    ?: row["description"].orEmpty(),
                 createdAt = parseDateOrNull(row["createdAt"]) ?: System.currentTimeMillis(),
                 updatedAt = parseDateOrNull(row["updatedAt"]) ?: System.currentTimeMillis()
             )
@@ -1524,6 +1644,39 @@ class CsvDataExporter(
         } catch (_: Exception) { null }
     }
 
+    private fun rowToRecurringTransfer(row: Map<String, String>): RecurringTransfer? {
+        return try {
+            val startAt = parseDateOrNull(row["startAt"]) ?: return null
+            val fromWalletId = row["fromWalletId"]?.toLongOrNull() ?: return null
+            val toWalletId = row["toWalletId"]?.toLongOrNull() ?: return null
+            val amount = row["amount"]?.let { Money.parse(it)?.cents } ?: return null
+            val toWalletAmount = row["toWalletAmount"]?.let { Money.parse(it)?.cents } ?: return null
+            val currency = row["currency"]?.takeIf { it.isNotBlank() } ?: "CNY"
+            RecurringTransfer(
+                id = row["id"]?.toLongOrNull() ?: 0,
+                fromWalletId = fromWalletId,
+                toWalletId = toWalletId,
+                amount = amount,
+                currency = currency,
+                toWalletAmount = toWalletAmount,
+                toWalletCurrency = row["toWalletCurrency"]?.takeIf { it.isNotBlank() } ?: currency,
+                // 与账单手续费列同一口径：整数分为单位原样导出/写回
+                feeAmount = row["feeAmount"]?.toLongOrNull() ?: 0L,
+                frequency = RecurringFrequency.from(row["frequency"] ?: ""),
+                startAt = startAt,
+                anchorDay = row["anchorDay"]?.toIntOrNull()?.coerceIn(1, 31) ?: 1,
+                nextRunAt = parseDateOrNull(row["nextRunAt"]) ?: return null,
+                lastRunAt = parseDateOrNull(row["lastRunAt"]),
+                lastError = row["lastError"] ?: "",
+                note = row["note"] ?: "",
+                accountBookId = row["accountBookId"]?.toLongOrNull() ?: 1L,
+                isActive = row["isActive"]?.takeIf { it.isNotBlank() }?.toBoolean() ?: true,
+                createdAt = parseDateOrNull(row["createdAt"]) ?: System.currentTimeMillis(),
+                updatedAt = parseDateOrNull(row["updatedAt"]) ?: System.currentTimeMillis()
+            )
+        } catch (_: Exception) { null }
+    }
+
     /**
      * 预算行解析。
      *
@@ -1569,6 +1722,7 @@ class CsvDataExporter(
                 type = row["type"] ?: return null,
                 name = row["name"] ?: return null,
                 icon = AppIcon.fromName(row["icon"] ?: "Settings"),
+                iconImage = row["iconImage"] ?: "",
                 color = row["color"] ?: "",
                 sortOrder = row["sortOrder"]?.toIntOrNull() ?: 0,
                 isDefault = row["isDefault"].toBoolean(),

@@ -34,13 +34,13 @@ class AssetRepositoryImpl @Inject constructor(
 
     /** 列出口径：示例模式只留 `isDemo`，否则只留真实行。 */
     private fun scopedList(source: kotlinx.coroutines.flow.Flow<List<Asset>>) =
-        preferencesManager.lifeDemoMode.flatMapLatest { demo ->
+        preferencesManager.demoMode.flatMapLatest { demo ->
             source.map { list -> list.filter { it.isDemo == demo } }
         }
 
     /** 标量口径：把开关透传给 DAO，SQL 里用 `includeDemo` 选行。 */
     private fun <T> scoped(block: (Boolean) -> kotlinx.coroutines.flow.Flow<T>) =
-        preferencesManager.lifeDemoMode.flatMapLatest { demo -> block(demo) }
+        preferencesManager.demoMode.flatMapLatest { demo -> block(demo) }
     override fun getAllAssets() = scopedList(assetDao.getAllAssets())
 
     override suspend fun getAssetById(id: Long): Asset? = assetDao.getAssetById(id)
@@ -82,7 +82,7 @@ class AssetRepositoryImpl @Inject constructor(
 
     /** 演示模式下新建的物品同样标 `USER`（可见可改，关闭时迁回真实数据）。 */
     override suspend fun insertAsset(asset: Asset): Long {
-        val demo = preferencesManager.lifeDemoMode.first()
+        val demo = preferencesManager.demoMode.first()
         return assetDao.insertAsset(
             if (demo) asset.copy(isDemo = true, demoOrigin = com.palmnote.domain.model.DemoOrigin.USER) else asset
         )
@@ -95,7 +95,7 @@ class AssetRepositoryImpl @Inject constructor(
      * 演示关闭时库里不存在示例行（关闭即整批清理），原样写即可。
      */
     override suspend fun updateAsset(asset: Asset) {
-        val aligned = if (preferencesManager.lifeDemoMode.first()) {
+        val aligned = if (preferencesManager.demoMode.first()) {
             val existing = assetDao.getAssetById(asset.id)
             if (existing?.isDemo == true) {
                 asset.copy(isDemo = true, demoOrigin = existing.demoOrigin)
@@ -124,6 +124,8 @@ class AssetRepositoryImpl @Inject constructor(
             runCatching { File(path).delete() }
         }
         assetRecycleBinDao.deleteById(id)
+        // 彻底删除后修剪悬挂链接（生活侧关联到该物品的记录不再指向幽灵行）
+        appDatabase.crossLinkDao().pruneDangling()
     }
 
 
@@ -132,15 +134,15 @@ class AssetRepositoryImpl @Inject constructor(
     override suspend fun awayAsset(id: Long, tags: String, reason: String) =
         changeAssetStatus(id) { assetDao.awayAsset(id, System.currentTimeMillis(), tags, reason) }
 
-    override suspend fun retireAsset(id: Long, reason: String) =
-        changeAssetStatus(id) { assetDao.retireAsset(id, System.currentTimeMillis(), reason) }
+    override suspend fun retireAsset(id: Long, reason: String, date: Long?) =
+        changeAssetStatus(id) { assetDao.retireAsset(id, date ?: System.currentTimeMillis(), reason) }
 
-    override suspend fun markAssetLost(id: Long, reason: String) =
-        changeAssetStatus(id) { assetDao.markAssetLost(id, System.currentTimeMillis(), reason) }
+    override suspend fun markAssetLost(id: Long, reason: String, date: Long?) =
+        changeAssetStatus(id) { assetDao.markAssetLost(id, date ?: System.currentTimeMillis(), reason) }
 
-    override suspend fun sellAsset(id: Long, soldPrice: Long, soldChannel: String, soldToWhom: String) =
+    override suspend fun sellAsset(id: Long, soldPrice: Long, soldChannel: String, soldToWhom: String, date: Long?) =
         changeAssetStatus(id) {
-            assetDao.sellAsset(id, System.currentTimeMillis(), soldPrice, soldChannel, soldToWhom)
+            assetDao.sellAsset(id, date ?: System.currentTimeMillis(), soldPrice, soldChannel, soldToWhom)
         }
 
     override suspend fun reactivateAsset(id: Long) =
@@ -180,7 +182,7 @@ class AssetRepositoryImpl @Inject constructor(
      * 演示口径：分类名在演示与真实之间共享，演示期删分类只删演示物品，不波及真实物品。
      */
     override suspend fun deleteByCategory(category: String) {
-        val demo = preferencesManager.lifeDemoMode.first()
+        val demo = preferencesManager.demoMode.first()
         appDatabase.withTransaction {
             // 查询必须在事务内：先查后删的两段式会让"查询之后、删除之前"新写入的
             // 目标物品被硬删（无回收站行）——与账单批量删除 deleteBillsToRecycleBin 同一保证

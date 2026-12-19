@@ -11,7 +11,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * 数据库存储枚举 name 字符串，UI 层通过 imageVector 直接使用
  * tint 为默认辨识色，导航栏等场景可覆盖为主色
  */
-enum class AppIcon(val imageVector: ImageVector, val tint: Color) {
+enum class AppIcon(
+    val imageVector: ImageVector,
+    val tint: Color,
+    /** 钱包品牌图标标识：非空时 App 层会优先绘制对应品牌资源；generic icon 为 null。 */
+    val walletBrand: String? = null
+) {
     // 通用
     Flag(Icons.Outlined.Flag, Color(0xFFE53935)),
     Star(Icons.Outlined.Star, Color(0xFFFFB300)),
@@ -311,7 +316,32 @@ enum class AppIcon(val imageVector: ImageVector, val tint: Color) {
     SystemUpdate(Icons.Outlined.SystemUpdate, Color(0xFF42A5F5)),
     BuildCircle(Icons.Outlined.BuildCircle, Color(0xFF78909C)),
     Handyman(Icons.Outlined.Handyman, Color(0xFF8D6E63)),
-    HomeRepairService(Icons.Outlined.HomeRepairService, Color(0xFF8D6E63));
+    HomeRepairService(Icons.Outlined.HomeRepairService, Color(0xFF8D6E63)),
+
+    // 钱包品牌图标（仅用于账户图标选择与持久化，实际绘制走 app 层品牌资源）
+    WalletCash(Icons.Outlined.Payments, Color(0xFFE0A93B), "cash"),
+    WalletWechat(Icons.Outlined.AccountBalanceWallet, Color(0xFF07C160), "wechat"),
+    WalletAlipay(Icons.Outlined.AccountBalanceWallet, Color(0xFF1677FF), "alipay"),
+    WalletHuabei(Icons.Outlined.CreditCard, Color(0xFF1677FF), "huabei"),
+    WalletJiebei(Icons.Outlined.CreditCard, Color(0xFF2F7CF6), "jiebei"),
+    WalletJdBaitiao(Icons.Outlined.CreditCard, Color(0xFFE1251B), "jd_baitiao"),
+    WalletDouyinPay(Icons.Outlined.CreditCard, Color(0xFF161823), "douyin_pay"),
+    WalletMeituanPay(Icons.Outlined.CreditCard, Color(0xFFFFD100), "meituan_pay"),
+    WalletBoc(Icons.Outlined.AccountBalance, Color(0xFFC8102E), "boc"),
+    WalletIcbc(Icons.Outlined.AccountBalance, Color(0xFFD71920), "icbc"),
+    WalletCcb(Icons.Outlined.AccountBalance, Color(0xFF0066B3), "ccb"),
+    WalletAbc(Icons.Outlined.AccountBalance, Color(0xFF009944), "abc"),
+    WalletBocom(Icons.Outlined.AccountBalance, Color(0xFF005BAC), "bocom"),
+    WalletPsbc(Icons.Outlined.AccountBalance, Color(0xFF00954C), "psbc"),
+    WalletCmb(Icons.Outlined.AccountBalance, Color(0xFFC8102E), "cmb"),
+    WalletCitic(Icons.Outlined.AccountBalance, Color(0xFFD71920), "citic"),
+    WalletSpdb(Icons.Outlined.AccountBalance, Color(0xFF005BAC), "spdb"),
+    WalletCib(Icons.Outlined.AccountBalance, Color(0xFF005BAC), "cib"),
+    WalletCmbc(Icons.Outlined.AccountBalance, Color(0xFF0B7A75), "cmbc"),
+    WalletCeb(Icons.Outlined.AccountBalance, Color(0xFF7B2D8E), "ceb"),
+    WalletPingan(Icons.Outlined.AccountBalance, Color(0xFFF58220), "pingan"),
+    WalletCgb(Icons.Outlined.AccountBalance, Color(0xFFD71920), "cgb"),
+    WalletHuaxia(Icons.Outlined.AccountBalance, Color(0xFFD71920), "huaxia");
 
     companion object {
         fun fromName(name: String): AppIcon =

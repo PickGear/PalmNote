@@ -16,11 +16,7 @@ fun nextBillingDate(
     today: LocalDate
 ): LocalDate? {
     if (billingDay !in 1..31) return null
-    val months = when (cycle) {
-        "yearly" -> 12L
-        "quarterly" -> 3L
-        else -> 1L
-    }
+    val months = cycleMonthsOf(cycle)
     val earliest = lastBilledDate?.plusMonths(months)
 
     var candidate = billingDayIn(today, billingDay)
@@ -37,3 +33,13 @@ fun nextBillingDate(
 /** 某月的第 [day] 号；短月钳到最后一天。 */
 private fun billingDayIn(month: LocalDate, day: Int): LocalDate =
     month.withDayOfMonth(day.coerceAtMost(month.lengthOfMonth()))
+
+/**
+ * 扣费周期 → 月数的**唯一换算口**（yearly=12 / quarterly=3 / 其余按月付）。
+ * 此前 worker、仓库、详情统计各抄一份 `when (cycle)`——口径漂移风险，全部改引这里。
+ */
+fun cycleMonthsOf(cycle: String): Long = when (cycle) {
+    "yearly" -> 12L
+    "quarterly" -> 3L
+    else -> 1L
+}

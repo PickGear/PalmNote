@@ -2,9 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 显式移除网络权限，确保纯离线 -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- 网络仅用于「汇率更新」与「GitHub 版本检查」：核心账单/笔记数据仍只存本机、不上传；
+         用户可在设置中关闭自动更新汇率 / 自动检查版本。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- App 内下载新版本 APK 后拉起系统安装器覆盖安装（用户仍需在系统页确认） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
@@ -60,15 +63,18 @@
             android:theme="@style/Theme.PalmNote.Splash">
         </activity>
 
-        <!-- 绿白 -->
+        <!-- 白青（原「绿白」，绿白已下线并入白青）
+             组件名沿用 .IconGreenWhite：删掉这个 alias 会让还选着绿白的老用户桌面图标直接消失
+             （MainActivity 本身没有 LAUNCHER 过滤器），所以只换图标/主题、保留组件名。
+             等确认无人使用旧样式后再rename。 -->
         <activity-alias
             android:name=".IconGreenWhite"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_gw"
-            android:roundIcon="@mipmap/ic_launcher_gw_round"
+            android:icon="@mipmap/ic_launcher_wc"
+            android:roundIcon="@mipmap/ic_launcher_wc_round"
             android:targetActivity="com.palmnote.MainActivity"
-            android:theme="@style/Theme.PalmNote.Splash.GreenWhite">
+            android:theme="@style/Theme.PalmNote.Splash.WhiteCyan">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

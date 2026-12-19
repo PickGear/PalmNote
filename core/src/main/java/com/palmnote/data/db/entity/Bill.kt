@@ -77,6 +77,29 @@ data class Bill(
      */
     @androidx.room.ColumnInfo(defaultValue = "NONE")
     val demoOrigin: com.palmnote.domain.model.DemoOrigin = com.palmnote.domain.model.DemoOrigin.NONE,
+    /** 多币种三层口径：原币 / 账户入账 / 计入报表（均为对应币种最小单位整数）。 */
+    @ColumnInfo(defaultValue = "CNY")
+    val currency: String = "CNY",
+    @ColumnInfo(defaultValue = "CNY")
+    val walletCurrency: String = currency,
+    @ColumnInfo(defaultValue = "0")
+    val walletAmount: Long = amount,
+    val toWalletAmount: Long? = null,
+    val toWalletCurrency: String? = null,
+    /** 转账手续费（与转出账户币种一致，最小单位）；v29 新增，0 = 免手续费。 */
+    @ColumnInfo(defaultValue = "0")
+    val feeAmount: Long = 0,
+    @ColumnInfo(defaultValue = "CNY")
+    val baseCurrency: String = currency,
+    @ColumnInfo(defaultValue = "0")
+    val baseAmount: Long = amount,
+    @ColumnInfo(defaultValue = "1")
+    val rateToWallet: String = "1",
+    @ColumnInfo(defaultValue = "1")
+    val rateWalletToBase: String = "1",
+    val rateDate: Long? = null,
+    @ColumnInfo(defaultValue = "LEGACY")
+    val rateSource: String = "LEGACY",
     val createdAt: Long = System.currentTimeMillis(),
 
     val updatedAt: Long = System.currentTimeMillis()
@@ -100,6 +123,8 @@ data class RecurringTemplate(
     val autoGenerate: Boolean = true, // 自动生成账单
     val remindBeforeDays: Int = 1, // 提前提醒天数
     val note: String = "",
+    @ColumnInfo(defaultValue = "CNY")
+    val currency: String = "CNY",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

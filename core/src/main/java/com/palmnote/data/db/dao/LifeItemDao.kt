@@ -91,7 +91,7 @@ interface LifeItemDao {
         """
         SELECT li.* FROM life_items li
         INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
-        WHERE li.templateId = :templateId AND li.status != 'ARCHIVED'
+        WHERE li.templateId = :templateId AND li.status != 'ARCHIVED' AND li.parentId IS NULL
           AND ((:includeDemo = 1 AND li.meta = :demoMeta) OR (:includeDemo = 0 AND (li.meta IS NULL OR li.meta <> :demoMeta)))
         ORDER BY li.sortOrder, li.createdAt DESC LIMIT :limit
     """
@@ -273,14 +273,21 @@ interface LifeItemDao {
     )
     suspend fun searchByTemplateKind(kind: String, query: String): List<LifeItem>
 
-    /** 全量搜索：标题 / 备注 / 字段值全文，实时 Flow。 */
+    /** 全量搜索：标题 / 备注 / 字段**值**（field_values 的 text/json 值列），实时 Flow。
+     *  ⚠️ 值走统计副本而非 fieldsData 原文：fieldsData 是含**键名**的 JSON 串，LIKE 原文会把
+     *  「weight」这类字段键名当命中（搜个字段名全库皆中）。json 列承载 RICH_TEXT / 复合载荷的
+     *  原文值，一并纳入；num 列（数值/日期毫秒）不参与文本搜索。 */
     @Query(
         """
         SELECT li.* FROM life_items li
         INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
         WHERE li.title LIKE '%' || :query || '%'
            OR li.note LIKE '%' || :query || '%'
-           OR li.fieldsData LIKE '%' || :query || '%'
+           OR EXISTS (
+                SELECT 1 FROM field_values fv
+                WHERE fv.itemId = li.id
+                  AND (fv.text LIKE '%' || :query || '%' OR fv.json LIKE '%' || :query || '%')
+           )
         ORDER BY li.updatedAt DESC LIMIT 50
     """
     )
@@ -671,41 +678,6 @@ interface LifeItemDao {
         includeDemo: Boolean,
         demoMeta: String
     ): Flow<List<TemplateMonthCount>>
-
-    /**
-     * 那年今天：往年同月-日的非归档条目（今日看板回忆条）。
-     * 月-日按本地时区取自 COALESCE(dueDate, createdAt)；演示感知口径与
-     * [getDayCountsBetweenDemoAware] 一致；新→旧排序，调用方自取前 N 条。
-     */
-    @Query(
-        """
-        SELECT li.id AS itemId, li.title AS title, lt.icon AS icon, lt.color AS color,
-               CAST(strftime('%Y', COALESCE(li.dueDate, li.createdAt)/1000, 'unixepoch', 'localtime') AS INTEGER) AS year
-        FROM life_items li
-        INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
-        WHERE strftime('%m-%d', COALESCE(li.dueDate, li.createdAt)/1000, 'unixepoch', 'localtime') = :monthDay
-          AND CAST(strftime('%Y', COALESCE(li.dueDate, li.createdAt)/1000, 'unixepoch', 'localtime') AS INTEGER) < :year
-          AND li.status != 'ARCHIVED'
-          AND ((:includeDemo = 1 AND li.meta = :demoMeta) OR (:includeDemo = 0 AND (li.meta IS NULL OR li.meta <> :demoMeta)))
-        ORDER BY COALESCE(li.dueDate, li.createdAt) DESC
-        LIMIT 3
-    """
-    )
-    fun getOnThisDay(
-        monthDay: String,
-        year: Int,
-        includeDemo: Boolean,
-        demoMeta: String
-    ): Flow<List<OnThisDayRow>>
-
-    /** 那年今天的一行（今日看板回忆条）。 */
-    data class OnThisDayRow(
-        @ColumnInfo(name = "itemId") val itemId: Long,
-        @ColumnInfo(name = "title") val title: String,
-        @ColumnInfo(name = "icon") val icon: String,
-        @ColumnInfo(name = "color") val color: String,
-        @ColumnInfo(name = "year") val year: Int
-    )
 
     /** 按模板分组的时段记录数（月度回顾）。 */
     data class TemplateMonthCount(

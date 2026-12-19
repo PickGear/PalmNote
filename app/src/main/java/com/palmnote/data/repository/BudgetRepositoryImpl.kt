@@ -49,7 +49,7 @@ class BudgetRepositoryImpl @Inject constructor(
 ) : BudgetRepository {
 
     override fun getBudgets(): Flow<List<Budget>> =
-        preferencesManager.lifeDemoMode.flatMapLatest { demo ->
+        preferencesManager.demoMode.flatMapLatest { demo ->
             budgetDao.getAllBudgets().map { list ->
                 list.filter { (it.demoOrigin != DemoOrigin.NONE) == demo }
             }
@@ -58,7 +58,7 @@ class BudgetRepositoryImpl @Inject constructor(
     override fun getProgresses(): Flow<List<BudgetProgress>> =
         // 跨天 tick 合在源头：过了午夜（周/月/年窗口都可能整体换一期），
         // 重订阅内层流才能拿到新窗口。只在日期真正变化时发，不做定时轮询。
-        combine(preferencesManager.lifeDemoMode, dayTickFlow()) { demo, _ -> demo }
+        combine(preferencesManager.demoMode, dayTickFlow()) { demo, _ -> demo }
             .flatMapLatest { demo -> progressFlow(demo) }
 
     private fun progressFlow(demo: Boolean): Flow<List<BudgetProgress>> = flow {
@@ -72,21 +72,39 @@ class BudgetRepositoryImpl @Inject constructor(
         val week = BudgetCalculator.windowOf(BudgetPeriod.WEEK, now)
         val month = BudgetCalculator.windowOf(BudgetPeriod.MONTH, now)
         val year = BudgetCalculator.windowOf(BudgetPeriod.YEAR, now)
+        // 上一期同期窗口只用来算卡片上的环比，多三条聚合查询；分组合并成两个 Map 再与预算流 combine，
+        // 避免单次 combine 超过 5 个流（超了只能走 Array 重载，类型全丢）。
+        val weekPrev = BudgetCalculator.previousWindowOf(BudgetPeriod.WEEK, now)
+        val monthPrev = BudgetCalculator.previousWindowOf(BudgetPeriod.MONTH, now)
+        val yearPrev = BudgetCalculator.previousWindowOf(BudgetPeriod.YEAR, now)
+
+        val currentRows = combine(
+            billDao.getBudgetSpendRows(week.first, week.second, demoBook),
+            billDao.getBudgetSpendRows(month.first, month.second, demoBook),
+            billDao.getBudgetSpendRows(year.first, year.second, demoBook)
+        ) { w, m, y ->
+            mapOf(BudgetPeriod.WEEK to w, BudgetPeriod.MONTH to m, BudgetPeriod.YEAR to y)
+        }
+
+        val previousRows = combine(
+            billDao.getBudgetSpendRows(weekPrev.first, weekPrev.second, demoBook),
+            billDao.getBudgetSpendRows(monthPrev.first, monthPrev.second, demoBook),
+            billDao.getBudgetSpendRows(yearPrev.first, yearPrev.second, demoBook)
+        ) { w, m, y ->
+            mapOf(BudgetPeriod.WEEK to w, BudgetPeriod.MONTH to m, BudgetPeriod.YEAR to y)
+        }
+
         emitAll(
             combine(
                 budgetDao.getAllBudgets(),
-                billDao.getBudgetSpendRows(week.first, week.second, demoBook),
-                billDao.getBudgetSpendRows(month.first, month.second, demoBook),
-                billDao.getBudgetSpendRows(year.first, year.second, demoBook)
-            ) { budgets, weekRows, monthRows, yearRows ->
+                currentRows,
+                previousRows
+            ) { budgets, current, previous ->
                 BudgetCalculator.compute(
                     budgets.filter { (it.demoOrigin != DemoOrigin.NONE) == demo },
-                    mapOf(
-                        BudgetPeriod.WEEK to weekRows,
-                        BudgetPeriod.MONTH to monthRows,
-                        BudgetPeriod.YEAR to yearRows
-                    ),
-                    now
+                    current,
+                    now,
+                    previous
                 )
             }
         )
@@ -98,14 +116,14 @@ class BudgetRepositoryImpl @Inject constructor(
         bookId: Long?,
         category: String?
     ): Budget? {
-        val demo = preferencesManager.lifeDemoMode.first()
+        val demo = preferencesManager.demoMode.first()
         return budgetDao.findBudget(period.name, scope.name, bookId, category, demo)
     }
 
     override suspend fun saveBudget(budget: Budget): Long {
         // 演示态在事务外取：事务块只包「查 → 更新/插入」这一段，缩短持锁时间，
         // 也避免在 Room 事务里再挂起等待 DataStore。
-        val demo = preferencesManager.lifeDemoMode.first()
+        val demo = preferencesManager.demoMode.first()
         val origin = when {
             !demo -> DemoOrigin.NONE
             budget.demoOrigin == DemoOrigin.SEED -> DemoOrigin.SEED

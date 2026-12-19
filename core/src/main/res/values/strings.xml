@@ -154,6 +154,8 @@
     <string name="common_previous_month">上月</string>
     <string name="common_next_month">下月</string>
     <string name="icon_category_all">全部</string>
+    <string name="icon_picker_upload">上传</string>
+    <string name="icon_picker_upload_desc">从相册选择图片作为图标</string>
     <string name="icon_category_study">学习</string>
     <string name="icon_category_sports">运动</string>
     <string name="icon_category_life">生活</string>

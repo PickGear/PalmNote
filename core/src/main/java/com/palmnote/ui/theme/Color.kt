@@ -39,6 +39,63 @@ val StatusLost = Color(0xFFEA4335)
 val IncomeGreenLight = Color(0xFF8FE8C0)
 val StatusSold = Color(0xFFFBBC04)
 
+/**
+ * 「清出 / 退役」的**操作**强调色（不是状态色）。
+ *
+ * 原实现复用 [StatusRemoved]（#9E9E9E）：同一个灰既做实心按钮底色、又做选中 chip 的文字色。
+ * 问题不在「灰」而在「浅」——#9E9E9E 在白底只有 2.68:1，连非文本组件 3:1 的门槛都没过，
+ * 实心浅灰＋白字恰好是 Material「禁用」的标准视觉，用户反馈「看着以为不能点击」。
+ *
+ * 改用**深**炭灰（带一点冷调的墨灰，与 PrimaryGreen 的深绿同一沉稳语气）：深底白字是
+ * 「重操作」的常规表达，绝不会被读成禁用；也能和「丢失红 / 售出橙」形成深色 vs 彩色的清晰对照。
+ * 状态徽章仍用 [StatusRemoved] 的浅灰：状态该中性，操作该重。
+ *
+ * 对比度（实测）：亮色 #37474F 白底 9.65:1、白字压底 9.65:1、15% 淡底 7.50:1；
+ * 暗色必须换亮一档 [StatusRetiredAccentDark] #78909C，否则深炭压深色界面边界糊掉
+ * （压 #1E1E1E 4.98:1、15% 淡底 4.02:1）。
+ */
+val StatusRetiredAccent = Color(0xFF37474F)
+val StatusRetiredAccentDark = Color(0xFF78909C)
+
+/**
+ * 状态按钮「实心填充＋白字」的碳灰（清出）。**绿和橙不另造色值**：
+ * 直接把语义主色搬上来——绿用 [StatusHeld]、橙用 [AccentOrange]（日历选中日那颗）。
+ *
+ * 2026-12-14 走过两轮弯路：① 自造 #F08900（H=34°，比日历橙 H=23° 偏黄 11°）；
+ * ② 改成同色相但压明度 #F96D10（H=24°，明度比日历橙低 11 点）→ 用户拿截图实测仍是
+ * 「和日历的橙不一样」。**教训：说「跟随主色」就必须是同一个 hex，色相同、明度不同一样会被看出来。**
+ * 代价是白字对比只有 3.06 / 2.31:1（不达 AA），这是用户在「一致/好看」与对比度之间选的，
+ * 别再自动加深或另造中间档。
+ */
+val StatusRetiredSolid = Color(0xFF37474F)
+
+/**
+ * 「日均成本」主数字用的深橙。品牌橙 [AccentOrange] #FF8C42 在白底只有 2.31:1，
+ * 而详情页把它做成 27~31px 的主数字（大字 AA 门槛 3:1），必须深一档：这支 3.09:1，
+ * 色相不变、观感几乎一样。别拿 [AccentOrange] 直接当大号数字用。
+ */
+val AccentOrangeDeep = Color(0xFFE46E22)
+
+/**
+ * 成色四档语义色（全新 / 良好 / 一般 / 较差），按质量递减走 绿→蓝→橙→红 四相，
+ * 每档文字用**深色本体**（14sp Medium 文字需 ≥4.5:1），底用同色 12% 淡底。
+ *
+ * 不用浅语义色（StatusHeld #34A853 等）直接当文字：它们压在淡底上只有 1.8–2.7:1，
+ * 会重蹈状态按钮「同色淡底 + 同色字」看不清的坑。四色对白底 5.38~5.80:1、对各自淡底 4.56~4.85:1。
+ */
+val ConditionNew = Color(0xFF1B7A3F)   // 全新：深绿
+val ConditionGood = Color(0xFF1565C0)  // 良好：深蓝
+val ConditionFair = Color(0xFFA34E00)  // 一般：深橙
+val ConditionPoor = Color(0xFFC5221F)  // 较差：深红
+
+/**
+ * 物品「现值」数字色：和购入的 IncomeGreen、折旧的 AccentOrange 形成 绿/蓝/橙 三色对照，
+ * 取代原来的深墨（中性色在两格彩色之间读不出「这是现在的价值」）。
+ * 用深蓝而非 InfoBlue(#4285F4)：后者在浅灰格底只有 3.33:1，这支 5.36:1 才立得住。
+ * 与 ConditionGood 同值但语义独立，便于各自调整（同值不同名是本文件的惯例）。
+ */
+val ValuationBlue = Color(0xFF1565C0)
+
 // ----- Warning -----
 val Warning = Color(0xFFFFBD44)
 val DarkWarning = Color(0xFFE8B94A)

@@ -55,13 +55,16 @@ import com.palmnote.ui.bills.BillScreen
 import com.palmnote.ui.bills.BillViewModel
 import com.palmnote.ui.bills.BudgetScreen
 import com.palmnote.ui.bills.ReimbursementScreen
+import com.palmnote.ui.bills.RecurringTransfersScreen
 import com.palmnote.ui.bills.ReportScreen
 import com.palmnote.ui.dashboard.DashboardScreen
 import com.palmnote.ui.life.LifeNavHost
 import com.palmnote.ui.search.SearchScreen
 import com.palmnote.ui.settings.AboutScreen
 import com.palmnote.ui.settings.AppLockSettingsScreen
+import com.palmnote.ui.settings.AssetCardStyleScreen
 import com.palmnote.ui.settings.CategoryScreen
+import com.palmnote.ui.settings.CurrencySettingsScreen
 import com.palmnote.ui.settings.DataClearScreen
 import com.palmnote.ui.settings.DataExchangeScreen
 import com.palmnote.ui.settings.DataStorageScreen
@@ -73,7 +76,10 @@ import com.palmnote.ui.settings.PrivacyPolicyScreen
 import com.palmnote.ui.settings.RecycleBinScreen
 import com.palmnote.ui.settings.ReminderSettingsScreen
 import com.palmnote.ui.settings.SettingsScreen
+import com.palmnote.ui.settings.UpdateSettingsScreen
 import com.palmnote.ui.settings.VersionHistoryScreen
+import com.palmnote.ui.settings.WalletBillsScreen
+import com.palmnote.ui.settings.WalletDetailScreen
 import com.palmnote.ui.settings.WalletEditScreen
 import com.palmnote.ui.settings.WalletScreen
 import com.palmnote.ui.settings.WidgetPinScreen
@@ -130,7 +136,7 @@ private fun NavHostController.switchTab(target: Any) {
  * 由 MainTabs 上报），其余页面用通用口径。
  */
 @Composable
-private fun DemoModeBannerSlot(demoModeVm: DemoModeViewModel) {
+private fun DemoModeBannerSlot(demoModeVm: DemoModeViewModel, onOpenDemoMode: () -> Unit) {
     val demoModeOn by demoModeVm.demoModeOn.collectAsStateWithLifecycle()
     if (demoModeOn && !demoModeVm.bannerDismissed && !BuildConfig.HIDE_DEMO_BANNER) {
         com.palmnote.ui.components.AppBanner(
@@ -143,6 +149,8 @@ private fun DemoModeBannerSlot(demoModeVm: DemoModeViewModel) {
             ),
             // 用主题主色：与引导页示例页同一语义同一色，且跟随用户选的主题包
             accent = MaterialTheme.colorScheme.primary,
+            // 点横幅直接到「数据与备份」页并滚到示例模式开关，方便一键关闭
+            onClick = onOpenDemoMode,
             onClose = demoModeVm::onBannerDismissed
         )
     }
@@ -214,7 +222,12 @@ fun PalmNoteNavHost() {
     // statusBarsPadding 由本层统一消费：MainTabs 与各二级页自己的 statusBarsPadding /
     // Scaffold inset 由此归零，不会双重避让。引导页与锁屏在 NavHost 之外，不受影响。
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        DemoModeBannerSlot(demoModeVm)
+        DemoModeBannerSlot(
+            demoModeVm = demoModeVm,
+            onOpenDemoMode = {
+                navController.navigate(DataStorage(focusDemo = true)) { launchSingleTop = true }
+            }
+        )
         NavHost(
             navController = navController,
             startDestination = MainTabs,
@@ -257,6 +270,9 @@ fun PalmNoteNavHost() {
                     },
                     onNavigateToReimbursement = {
                         navController.navigate(Reimbursement)
+                    },
+                    onNavigateToRecurringTransfers = {
+                        navController.navigate(RecurringTransfers)
                     },
                     onNavigateToAssetDetail = { assetId ->
                         navController.navigate(AssetDetail(assetId))
@@ -307,6 +323,7 @@ fun PalmNoteNavHost() {
                 AddBillScreen(
                     billId = addBill.billId,
                     selectedDate = addBill.selectedDate,
+                    initialWalletId = addBill.walletId,
                     onBillDateSaved = { date ->
                         // previousBackStackEntry is MainTabs — write date there
                         navController.previousBackStackEntry
@@ -317,7 +334,8 @@ fun PalmNoteNavHost() {
                     onNavigateToWallet = { navController.navigate(Wallet) },
                     onNavigateToCategory = { categoryType ->
                         navController.navigate(Category(categoryType))
-                    }
+                    },
+                    onNavigateToCurrency = { navController.navigate(CurrencySettings) }
                 )
             }
 
@@ -351,6 +369,12 @@ fun PalmNoteNavHost() {
                 ReimbursementScreen(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToDetail = { billId -> navController.navigate(BillDetail(billId)) }
+                )
+            }
+
+            composable<RecurringTransfers> {
+                RecurringTransfersScreen(
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 
@@ -394,10 +418,23 @@ fun PalmNoteNavHost() {
                     onNavigateToGeneral = { navController.navigate(GeneralSettings) },
                     onNavigateToReminder = { navController.navigate(ReminderSettings) },
                     onNavigateToManageCategory = { navController.navigate(ManageCategory) },
-                    onNavigateToDataStorage = { navController.navigate(DataStorage) },
+                    onNavigateToDataStorage = { navController.navigate(DataStorage()) },
                     onNavigateToWidget = { navController.navigate(WidgetSettings) },
                     onNavigateToAbout = { navController.navigate(About) },
                     onNavigateToAppLock = { navController.navigate(AppLockSettings) }
+                )
+            }
+
+            composable<UpdateSettings> {
+                UpdateSettingsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateVersionHistory = { navController.navigate(VersionHistory) }
+                )
+            }
+
+            composable<CurrencySettings> {
+                CurrencySettingsScreen(
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 
@@ -423,6 +460,14 @@ fun PalmNoteNavHost() {
                 GeneralSettingsScreen(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToReceiptStyle = { navController.navigate(ReceiptStyleSettings) },
+                    onNavigateToAssetCardStyle = { navController.navigate(AssetCardStyleSettings) },
+                    viewModel = hiltViewModel()
+                )
+            }
+
+            composable<AssetCardStyleSettings> {
+                AssetCardStyleScreen(
+                    onNavigateBack = { navController.popBackStack() },
                     viewModel = hiltViewModel()
                 )
             }
@@ -450,13 +495,15 @@ fun PalmNoteNavHost() {
                 )
             }
 
-            composable<DataStorage> {
+            composable<DataStorage> { backStackEntry ->
                 DataStorageScreen(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToRecycleBin = { navController.navigate(RecycleBin) },
                     onNavigateToDataClear = { navController.navigate(DataClear) },
                     onNavigateToBackup = { navController.navigate(Backup) },
                     onNavigateToDataExchange = { navController.navigate(DataExchange) },
+                    onNavigateToCurrency = { navController.navigate(CurrencySettings) },
+                    focusDemo = backStackEntry.toRoute<DataStorage>().focusDemo,
                     viewModel = hiltViewModel()
                 )
             }
@@ -493,7 +540,8 @@ fun PalmNoteNavHost() {
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToPrivacy = { navController.navigate(PrivacyPolicy) },
                     onNavigateToLicense = { navController.navigate(OpenSourceLicense) },
-                    onNavigateToVersionHistory = { navController.navigate(VersionHistory) }
+                    onNavigateToVersionHistory = { navController.navigate(VersionHistory) },
+                    onNavigateToUpdate = { navController.navigate(UpdateSettings) }
                 )
             }
 
@@ -568,9 +616,32 @@ fun PalmNoteNavHost() {
                 WalletScreen(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToAddWallet = { navController.navigate(WalletEdit()) },
-                    onNavigateToEditWallet = { walletId ->
-                        navController.navigate(WalletEdit(walletId))
+                    onNavigateToWalletDetail = { walletId ->
+                        navController.navigate(WalletDetail(walletId))
                     }
+                )
+            }
+
+            composable<WalletDetail> { backStackEntry ->
+                val route = backStackEntry.toRoute<WalletDetail>()
+                WalletDetailScreen(
+                    walletId = route.walletId,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToEdit = { walletId -> navController.navigate(WalletEdit(walletId)) },
+                    onNavigateToAddBill = { walletId ->
+                        navController.navigate(AddBill(walletId = walletId))
+                    },
+                    onNavigateToBillDetail = { billId -> navController.navigate(BillDetail(billId)) },
+                    onNavigateToAllBills = { walletId -> navController.navigate(WalletBills(walletId)) }
+                )
+            }
+
+            composable<WalletBills> { backStackEntry ->
+                val route = backStackEntry.toRoute<WalletBills>()
+                WalletBillsScreen(
+                    walletId = route.walletId,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToBillDetail = { billId -> navController.navigate(BillDetail(billId)) }
                 )
             }
 
@@ -623,10 +694,6 @@ fun PalmNoteNavHost() {
  * Inner tab container — owns the bottom bar and a nested NavHost
  * for the four main tabs.  Sub-page navigation is forwarded to the
  * outer navController passed from [PalmNoteNavHost].
- *
- * [demoModeVm] 由 [PalmNoteNavHost] 传入（activity 作用域单实例，与根壳层横幅共享）：
- * MainTabs 只负责把「当前是否停在生活 tab」上报到 [DemoModeViewModel.lifeTabSelected]，
- * 横幅本体与文案切换都在根壳层渲染。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -639,6 +706,7 @@ private fun MainTabs(
     onNavigateToImportCsv: () -> Unit,
     onNavigateToAccountBook: () -> Unit,
     onNavigateToReimbursement: () -> Unit,
+    onNavigateToRecurringTransfers: () -> Unit,
     onNavigateToAssetDetail: (Long) -> Unit,
     onNavigateToAddAsset: () -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -711,6 +779,7 @@ private fun MainTabs(
     DisposableEffect(Unit) {
         onDispose { demoModeVm.onLifeTabSelected(false) }
     }
+
     val onTabClick: (Int) -> Unit = { index ->
         val target: Any = when (index) {
             0 -> TabDashboard
@@ -881,7 +950,8 @@ private fun MainTabs(
                                 },
                                 onNavigateToImportCsv = onNavigateToImportCsv,
                                 onNavigateToAccountBook = onNavigateToAccountBook,
-                                onNavigateToReimbursement = onNavigateToReimbursement
+                                onNavigateToReimbursement = onNavigateToReimbursement,
+                                onNavigateToRecurringTransfers = onNavigateToRecurringTransfers
                             )
                         }
 

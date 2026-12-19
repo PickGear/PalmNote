@@ -1,6 +1,7 @@
 package com.palmnote.domain.model
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -563,8 +564,8 @@ object CompoundPayload {
     }
 }
 
-/** CHECKLIST 载荷：`{"v":1,"items":[{"text":"...","done":false}]}`。 */
-data class ChecklistRow(val text: String, val done: Boolean)
+/** CHECKLIST 载荷：`{"v":1,"items":[{"text":"...","done":false,"photos":["/path"]}]}`；photos 可选（礼物配图等）。 */
+data class ChecklistRow(val text: String, val done: Boolean, val photos: List<String> = emptyList())
 
 /**
  * 复合字段（清单/表格）读取：生产写入是 JSON **字符串原语**，演示/历史数据可能是**嵌套对象** ——
@@ -582,7 +583,12 @@ fun parseChecklist(raw: String?): List<ChecklistRow> {
     return arr.mapNotNull { el ->
         val o = el as? JsonObject ?: return@mapNotNull null
         val text = (o["text"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-        ChecklistRow(text, (o["done"] as? JsonPrimitive)?.content == "true")
+        // photos 数组为准；旧单张 "photo" 字段兼容读入；空串路径过滤掉（防脏数据渲染空格子）
+        val photos = when (val p = o["photos"]) {
+            is JsonArray -> p.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter { it.isNotBlank() }
+            else -> listOfNotNull((o["photo"] as? JsonPrimitive)?.contentOrNull).filter { it.isNotBlank() }
+        }
+        ChecklistRow(text, (o["done"] as? JsonPrimitive)?.content == "true", photos)
     }
 }
 
@@ -592,6 +598,9 @@ fun encodeChecklist(rows: List<ChecklistRow>): String {
             val item = buildJsonObject {
                 put("text", JsonPrimitive(row.text))
                 put("done", JsonPrimitive(row.done))
+                if (row.photos.isNotEmpty()) {
+                    put("photos", JsonArray(row.photos.map { JsonPrimitive(it) }))
+                }
             }
             add(item)
         }
@@ -665,15 +674,23 @@ fun encodeRange(r: RangeModel): String = CompoundPayload.wrap(
     }
 ).toString()
 
-/** MAP 载荷（§3.7）：route 路线点 + 可选 track 轨迹 + 可选 underlay 底图 + connect 连线开关。 */
+/** MAP 载荷（§3.7）：route 路线点 + 可选 track 轨迹 + 可选 underlay 底图 + connect 连线开关 + pins 底图钉点。 */
 data class MapPoint(val name: String, val lat: Double? = null, val lng: Double? = null, val note: String = "")
 data class MapTrackPoint(val lat: Double, val lng: Double, val ele: Double? = null, val t: Long? = null)
 data class MapTrack(val pts: List<MapTrackPoint>, val distM: Double, val ascentM: Double, val descentM: Double, val durSec: Long)
+
+/**
+ * 底图钉点（P6）：用户自带底图（`underlay` = 图片 URI）上的标记，
+ * [x]/[y] 是**图面相对坐标**（0..1，左上原点）——不是地理坐标，不涉地图数据与纠偏（§14.5 红线）。
+ */
+data class MapPin(val x: Float, val y: Float, val label: String = "")
+
 data class MapModel(
     val route: List<MapPoint> = emptyList(),
     val connect: Boolean = true,
     val track: MapTrack? = null,
-    val underlay: String? = null
+    val underlay: String? = null,
+    val pins: List<MapPin> = emptyList()
 )
 
 fun parseMap(raw: String?): MapModel {
@@ -713,7 +730,15 @@ fun parseMap(raw: String?): MapModel {
         route = route,
         connect = (obj["connect"] as? JsonPrimitive)?.content != "false",
         track = track,
-        underlay = (obj["underlay"] as? JsonPrimitive)?.contentOrNull
+        underlay = (obj["underlay"] as? JsonPrimitive)?.contentOrNull,
+        pins = (obj["pins"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            MapPin(
+                x = (o["x"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: return@mapNotNull null,
+                y = (o["y"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: return@mapNotNull null,
+                label = (o["label"] as? JsonPrimitive)?.contentOrNull ?: ""
+            )
+        } ?: emptyList()
     )
 }
 
@@ -770,5 +795,19 @@ fun encodeMapModel(model: MapModel): String = CompoundPayload.wrap(
             )
         }
         if (model.underlay != null) put("underlay", JsonPrimitive(model.underlay))
+        if (model.pins.isNotEmpty()) put("pins", pinsJson(model.pins))
     }
 ).toString()
+
+/** 钉点数组序列化（空标注省略 label，读回为空串）。 */
+private fun pinsJson(pins: List<MapPin>) = buildJsonArray {
+    pins.forEach { p ->
+        add(
+            buildJsonObject {
+                put("x", JsonPrimitive(p.x))
+                put("y", JsonPrimitive(p.y))
+                if (p.label.isNotBlank()) put("label", JsonPrimitive(p.label))
+            }
+        )
+    }
+}

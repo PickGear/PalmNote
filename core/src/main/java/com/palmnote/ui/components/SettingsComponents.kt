@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -214,6 +215,7 @@ fun <T> ChoiceDialog(
     // 带默认值的配置参数放在函数类型参数之前：onDismiss 保持最后一个形参，
     // 调用方仍可用尾随 lambda；放它后面会把尾随 lambda 的位置挤掉
     solidBadge: Boolean = false,
+    optionIconImage: ((T) -> String)? = null,
     onDismiss: () -> Unit
 ) {
     AppDialog(
@@ -227,6 +229,7 @@ fun <T> ChoiceDialog(
                     ChoiceOptionRow(
                         label = optionLabel(option),
                         icon = optionIcon(option),
+                        iconImage = optionIconImage?.invoke(option).orEmpty(),
                         tint = optionTint(option),
                         solidBadge = solidBadge,
                         // null 选中集 → 每一项都画右箭头，表示「点了才进下一步」
@@ -262,7 +265,8 @@ private fun ChoiceOptionRow(
     tint: Color,
     state: ChoiceRowState,
     solidBadge: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    iconImage: String = ""
 ) {
     Row(
         modifier = Modifier
@@ -279,12 +283,16 @@ private fun ChoiceOptionRow(
                 .background(if (solidBadge) tint else tint.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (solidBadge) Color.White else tint,
-                modifier = Modifier.size(20.dp)
-            )
+            if (hasCustomIconImage(iconImage)) {
+                CustomIconImage(path = iconImage, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (solidBadge) Color.White else tint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         Text(

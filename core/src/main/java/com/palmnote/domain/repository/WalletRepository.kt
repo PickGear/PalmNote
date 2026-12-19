@@ -13,6 +13,8 @@ interface WalletRepository {
     fun getDefaultWalletFlow(): Flow<Wallet?>
     fun getTotalBalance(): Flow<Long?>
     fun getTotalCreditCardBalance(): Flow<Long?>
+    /** 总览卡资产分布（只读派生，不改总资产口径）。 */
+    fun getWalletDistribution(): Flow<List<com.palmnote.domain.util.WalletDistribution.Slice>>
     fun getEnabledWalletCount(): Flow<Int>
     suspend fun insert(wallet: Wallet): Long
     suspend fun update(wallet: Wallet)

@@ -159,7 +159,17 @@ object DatabaseModule {
                 com.palmnote.data.db.migration.MIGRATION_17_18,
                 com.palmnote.data.db.migration.MIGRATION_18_19,
                 com.palmnote.data.db.migration.MIGRATION_19_20,
-                com.palmnote.data.db.migration.MIGRATION_20_21
+                com.palmnote.data.db.migration.MIGRATION_20_21,
+                com.palmnote.data.db.migration.MIGRATION_21_22,
+                com.palmnote.data.db.migration.MIGRATION_22_23,
+                com.palmnote.data.db.migration.MIGRATION_23_24,
+                com.palmnote.data.db.migration.MIGRATION_24_25,
+                com.palmnote.data.db.migration.MIGRATION_25_26,
+                com.palmnote.data.db.migration.MIGRATION_26_27,
+                com.palmnote.data.db.migration.MIGRATION_27_28,
+                com.palmnote.data.db.migration.MIGRATION_28_29,
+                com.palmnote.data.db.migration.MIGRATION_29_30,
+                com.palmnote.data.db.migration.MIGRATION_30_31
             )
             .addCallback(object : androidx.room.RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
@@ -188,6 +198,7 @@ object DatabaseModule {
     @Provides fun provideUsageRecordDao(db: AppDatabase): UsageRecordDao = db.usageRecordDao()
     @Provides fun provideBudgetDao(db: AppDatabase): BudgetDao = db.budgetDao()
     @Provides fun provideRecurringTemplateDao(db: AppDatabase): RecurringTemplateDao = db.recurringTemplateDao()
+    @Provides fun provideRecurringTransferDao(db: AppDatabase): RecurringTransferDao = db.recurringTransferDao()
     @Provides fun provideCategoryConfigDao(db: AppDatabase): CategoryConfigDao = db.categoryConfigDao()
     @Provides fun provideCustomTagDao(db: AppDatabase): CustomTagDao = db.customTagDao()
     @Provides fun provideWalletDao(db: AppDatabase): WalletDao = db.walletDao()
@@ -209,6 +220,7 @@ object DatabaseModule {
     @Provides fun provideBillRecycleBinDao(db: AppDatabase): BillRecycleBinDao = db.billRecycleBinDao()
     @Provides fun provideAssetRecycleBinDao(db: AppDatabase): AssetRecycleBinDao = db.assetRecycleBinDao()
     @Provides fun provideLifeRecycleBinDao(db: AppDatabase): LifeRecycleBinDao = db.lifeRecycleBinDao()
+    @Provides fun provideExchangeRateDao(db: AppDatabase): com.palmnote.data.db.dao.ExchangeRateDao = db.exchangeRateDao()
 }
 
 @Module
@@ -276,6 +288,15 @@ object RepositoryModule {
         BillRepositoryImpl(dao, walletDao, recycleBinDao, appDatabase, accountBookDao, preferencesManager)
 
     @Provides @Singleton
+    fun provideRecurringTransferRepository(
+        dao: RecurringTransferDao,
+        walletDao: WalletDao,
+        billDao: BillDao,
+        appDatabase: AppDatabase
+    ): com.palmnote.domain.repository.RecurringTransferRepository =
+        com.palmnote.data.repository.RecurringTransferRepositoryImpl(dao, walletDao, billDao, appDatabase)
+
+    @Provides @Singleton
     fun provideBudgetRepository(
         dao: BudgetDao,
         billDao: BillDao,
@@ -318,9 +339,12 @@ object RepositoryModule {
         appDatabase: AppDatabase,
         @ApplicationContext context: Context,
         eventBus: com.palmnote.domain.event.EventBus,
-        preferencesManager: com.palmnote.data.datastore.PreferencesManager
+        preferencesManager: com.palmnote.data.datastore.PreferencesManager,
+        exchangeRateDao: com.palmnote.data.db.dao.ExchangeRateDao
     ): WalletRepository =
-        WalletRepositoryImpl(dao, billRepository, appDatabase, context, eventBus, preferencesManager)
+        WalletRepositoryImpl(
+            dao, billRepository, appDatabase, context, eventBus, preferencesManager, exchangeRateDao
+        )
 
     @Provides @Singleton
     fun provideAccountBookRepository(
@@ -357,9 +381,10 @@ object RepositoryModule {
         itemDao: LifeItemDao,
         fieldValueDao: FieldValueDao,
         recycleBinDao: LifeRecycleBinDao,
-        appDatabase: AppDatabase
+        appDatabase: AppDatabase,
+        @ApplicationContext context: Context
     ): LifeTemplateRepository =
-        LifeTemplateRepositoryImpl(dao, itemDao, fieldValueDao, recycleBinDao, appDatabase)
+        LifeTemplateRepositoryImpl(dao, itemDao, fieldValueDao, recycleBinDao, appDatabase, context)
 
     @Provides @Singleton
     fun provideLifeItemRepository(
@@ -369,9 +394,10 @@ object RepositoryModule {
         templateRepo: LifeTemplateRepository,
         preferences: PreferencesManager,
         eventBus: com.palmnote.domain.event.EventBus,
-        recycleBinDao: LifeRecycleBinDao
+        recycleBinDao: LifeRecycleBinDao,
+        @ApplicationContext context: Context
     ): LifeItemRepository =
-        LifeItemRepositoryImpl(dao, fieldValueDao, appDatabase, templateRepo, preferences, eventBus, recycleBinDao)
+        LifeItemRepositoryImpl(dao, fieldValueDao, appDatabase, templateRepo, preferences, eventBus, recycleBinDao, context)
 
     @Provides @Singleton
     fun provideCrossLinkRepository(dao: CrossLinkDao): CrossLinkRepository =

@@ -19,6 +19,9 @@ data class CategoryConfig(
     val name: String, // 分类名称
     @ColumnInfo(defaultValue = "Settings")
     val icon: AppIcon = AppIcon.Settings, // 图标
+    /** 自定义图标图片（本地文件路径）；非空且文件存在时优先于 [icon] 显示。 */
+    @ColumnInfo(defaultValue = "")
+    val iconImage: String = "",
     val color: String = "", // 自定义颜色（十六进制）
     val sortOrder: Int = 0,
     val isDefault: Boolean = false, // 是否为系统默认

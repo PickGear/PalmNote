@@ -6,7 +6,7 @@
       - splash_background 由 values-night/colors.xml 解析成 #121212；
       - 状态栏图标转浅色（深色底上看不清深色图标）。
 
-      注意：四个图标风格子主题（.GreenWhite / .BlackWhite / .WhiteBlack）只在 values/ 定义，
+      注意：三个图标风格子主题（.WhiteCyan / .BlackWhite / .WhiteBlack）只在 values/ 定义，
       这里**不要**重复——它们在夜间配置下解析到的 parent 就是本文件这个夜间版基础主题，
       因而状态栏明暗、底色都会自动跟随，图标则由子主题各自覆盖。
     -->

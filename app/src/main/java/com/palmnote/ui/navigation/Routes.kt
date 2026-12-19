@@ -25,7 +25,12 @@ data class AssetDetail(val assetId: Long)
 data class AddAsset(val assetId: Long? = null)
 
 @Serializable
-data class AddBill(val billId: Long? = null, val selectedDate: Long? = null)
+data class AddBill(
+    val billId: Long? = null,
+    val selectedDate: Long? = null,
+    /** 从账户详情「记一笔」进入时预选的账户；null = 沿用默认账户。 */
+    val walletId: Long? = null
+)
 
 @Serializable
 data class BillDetail(val billId: Long)
@@ -64,6 +69,10 @@ data object BillExport
 @Serializable
 data object Reimbursement
 
+/** 周期转账规则管理：查看、暂停、跳过、编辑与删除自动转账规则。 */
+@Serializable
+data object RecurringTransfers
+
 @Serializable
 data class Category(val type: String = "ASSET")
 
@@ -91,6 +100,14 @@ data object Wallet
 @Serializable
 data class WalletEdit(val walletId: Long? = null)
 
+/** 账户详情全屏页（卡面 + 余额操作 + 本月收支/趋势 + 最近账单 + 账户信息）。 */
+@Serializable
+data class WalletDetail(val walletId: Long)
+
+/** 某账户的全部流水（账户详情「最近账单 → 全部」）。 */
+@Serializable
+data class WalletBills(val walletId: Long)
+
 @Serializable
 data object DataClear
 
@@ -103,11 +120,19 @@ data object AccountBookManage
 @Serializable
 data object Backup
 
+/** 设置 · 币种与汇率（本位币、汇率表、联网更新/手动导入）。 */
+@Serializable
+data object CurrencySettings
+
 @Serializable
 data object DataExchange
 
 @Serializable
 data object GeneralSettings
+
+/** 物品卡片样式选择：网格五档 / 列表两档用真实卡片预览，页内「网格视图 | 列表视图」分段切换，点选即生效。 */
+@Serializable
+data object AssetCardStyleSettings
 
 /** 小票样式选择：两种纸样全尺寸展示，点选切换。 */
 @Serializable
@@ -120,7 +145,11 @@ data object ReminderSettings
 data object ManageCategory
 
 @Serializable
-data object DataStorage
+data class DataStorage(val focusDemo: Boolean = false)
+
+/** App 设置 → 检查更新（GitHub 正式版检查、自动检查开关/间隔/弹窗、App 内下载安装）。 */
+@Serializable
+data object UpdateSettings
 
 @Serializable
 data object AppLockSettings

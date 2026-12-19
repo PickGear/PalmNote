@@ -12,6 +12,7 @@ import com.nlf.calendar.Lunar
 import com.nlf.calendar.Solar
 import com.palmnote.ui.notification.NotificationHelper
 import com.palmnote.ui.life.parseLunarFlag
+import com.palmnote.data.db.entity.LifeItem
 import com.palmnote.data.db.entity.LifeReport
 import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.data.db.entity.nearestExpiry
@@ -26,6 +27,8 @@ import com.palmnote.domain.repository.LifeItemRepository
 import com.palmnote.domain.repository.LifeReportRepository
 import com.palmnote.domain.repository.LifeTemplateRepository
 import com.palmnote.domain.util.BuiltinTemplates
+import com.palmnote.domain.util.DateUtils
+import com.palmnote.domain.util.cycleMonthsOf
 import com.palmnote.domain.util.expiryReminderKind
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -115,6 +118,8 @@ class LifeDailyCheckWorker @AssistedInject constructor(
             checkAnniversaryReminders()
             if (overBudget()) return Result.success()
             checkSubscriptionBilling()
+            if (overBudget()) return Result.success()
+            checkUpkeepCycles()
             if (overBudget()) return Result.success()
             tryGenerateWeeklyReport()
         tryGenerateMonthlyReport()
@@ -311,7 +316,9 @@ class LifeDailyCheckWorker @AssistedInject constructor(
                         toThisYear(birthDate, today)
                     }
                     val diff = ChronoUnit.DAYS.between(today, if (nextBirthday.isAfter(today) || nextBirthday == today) nextBirthday else nextBirthday.plusYears(1))
-                    if (diff in 0..advanceDays.toLong()) {
+                    // 提前量：**每条记录独立**（advanceDays 字段），空/非法回退全局 reminderAdvanceDays
+                    val advance = recordAdvanceDaysOf(obj, advanceDays)
+                    if (diff in 0..advance.toLong()) {
                         NotificationHelper.show(
                             applicationContext,
                             NotificationHelper.Channel.EVENTS,
@@ -337,9 +344,17 @@ class LifeDailyCheckWorker @AssistedInject constructor(
                     if (!obj.recordReminderOn()) return@forEach
                     val dateMsValue = obj.dateMs(target.spec, "date") ?: return@forEach
                     val anniDate = millisToLocalDate(dateMsValue)
-                    val nextAnni = toThisYear(anniDate, today)
+                    // 农历纪念日与生日同口径：按农历月-日反算今年，反算失败回退公历锚点，别静默丢提醒
+                    val isLunar = parseLunarFlag((obj["lunar"] as? JsonPrimitive)?.content)
+                    val nextAnni = if (isLunar) {
+                        nextLunarBirthday(anniDate, today) ?: toThisYear(anniDate, today)
+                    } else {
+                        toThisYear(anniDate, today)
+                    }
                     val diff = ChronoUnit.DAYS.between(today, if (nextAnni.isAfter(today) || nextAnni == today) nextAnni else nextAnni.plusYears(1))
-                    if (diff in 0..advanceDays.toLong()) {
+                    // 提前量与生日同口径：每条记录独立（advanceDays 字段），空/非法回退全局 reminderAdvanceDays
+                    val advance = recordAdvanceDaysOf(obj, advanceDays)
+                    if (diff in 0..advance.toLong()) {
                         val years = ChronoUnit.YEARS.between(anniDate, today).coerceAtLeast(0)
                         NotificationHelper.show(
                             applicationContext,
@@ -376,11 +391,7 @@ class LifeDailyCheckWorker @AssistedInject constructor(
                             // plusMonths 自动做月末钳制（1/31 + 1个月 = 2/28），
                             // 避免 day 29/30/31 的订阅在短月被跳过
                             val lastBilledDate = millisToLocalDate(lastBilled)
-                            val cycleMonths = when (cycle) {
-                                "yearly" -> 12L
-                                "quarterly" -> 3L
-                                else -> 1L
-                            }
+                            val cycleMonths = cycleMonthsOf(cycle)
                             val nextDue = lastBilledDate.plusMonths(cycleMonths)
                             if (today.isBefore(nextDue)) continue
                         }
@@ -400,6 +411,63 @@ class LifeDailyCheckWorker @AssistedInject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * 物品维护周期提醒（UPKEEP）：起点 = 日期键（boughtAt），周期 = 固定数字键 `cycle`（天数）。
+     * 到周期当天与过期后都提醒，**同一周期只提醒一次**（回写 lastUpkeepRemind 去重；
+     * 用户更换后改 boughtAt，due 前移自然重新武装）。同 SUBSCRIPTION 走 kind 固定键，无配置键可覆盖。
+     */
+    private suspend fun checkUpkeepCycles() {
+        val today = LocalDate.now()
+        for (target in reminderTargets(ReminderSpec.Kind.UPKEEP)) {
+            for (item in itemRepo.getActiveItemsByTemplate(target.templateId, 200).first()) {
+                try {
+                    upkeepReminderFor(today, target, item)
+                } catch (e: Exception) {
+                    AppLogger.e("LifeDailyCheck", "check failed for " + item.title, e)
+                }
+            }
+        }
+    }
+
+    /** 单条维护提醒：算 due、去重、发通知、回写标记；条件不满足直接返回（不打扰）。 */
+    private suspend fun upkeepReminderFor(today: LocalDate, target: ReminderTarget, item: LifeItem) {
+        val obj = Json.decodeFromString<JsonObject>(item.fieldsData)
+        if (!obj.recordReminderOn()) return
+        val boughtMs = obj.dateMs(target.spec, "boughtAt") ?: return
+        val cycleDays = (obj["cycle"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+            ?.toLong()?.takeIf { it > 0 } ?: return
+        val due = millisToLocalDate(boughtMs).plusDays(cycleDays)
+        val dueMs = due.atStartOfDay(zone).toInstant().toEpochMilli()
+        val lastReminded = (obj["lastUpkeepRemind"] as? JsonPrimitive)?.content?.toLongOrNull()
+        if (lastReminded == dueMs || today.isBefore(due)) return
+        val overdueDays = ChronoUnit.DAYS.between(due, today)
+        val notifyId = lifeReminderNotifyId(ReminderSpec.Kind.UPKEEP, item.id)
+        if (overdueDays > 0) {
+            NotificationHelper.show(
+                applicationContext,
+                NotificationHelper.Channel.EVENTS,
+                applicationContext.getString(R.string.notification_upkeep_title),
+                applicationContext.resources.getQuantityString(
+                    R.plurals.notification_upkeep_overdue_days,
+                    overdueDays.toInt(), item.title, overdueDays.toInt()
+                ),
+                id = notifyId
+            )
+        } else {
+            NotificationHelper.show(
+                applicationContext,
+                NotificationHelper.Channel.EVENTS,
+                applicationContext.getString(R.string.notification_upkeep_title),
+                applicationContext.getString(R.string.notification_upkeep_due, item.title),
+                id = notifyId
+            )
+        }
+        itemRepo.updateFieldsData(
+            item.id,
+            (obj + ("lastUpkeepRemind" to JsonPrimitive(dueMs.toString()))).toString()
+        )
     }
 
     // ---- 提醒目标的解析（§提醒显式化）：配置优先，图标兜底 ----
@@ -424,6 +492,7 @@ class LifeDailyCheckWorker @AssistedInject constructor(
         ICON_BIRTHDAY -> ReminderSpec(ReminderSpec.Kind.BIRTHDAY, dateKey = "date")
         ICON_ANNIVERSARY -> ReminderSpec(ReminderSpec.Kind.ANNIVERSARY, dateKey = "date")
         ICON_SUBSCRIPTION -> ReminderSpec(ReminderSpec.Kind.SUBSCRIPTION)
+        ICON_UPKEEP -> ReminderSpec(ReminderSpec.Kind.UPKEEP, dateKey = "boughtAt")
         else -> if (tpl.name.contains(BuiltinTemplates.SUBSCRIPTION_KEYWORD)) {
             ReminderSpec(ReminderSpec.Kind.SUBSCRIPTION)
         } else {
@@ -436,9 +505,16 @@ class LifeDailyCheckWorker @AssistedInject constructor(
         (this["reminder"] as? JsonPrimitive)?.booleanOrNull ?: true
 
     /** 取日期毫秒：先用配置键，再回退 kind 的历史键（老数据键名）。 */
+    /**
+     * 取日期毫秒：先用配置键，再回退 kind 的历史键（老数据键名）。
+     * ⚠️ 必须走 [DateUtils.parseDateValueOrNull]（毫秒/ISO 双兼容）：记录表单的 DatePillRow 写的是
+     * `LocalDate.toString()`（ISO），只认 toLongOrNull 会让**表单建的条目全部静默不提醒**
+     * （倒计时/正数日/生日/纪念日/维护五个 kind 同一取数口）。与 DerivedEvaluator / extractor
+     * 的日期口径同源，解析不出返回 null 由调用方跳过，绝不 `?: 0L` 冒充日期。
+     */
     private fun JsonObject.dateMs(spec: ReminderSpec, vararg legacyKeys: String): Long? =
         (listOfNotNull(spec.dateKey) + legacyKeys).firstNotNullOfOrNull { key ->
-            (this[key] as? JsonPrimitive)?.content?.toLongOrNull()
+            (this[key] as? JsonPrimitive)?.content?.let { DateUtils.parseDateValueOrNull(it) }
         }
 
     private suspend fun tryGenerateMonthlyReport() {
@@ -479,8 +555,17 @@ class LifeDailyCheckWorker @AssistedInject constructor(
         const val ICON_BIRTHDAY = "cake"
         const val ICON_ANNIVERSARY = "celebration"
         const val ICON_SUBSCRIPTION = "subscriptions"
+        const val ICON_UPKEEP = "build"
     }
 }
+
+/**
+ * 提醒提前天数的解析（生日 / 纪念日 v2 通用）：条目 fieldsData 的 `advanceDays` 数字字段，
+ * 空/负数/非数字回退全局 [global]。顶层 internal 仅为可测试。
+ */
+internal fun recordAdvanceDaysOf(obj: JsonObject, global: Int): Int =
+    (obj["advanceDays"] as? JsonPrimitive)?.content
+        ?.toDoubleOrNull()?.toInt()?.takeIf { it >= 0 } ?: global
 
 /**
  * 农历生日 → 今年的下一次公历日期（含今天）：按生日的农历月-日反算今年，

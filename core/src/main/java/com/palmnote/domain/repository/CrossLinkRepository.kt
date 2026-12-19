@@ -14,4 +14,10 @@ interface CrossLinkRepository {
     suspend fun createLink(link: CrossLink): Long
     suspend fun deleteLink(id: Long)
     suspend fun deleteLinksBySource(sourceType: EntityType, sourceId: Long)
+
+    /**
+     * 修剪悬挂链接：任一端主行（ITEM/BILL/ASSET）已永久删除的整条清除。
+     * 每个「永久删除」点之后调用；软删（回收站）不调用——链接随恢复继续生效。
+     */
+    suspend fun pruneDangling(): Int
 }

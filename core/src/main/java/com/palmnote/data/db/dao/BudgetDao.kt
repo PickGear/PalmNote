@@ -12,6 +12,9 @@ interface BudgetDao {
     @Query("SELECT * FROM budgets")
     suspend fun getAllBudgetsOnce(): List<Budget>
 
+    @Update
+    suspend fun updateBudgets(budgets: List<Budget>)
+
     @Query("SELECT * FROM budgets WHERE id = :id")
     suspend fun getBudgetById(id: Long): Budget?
 

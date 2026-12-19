@@ -9,6 +9,8 @@
     <!-- Asset -->
     <string name="asset_add">添加物品</string>
     <string name="asset_name">物品名称</string>
+    <string name="asset_form_section_basic">物品信息</string>
+    <string name="asset_form_manage_category">管理分类</string>
     <string name="asset_category">分类</string>
     <string name="asset_price">购买价格</string>
     <string name="asset_location">存放位置</string>
@@ -60,11 +62,16 @@
     <string name="asset_cost_daily_price">日均 ¥%s</string>
     <!-- Acquisition Types -->
     <string name="acquisition_purchase">购买</string>
-    <string name="acquisition_gift">赠送</string>
+    <string name="acquisition_self_made">自制/生产</string>
+    <string name="acquisition_exchange">交换</string>
+    <string name="acquisition_gift">赠与/继承</string>
+    <string name="acquisition_rent_share">租借/共享</string>
+    <string name="acquisition_reward">奖励/兑换</string>
     <string name="acquisition_lottery">抽奖</string>
     <string name="acquisition_prize">奖品</string>
     <string name="acquisition_inheritance">继承</string>
     <string name="acquisition_other">其他</string>
+    <string name="asset_acquisition_legacy_kept">原记录：%1$s（保存时保留原值）</string>
     <!-- Bill -->
     <string name="bill_title">账单</string>
     <string name="bill_add">记一笔</string>
@@ -146,7 +153,6 @@
     <string name="settings_follow_system">跟随系统</string>
     <string name="settings_default_start_page">默认启动页</string>
     <string name="settings_default_bill_type">默认记账类型</string>
-    <string name="settings_budget_reminder">预算提醒</string>
     <string name="settings_receipt_style">小票样式</string>
     <string name="settings_receipt_style_detail">明细流水</string>
     <string name="settings_receipt_style_detail_desc">逐笔列出当日每一条收支</string>
@@ -163,7 +169,6 @@
     <string name="onboarding_demo_opt_off_title">空白开始</string>
     <string name="onboarding_demo_opt_off_body">不放示例，所有记录都由你自己创建</string>
     <string name="onboarding_demo_footnote">示例数据只能查看、不可修改；你自己记的内容会保留。不想要时到「设置 → 数据与备份 → 示例数据」关掉即可彻底移除</string>
-    <string name="demo_read_only">示例数据不可修改</string>
     <string name="settings_demo_mode">演示模式</string>
     <string name="settings_demo_mode_subtitle">载入一套示例记录供参考；再次开启会重置为初始示例</string>
     <string tools:ignore="PluralsCandidate" name="settings_demo_cleared">已移除 %1$d 条示例记录，保留你创建的 %2$d 条</string>
@@ -175,19 +180,30 @@
     </plurals>
     <string name="settings_demo_clear_keep">保留</string>
     <string name="settings_demo_clear_discard">一并删除</string>
-    <string name="life_swipe_tip">提示：右滑完成、左滑删除</string>
-    <string name="life_tip_dismiss">不再提示</string>
     <string name="life_demo_banner">示例模式 · 展示的是预置示例数据，可在设置中关闭</string>
     <string name="life_demo_banner_life_tab">示例模式 · 本页仅显示示例记录，你自己的记录在关闭演示后恢复</string>
 
     <string name="settings_demo_section">示例数据</string>
     <string name="settings_bill_section">记账</string>
     <string name="settings_asset_section">物品</string>
-    <string name="settings_asset_grid_style">网格卡片样式</string>
-    <string name="settings_asset_grid_style_subtitle">只影响网格视图，切换即生效</string>
     <string name="asset_grid_style_small">小图</string>
     <string name="asset_grid_style_large">大图</string>
-    <string name="settings_life_section">生活</string>
+    <string name="asset_grid_style_small_panel">小图 · 浅底面板</string>
+    <string name="asset_grid_style_small_line">小图 · 无面板</string>
+    <string name="asset_grid_style_large_immersive">沉浸大图</string>
+    <string name="asset_grid_style_large_adaptive">自适应大图</string>
+    <string name="asset_list_style_small">横向小图</string>
+    <string name="asset_list_style_large">左大图</string>
+    <string name="settings_asset_card_style">物品卡片样式</string>
+    <string name="settings_asset_card_style_subtitle">物品页网格与列表的卡片排版</string>
+    <string name="settings_asset_card_style_hint">点选下方卡片样式，物品页即刻生效</string>
+    <string name="asset_grid_style_small_panel_desc">数值收进浅底面板，信息区更稳</string>
+    <string name="asset_grid_style_small_line_desc">无分隔线，更轻更透气</string>
+    <string name="asset_grid_style_large_desc">大图在上，信息在下</string>
+    <string name="asset_grid_style_large_immersive_desc">图片铺满，文字压在图上</string>
+    <string name="asset_grid_style_large_adaptive_desc">图片按原比例自适应高度，错落排布</string>
+    <string name="asset_list_style_small_desc">小图横向排布，一屏看得更多</string>
+    <string name="asset_list_style_large_desc">左侧大图，数值独立成面板</string>
     <string name="widget_pin_background_label">背景颜色</string>
     <string name="widget_pin_background_permission_failed">无法长期读取这张图片，请换一张或改用预设色</string>
     <string name="widget_pin_edit_entry">编辑更多</string>
@@ -201,8 +217,6 @@
     <string name="widget_pin_saved">已保存</string>
     <string name="widget_pin_instances_desc">桌面上的实例 · 共 %1$d 个</string>
     <string name="widget_pin_instance_name">实例 %1$d</string>
-    <string name="settings_life_category_compact">分类卡紧凑显示</string>
-    <string name="settings_life_category_compact_subtitle">一行显示，首屏装下更多今日安排</string>
     <string name="settings_app_lock">应用锁</string>
     <string name="settings_app_lock_subtitle">保护隐私，启动时需要验证</string>
     <string name="settings_security">应用锁</string>
@@ -384,6 +398,9 @@
     <string name="dashboard_card_net_worth">净资产</string>
     <string name="dashboard_card_quick_actions">快捷操作</string>
     <string name="dashboard_card_budget_alert">预算预警</string>
+    <string name="dashboard_budget_subline">支出下方显示</string>
+    <string name="dashboard_budget_subline_remaining">剩余 / 超出</string>
+    <string name="dashboard_budget_subline_trend">较上期</string>
     <string name="dashboard_budget_pick">显示的预算</string>
     <string name="dashboard_budget_none">该周期还没有预算</string>
     <string name="budget_scope_total">总预算</string>
@@ -391,7 +408,6 @@
     <string name="budget_scope_book">「%1$s」预算</string>
     <string name="budget_target_auto">自动 · 最紧迫的一条</string>
     <string name="budget_target_over">超支</string>
-    <string name="budget_alert_masked_hint">金额与比例已隐藏</string>
     <string name="dashboard_card_anniversaries">纪念日</string>
     <string name="dashboard_card_asset_distribution">物品分布</string>
     <string name="dashboard_card_today">今日概览</string>
@@ -439,6 +455,7 @@
     <!-- Life Module -->
     <string name="life_title">生活</string>
     <string name="life_data_load_error">数据加载异常，请稍后重试</string>
+    <string name="life_data_retry_hint">重新进入页面可重试</string>
     <!-- Life Screen -->
     <string name="life_screen_retry">重试</string>
     <string name="life_search_no_result">未找到相关内容</string>
@@ -479,6 +496,7 @@
     <string name="life_template_field_progress_style">进度形态</string>
     <string name="life_template_progress_auto">自动</string>
     <string name="life_template_field_options_hint">选项（英文逗号分隔）</string>
+    <string name="life_template_field_table_columns_hint">列定义：键:列名:类型，多列用逗号分隔（如 name:名称:TEXT,paid:已买:BOOLEAN）</string>
     <string name="life_template_field_image">图片</string>
     <string name="life_template_add_field">添加字段</string>
     <!-- P1-c：七种「手」与骨架 -->
@@ -492,6 +510,14 @@
     <string name="life_row_remove">移除此行</string>
     <string tools:ignore="PluralsCandidate" name="life_map_points">%1$d 个地点</string>
     <string name="life_map_import_track">导入轨迹（GPX / KML）</string>
+    <string name="life_map_underlay_add">添加底图（自选图片）</string>
+    <string name="life_map_underlay_replace">换底图</string>
+    <string name="life_map_underlay_remove">移除底图</string>
+    <string name="life_map_pins_hint">点按底图添加钉点，拖动调整位置</string>
+    <string name="life_map_pin_label">钉点标注</string>
+    <string name="life_map_pin_delete">删除钉点</string>
+    <string name="life_map_pin_save">保存</string>
+    <string name="life_map_pin_unlabeled">未命名钉点</string>
     <string name="life_detail_group_compound">明细与清单</string>
     <string name="life_detail_group_media">媒体与空间</string>
     <string name="life_detail_group_numeric">数值</string>
@@ -564,6 +590,10 @@
     <string name="life_detail_word_today">今天</string>
     <string name="life_detail_word_since">起</string>
     <string name="life_detail_word_anniversary">周年</string>
+    <string name="life_detail_reminder_on">提醒开启</string>
+    <string name="life_detail_reminder_off">提醒已关</string>
+    <string name="life_detail_advance_days">提前 %1$d 天提醒</string>
+    <string name="life_detail_lunar_repeat">按农历每年重复</string>
     <string name="life_detail_expand">展开全文</string>
     <string name="life_detail_collapse">收起</string>
     <string name="life_detail_mood_date_line">%1$s · 有记录</string>
@@ -743,10 +773,6 @@
         <item quantity="one">天</item>
         <item quantity="other">天</item>
     </plurals>
-    <plurals name="widget_subscription_month_count">
-        <item quantity="one">本月 %1$d 笔</item>
-        <item quantity="other">本月 %1$d 笔</item>
-    </plurals>
     <!-- 物品组件：头部 Hero 数字的单位（数字本体在 Provider 里填，件数片内是纯数字） -->
     <string name="widget_asset_unit">件</string>
     <string name="widget_preview_todo_2">整理物品库存</string>
@@ -849,7 +875,6 @@
     <string name="asset_cost_single">单次成本</string>
     <string name="asset_cost_daily_avg">日均成本</string>
     <string name="asset_images_count">图片（%d张）</string>
-    <string name="asset_basic_info">基本信息</string>
     <string name="asset_subcategory">子分类</string>
     <string name="asset_brand">品牌</string>
     <string name="asset_brand_hint">输入品牌名称</string>
@@ -867,8 +892,9 @@
     <string name="asset_favorite">收藏</string>
     <string name="asset_yes">是</string>
     <string name="asset_acquisition_type">获取方式</string>
+    <string name="acquisition_group_common">常见方式</string>
+    <string name="acquisition_group_more">其他方式</string>
     <string name="asset_acquisition">获取信息</string>
-    <string name="asset_location_warranty">位置与保修</string>
     <string name="asset_advanced_options">高级选项</string>
     <string name="asset_purchase_date">购买日期</string>
     <string name="asset_acquisition_date">获取日期</string>
@@ -877,6 +903,11 @@
     <string name="asset_value_info">价值信息</string>
     <string name="asset_current_value">当前估值</string>
     <string name="asset_current_value_hint">输入当前估值</string>
+    <string name="asset_current_value_helper">选填 · 估算；不填时卡片以购入价为主数字</string>
+    <string name="asset_card_purchase_value">购入价</string>
+    <string name="asset_card_daily_label">日均</string>
+    <string name="asset_card_per_use_label">单次</string>
+    <string name="asset_card_bought_short">购</string>
     <string name="asset_depreciation_rate">年折旧率</string>
     <string name="asset_depreciation_rate_hint">年折旧率</string>
     <string name="asset_cost_calculation">成本计算</string>
@@ -897,6 +928,7 @@
     <string name="asset_shelf_life_mode_duration">保质期限</string>
     <string name="asset_shelf_life_produced_date">生产日期</string>
     <string name="asset_shelf_life_duration_hint">如 12</string>
+    <string name="asset_duration_label">时长</string>
     <string name="asset_shelf_life_unit_day">天</string>
     <string name="asset_shelf_life_unit_month">月</string>
     <string name="asset_shelf_life_unit_year">年</string>
@@ -1004,6 +1036,23 @@
     <string name="asset_preset_secondhand">二手回收</string>
     <string name="asset_preset_gift_others">赠送他人</string>
     <string name="asset_dialog_clear_title">清出物品</string>
+    <string name="asset_clear_date">清出日期</string>
+    <string name="asset_cost_companion_hint">已陪伴 %1$d 天 · 平均每天这个价</string>
+    <string name="asset_unit_per_day">/ 天</string>
+    <string name="asset_unit_per_use">/ 次</string>
+    <string name="asset_cost_bought">购入 %1$s</string>
+    <string name="asset_cost_today">今天 · 现值 %1$s</string>
+    <string name="asset_cost_days">%1$d 天</string>
+    <string name="asset_cell_bought">购入</string>
+    <string name="asset_cell_now">现值</string>
+    <string name="asset_cell_depreciated">已折旧</string>
+    <string name="asset_cost_daily_short">¥%s/天</string>
+    <string name="asset_cost_per_use_short">¥%s/次</string>
+    <string name="asset_card_depreciation_short">折</string>
+    <string name="asset_card_depreciation_full">已折</string>
+    <string name="asset_clear_subtitle">记录物品当前状态与日期，便于后续追溯</string>
+    <string name="asset_clear_confirm">确认清出</string>
+    <string name="asset_clear_reason_placeholder">可填写具体原因</string>
     <string name="asset_clear_type_retire">退役</string>
     <string name="asset_clear_type_lost">丢失</string>
     <string name="asset_clear_type_sell">出售</string>
@@ -1012,6 +1061,7 @@
     <string name="asset_lost_reason_hint">丢失原因（可选）</string>
     <string name="asset_remark_hint">备注（可选）</string>
     <string name="asset_sell_price">出售价格</string>
+    <string name="asset_sell_channel_short">渠道（可选）</string>
     <string name="asset_sell_channel_hint">出售渠道（可选）</string>
     <string name="asset_dialog_delete_title">删除物品</string>
     <string name="asset_dialog_delete_confirm">确定要删除「%s」吗？删除后可在回收站中恢复。</string>
@@ -1020,16 +1070,11 @@
     <!-- Add Asset Screen -->
     <string name="asset_add_title">添加物品</string>
     <string name="asset_edit_title">编辑物品</string>
-    <string name="asset_image_section">物品图片</string>
-    <string name="asset_image_hint">首图按 1:1 裁切，附件图可用原比例</string>
-    <string name="asset_first_image">首图</string>
     <string name="asset_extra_image">附件</string>
-    <string name="asset_input_name_hint">输入物品名称</string>
+    <string name="asset_input_name_hint">输入物品名称（如：索尼降噪耳机）</string>
     <string name="asset_custom_acquisition">自定义获取方式</string>
     <string name="asset_valuation_optional">估值（可选）</string>
     <string name="asset_custom_location_hint">输入自定义位置</string>
-    <string name="asset_warranty_date">保修日期</string>
-    <string name="asset_select_warranty_date">选择日期</string>
     <string name="asset_add_remark_hint">添加备注信息...</string>
     <string name="asset_add_button">添加物品</string>
     <string name="asset_purchase_channel_hint">如：京东、淘宝、线下门店</string>
@@ -1103,6 +1148,13 @@
     </plurals>
     <string name="notification_subscription_title">订阅扣费提醒</string>
     <string name="notification_subscription_message">「%1$s」今日扣费 %2$s</string>
+    <string name="notification_upkeep_title">更换周期提醒</string>
+    <string name="notification_upkeep_due">「%1$s」今天到了更换周期</string>
+    <!-- 计数文案：数量为 1 时英文用单数，故用 plurals。 -->
+    <plurals name="notification_upkeep_overdue_days">
+        <item quantity="one">「%1$s」的更换周期已过 %2$d 天</item>
+        <item quantity="other">「%1$s」的更换周期已过 %2$d 天</item>
+    </plurals>
     <!-- Notification Channels -->
     <!-- About Screen -->
     <string name="about_title">关于</string>
@@ -1146,7 +1198,7 @@
     <string name="onboarding_vault_f3">字段级 AES-256-GCM 加密</string>
     <string name="onboarding_safety_title">开始前，这几件事请务必知悉</string>
     <string name="onboarding_local_title">数据只存在你的手机上</string>
-    <string name="onboarding_local_body">全程不联网、不收集、不上传，应用未声明网络权限。</string>
+    <string name="onboarding_local_body">数据只存本机、不上传；仅在汇率更新与版本检查时联网，可在设置中关闭。</string>
     <string name="onboarding_pin_title">密码忘记就无法找回</string>
     <string name="onboarding_pin_body">它只保护密码本；加密备份用的是你另外设置的备份密码。两者都只存在本机，请务必牢记。</string>
     <string name="onboarding_uninstall_title">卸载或清除数据会全部丢失</string>
@@ -1375,7 +1427,7 @@
     <string name="budget_modify">修改预算</string>
     <string name="budget_set">设置预算</string>
     <string name="budget_tips">预算小贴士</string>
-    <string name="budget_tips_content">① 按收入规划生活支出预算\n② 预留一部分作为应急资金\n③ 用掉设定的提醒比例时会收到提醒</string>
+    <string name="budget_tips_content">① 按收入规划生活支出预算\n② 预留一部分作为应急资金\n③ 用掉设定的提醒比例时会收到提醒\n④ 预算额度会按周期自动沿用，新的一期从零开始计算</string>
     <!-- Report -->
     <string name="report_title">统计</string>
     <string name="report_previous">上一期</string>
@@ -1413,10 +1465,13 @@
     <string name="account_book_set_default">设为默认</string>
     <string name="account_book_edit">编辑账本</string>
     <string name="account_book_new">新建账本</string>
+    <string name="account_book_untitled">未命名账本</string>
     <string name="account_book_select_type">选择账本类型</string>
     <string name="account_book_custom">自定义账本</string>
     <string name="account_book_name">名称</string>
+    <string name="account_book_name_placeholder">例如：装修、旅行</string>
     <string name="account_book_desc">描述</string>
+    <string name="account_book_desc_hint">写点说明（选填）</string>
     <string name="account_book_icon">图标</string>
     <string name="account_book_color">颜色</string>
     <string name="account_book_back_to_template">← 返回模板选择</string>
@@ -1484,15 +1539,10 @@
     <string name="payment_bank_transfer">银行转账</string>
     <string name="payment_other">其他</string>
     <!-- Wallet Screen -->
-    <string name="wallet_title">账户管理</string>
-    <string name="wallet_add">添加账户</string>
-    <string name="wallet_total_assets">总资产</string>
-    <!-- 计数文案：数量为 1 时英文要用单数（%d items → 1 item），故用 plurals。 -->
-    <plurals name="wallet_count_format">
-        <item quantity="other">%d 个账户</item>
-    </plurals>
+        <string name="wallet_add">添加账户</string>
+    <string name="wallet_total_assets">总资产（净资产）</string>
     <string name="wallet_empty">暂无账户</string>
-    <string name="wallet_empty_hint">点击右下角按钮添加账户</string>
+    <string name="wallet_empty_hint">点击右上角按钮添加账户</string>
     <string name="wallet_delete_title">删除账户</string>
     <string name="wallet_delete_confirm">确定要删除「%s」吗？账户删除后无法恢复；该账户下的账单会移入回收站，可随时恢复。</string>
     <string name="wallet_edit">编辑账户</string>
@@ -1502,18 +1552,13 @@
     <string name="wallet_card_last_four">卡号后四位</string>
     <string name="wallet_balance">余额</string>
     <string name="wallet_icon">图标</string>
-    <string name="wallet_color">颜色</string>
-    <string name="wallet_name_required">请输入账户名称</string>
-    <string name="wallet_basic_info">基本信息</string>
-    <string name="wallet_appearance">外观</string>
-    <string name="wallet_current_balance">当前余额</string>
+<string name="wallet_name_required">请输入账户名称</string>
+<string name="wallet_current_balance">当前余额</string>
     <string name="wallet_initial_balance">初始余额</string>
     <!-- 信用卡钱包（issue #51）：余额字段存「欠款」，正数 = 欠钱 -->
     <string name="wallet_credit_debt_label">信用卡欠款</string>
-    <string name="wallet_debt_label">欠款</string>
     <string name="wallet_initial_debt">欠款金额</string>
     <string name="wallet_current_debt">当前欠款</string>
-    <string name="wallet_card_number">卡号</string>
     <string name="wallet_balance_invalid">请输入有效数字</string>
     <string name="wallet_balance_negative">金额不能为负数</string>
     <!-- Category Screen -->
@@ -1545,6 +1590,8 @@
     <string name="recycle_bin_clear">清空</string>
     <string name="recycle_bin_empty">回收站为空</string>
     <string name="recycle_bin_empty_hint">删除的记录将在这里显示，30天后自动清除</string>
+    <string name="recycle_bin_summary">共 %1$d 项可恢复</string>
+    <string name="recycle_bin_deleted_at">删除于 %1$s</string>
     <string name="recycle_bin_restore">恢复</string>
     <string name="recycle_tab_assets">物品</string>
     <string name="recycle_tab_bills">账单</string>
@@ -1593,7 +1640,6 @@
     <string name="backup_restore_from_file">从文件恢复</string>
     <string name="backup_restore_from_file_desc">支持加密或明文的备份包；恢复前当前数据会自动留存一份快照</string>
     <string name="backup_file_not_package">不是备份文件；CSV 数据请在「导出与导入」页导入</string>
-    <string name="backup_restoring">正在恢复数据…</string>
     <string name="backup_restore_confirm">恢复会用这份备份替换当前数据。恢复前会自动保存一份本机快照，可再恢复回来。</string>
     <string name="backup_restore">恢复</string>
 
@@ -1708,30 +1754,66 @@
     <string name="life_card_today">今天</string>
     <string name="life_card_elapsed_today">就是今天</string>
     <string name="life_weekly_calendar_month_header">%1$d年%2$d月</string>
+    <string name="life_board_agenda_date_full">%1$d月%2$d日</string>
+    <string name="life_calendar_close_picker">收起</string>
+    <string name="life_calendar_month_label">%1$d月</string>
+    <string name="life_calendar_next_year">下一年</string>
+    <string name="life_calendar_pick_month">选择年月</string>
+    <string name="life_calendar_prev_year">上一年</string>
+    <string name="life_calendar_year_label">%1$d年</string>
+    <string name="life_calendar_year_range">%1$d – %2$d</string>
+    <string name="life_home_agenda_all_done">今天全部完成</string>
+    <string name="life_home_agenda_count">今天 %1$d 件事</string>
+    <string name="life_home_agenda_more">还有 %1$d 条</string>
+    <string name="life_home_agenda_on">当日安排</string>
+    <string name="life_home_calendar_open">打开月历</string>
+    <string name="life_home_cat_growth">成长</string>
+    <string name="life_home_cat_growth_sub">打卡·专注</string>
+    <string name="life_home_cat_plan_sub">待办·旅行</string>
+    <string name="life_home_cat_record_sub">日记·心情</string>
+    <string name="life_home_cat_time_sub">倒计时·纪念日</string>
+    <string name="life_home_manage">生活管理</string>
+    <string name="life_home_recent">最近记录</string>
+    <string name="life_full_all_records">全部记录</string>
+    <string name="life_full_todo_entry">还有 %1$d 条待安排</string>
+    <string name="life_full_all_records_total">全部 %1$d 条记录</string>
+    <string name="life_home_recent_empty">还没有记录</string>
+    <string name="life_home_recent_empty_hint">点右下角「新建」记一笔</string>
+    <string name="life_home_today_badge">今天</string>
+    <!-- 每年重复（生日/纪念日）倒计时胶囊：0 天说「今天」，其余「N 天后」。三处卡片共用。 -->
+    <string name="life_yearly_today">今天</string>
+    <plurals name="life_yearly_in_days">
+        <item quantity="other">%1$d 天后</item>
+    </plurals>
+    <string name="life_home_view_all">查看全部</string>
     <string name="life_calendar_view_week">周</string>
     <string name="life_calendar_view_month">月</string>
     <string name="life_calendar_toggle_week">切换为周视图</string>
     <string name="life_calendar_toggle_month">切换为月视图</string>
     <string name="life_home_stats">统计</string>
-    <string name="life_home_today_board">今日看板</string>
-    <string name="life_home_board_selected">%1$d月%2$d日看板</string>
+    <string tools:ignore="PluralsCandidate" name="life_home_overview_today">今天有 %1$d 项安排</string>
+    <string tools:ignore="PluralsCandidate" name="life_home_overview_on_day">这天有 %1$d 项安排</string>
+    <string name="life_home_all_done">全部完成</string>
+    <string name="life_home_not_started">未开始</string>
+    <string name="life_home_overdue_handle">立即处理</string>
+    <string name="life_home_life_events">生活事件</string>
+    <string name="life_home_back_today">回到今天</string>
+    <string name="life_calendar_select_date">选择日期</string>
+    <string name="life_calendar_tab_this_month">本月</string>
+    <string name="life_calendar_tab_near_three">近三月</string>
+    <string name="life_calendar_tab_this_year">今年</string>
+    <string name="life_calendar_tab_custom">自定义</string>
+    <string name="life_calendar_confirm">确定</string>
+    <string name="life_calendar_back_today">返回今天</string>
     <string name="life_board_agenda_today">今日安排</string>
     <string name="life_board_agenda_on">安排</string>
     <string name="life_board_agenda_date">%1$d月%2$d日 %3$s</string>
     <string tools:ignore="PluralsCandidate" name="life_board_agenda_progress">已完成 %1$d/%2$d</string>
-    <string name="life_board_all_done_title">全部完成 🎉</string>
-    <string tools:ignore="PluralsCandidate" name="life_board_all_done_hint">这一天共有 %1$d 件安排，都完成了</string>
-    <string name="life_board_all_done_view">查看这 %1$d 件</string>
-    <string name="life_board_tomorrow_with">明天 %1$d 件 · %2$s</string>
-    <string name="life_board_tomorrow_none">明天暂无安排 · %1$s</string>
     <string name="life_board_empty">这一天暂无安排</string>
     <string name="life_board_empty_hint">去模板里新增一条安排吧</string>
-    <string name="life_home_today_count">今日 %1$d 件</string>
     <string name="life_home_todo">待安排</string>
     <string tools:ignore="PluralsCandidate" name="life_home_todo_total">全部 %1$d</string>
     <string name="life_home_todo_empty">暂无待安排</string>
-    <string name="life_home_todo_empty_hint">有想法先记下，之后再排期</string>
-    <string name="life_home_todo_view_all_brief">查看全部 %1$d 条</string>
     <string name="life_item_toggle_complete">切换完成状态</string>
     <string name="life_card_days_unit">天</string>
     <!-- Life Stats -->
@@ -1745,16 +1827,20 @@
     <string name="life_stats_compare_title">与上期对比</string>
     <string name="life_stats_records">记录条数</string>
     <string name="life_stats_records_count">%1$d 条</string>
+    <string name="life_stats_field_section">字段统计</string>
+    <string name="life_stats_field_avg_count">均值 %1$s · 记录 %2$d 次</string>
+    <string name="life_stats_field_count">记录 %1$d 次</string>
     <!-- 计数文案：数量为 1 时英文用单数，故用 plurals。 -->
     <plurals name="life_stats_days">
-        <item quantity="one">None</item>
+        <item quantity="one">%1$d 天</item>
         <item quantity="other">%1$d 天</item>
     </plurals>
     <string name="life_stats_percent">%1$d%%</string>
     <!-- Life Category Detail -->
+    <string name="life_category_detail_truncated">仅显示最近 200 条</string>
     <!-- 计数文案：数量为 1 时英文用单数，故用 plurals。 -->
     <plurals name="life_category_detail_count">
-        <item quantity="one">None</item>
+        <item quantity="one">%1$d 条</item>
         <item quantity="other">%1$d 条</item>
     </plurals>
     <string tools:ignore="PluralsCandidate" name="life_category_detail_week_new">本周 +%1$d</string>
@@ -1771,7 +1857,6 @@
     <string name="life_quick_action_reopen">标记为未完成</string>
     <string name="life_quick_action_reschedule">推迟到今天</string>
     <string name="life_quick_action_delete">删除</string>
-    <string name="life_category_filter_all">全部</string>
     <string name="life_category_pick_template">选择模板</string>
     <string name="life_category_new_item">新建条目</string>
     <!-- Life Template Field Labels -->
@@ -1808,7 +1893,10 @@
     <string name="cat_custom_detail_desc">自定义分类 — 可编辑、可删除</string>
     <string name="cat_edit_preset_title">编辑预设分类</string>
     <string name="cat_edit_preset_desc">「%s」是预设分类，图标固定不可更改</string>
+    <string name="cat_name_placeholder">例如：咖啡、宠物</string>
+    <string name="category_source_label">来源</string>
     <string name="cat_field_name">分类名称</string>
+    <string name="cat_untitled">未命名分类</string>
     <string name="cat_field_color">颜色</string>
     <string name="cat_field_icon">图标</string>
     <string name="cat_reset_default">重置默认</string>
@@ -1820,20 +1908,32 @@
     <string name="cat_save">保存</string>
     <string name="transfer_from_required">请选择转出账户</string>
     <string name="transfer_to_required">请选择转入账户</string>
+    <string name="bill_error_transfer_same_wallet">转出和转入不能是同一个账户</string>
     <string name="budget_invalid_amount">请输入有效金额</string>
     <!-- 预算 v21：周期 / 范围 / 通知 -->
     <string name="budget_period_week">本周</string>
     <string name="budget_period_month">本月</string>
     <string name="budget_period_year">本年</string>
+    <string name="budget_period_each_week">每周</string>
+    <string name="budget_period_each_month">每月</string>
+    <string name="budget_period_each_year">每年</string>
     <string name="budget_label_total">%1$s总预算</string>
     <string name="budget_label_category">%1$s「%2$s」预算</string>
     <string name="budget_label_book">%1$s「%2$s」预算</string>
     <string name="budget_label_book_missing">某账本</string>
-    <string name="budget_alert_label_used">%1$s · 已用</string>
-    <string name="budget_alert_label_over">%1$s · 已超支</string>
-    <string name="budget_alert_label_over_masked">%1$s · 已超支</string>
-    <string name="budget_alert_amounts">¥%1$.2f / ¥%2$.2f</string>
-    <string name="budget_card_action">预算管理</string>
+    <string name="budget_card_percent">%1$d%%</string>
+    <string name="budget_card_used_percent">已用 %1$d%%</string>
+    <string name="budget_card_spent_label">已支出</string>
+    <string name="budget_card_limit_label">预算</string>
+    <string name="budget_card_used_label">已使用</string>
+    <string name="budget_card_remaining_amount">剩余 %1$s</string>
+    <string name="budget_card_over_amount">超出 %1$s</string>
+    <string name="budget_card_trend_none">%1$s —</string>
+    <string name="budget_card_trend_prefix_week">较上周同期</string>
+    <string name="budget_card_trend_prefix_month">较上月同期</string>
+    <string name="budget_card_trend_prefix_year">较去年同期</string>
+    <string name="budget_card_days_left">剩 %1$d 天</string>
+    <string name="budget_card_action">管理</string>
     <string name="budget_section_category">分类预算</string>
     <string name="budget_section_book">账本预算</string>
     <string name="budget_add">添加</string>
@@ -1892,6 +1992,8 @@
     <string name="life_template_field_disabled">已停用</string>
     <string name="life_template_field_disable">停用字段</string>
     <string name="life_template_field_disable_hint">已有记录在用——不能删除，只能停用</string>
+    <string name="life_template_field_enable">启用字段</string>
+    <string name="life_template_field_enable_hint">恢复填写与展示（各展示出口需重新打开）</string>
     <string name="life_template_field_delete">删除字段</string>
     <string name="life_template_field_delete_hint">从未有过数据的字段才能删</string>
     <string name="life_template_field_locked">内置模板的字段 key 与类型不可改</string>
@@ -2069,6 +2171,17 @@
     <string name="vault_settings_card_identity_username">用户名优先</string>
     <string name="vault_avatar_remove">移除头像</string>
     <string name="vault_avatar_hint">点击上传头像</string>
+    <string name="account_book_overview">账本总览</string>
+    <string name="account_book_default_label">默认账本</string>
+    <string name="account_book_total_count">%1$d 个账本</string>
+    <string name="account_book_hidden_count">%1$d 个已隐藏</string>
+    <string name="account_book_summary_count">%1$d 个账本 · 默认 %2$s</string>
+    <string name="account_book_chip_demo">示例</string>
+    <string name="account_book_chip_hidden">已隐藏</string>
+    <string name="account_book_created_at">创建时间</string>
+    <string name="account_book_show">在列表中显示</string>
+    <string name="account_book_hide">在列表中隐藏</string>
+    <string name="account_book_custom_hint">自己命名与配色</string>
     <string name="account_book_all_desc">汇总所有账本数据</string>
     <string name="account_book_all_name">全账本</string>
     <string name="account_book_daily_desc">记录日常生活开支</string>
@@ -2100,6 +2213,13 @@
     <string tools:ignore="UnusedResources" name="date_format_display_year">yyyy/MM/dd</string>
     <string name="date_weekday_short_fri">周五</string>
     <string name="date_weekday_short_mon">周一</string>
+    <string name="life_cal_weekday_mon">一</string>
+    <string name="life_cal_weekday_tue">二</string>
+    <string name="life_cal_weekday_wed">三</string>
+    <string name="life_cal_weekday_thu">四</string>
+    <string name="life_cal_weekday_fri">五</string>
+    <string name="life_cal_weekday_sat">六</string>
+    <string name="life_cal_weekday_sun">日</string>
     <string name="date_weekday_short_sat">周六</string>
     <string name="date_weekday_short_sun">周日</string>
     <string name="date_weekday_short_thu">周四</string>
@@ -2130,7 +2250,7 @@
     <string name="settings_icon_cyan_white">青白</string>
     <string name="settings_icon_white_black">白黑</string>
     <string name="settings_icon_black_white">黑白</string>
-    <string name="settings_icon_green_white">绿白</string>
+    <string name="settings_icon_white_cyan">白青</string>
     <string name="settings_icon_confirm_title">切换应用图标</string>
     <string name="settings_icon_confirm_text">切换后应用将退出，桌面图标将更新。</string>
     <!-- Theme Colors -->
@@ -2153,7 +2273,6 @@
     <string name="wallpaper_custom_color">自定义颜色</string>
     <string name="wallpaper_blur">模糊度</string>
     <string name="wallpaper_opacity">透明度</string>
-    <string name="wallpaper_load_failed">壁纸加载失败，请重试</string>
     <string name="wallpaper_done">完成</string>
     <string name="wallpaper_preset">预设</string>
     <string name="wallpaper_from_gallery">从相册选择</string>
@@ -2174,7 +2293,6 @@
     <string name="data_clear_done">已清除</string>
     <string name="data_clear_running">正在清除</string>
     <string name="data_clear_running_detail">删除中，请稍候</string>
-    <string name="backup_restoring_block_hint">恢复期间不能操作应用，完成后将自动重启</string>
     <string name="settings_data_transfer">备份与迁移</string>
     <string name="backup_location">备份位置</string>
     <string name="backup_location_desc">「立即备份」与自动备份的保存位置；本机随卸载消失，要换机请选文件夹</string>
@@ -2204,7 +2322,7 @@
     <string name="about_group_copy">复制群号</string>
     <string name="about_group_open">在 QQ 中打开</string>
     <string name="about_group_open_failed">未检测到 QQ，群号已复制，可手动添加</string>
-    <string name="about_privacy_desc">数据如何被保护：纯本地、无网络权限</string>
+    <string name="about_privacy_desc">数据只存本机、不上传；仅汇率与版本检查联网</string>
     <string name="about_license_desc">本应用依赖的开源组件清单</string>
     <string name="about_open_source_note">掌记是基于 GPL-3.0 协议的开源软件，感谢所有开源贡献者。</string>
     <string name="wallet_default_set">已设为默认钱包</string>
@@ -2253,9 +2371,7 @@
     <string name="life_template_field_ref_empty">模板里还没有可选的字段，先加一个数值或日期字段</string>
     <string name="life_tpl_last_today">上次记录：今天</string>
     <string tools:ignore="PluralsCandidate" name="life_tpl_last_days">上次记录：%1$d 天前</string>
-    <string name="life_tpl_last_short_never">从未</string>
     <string name="life_tpl_last_short_today">今天</string>
-    <string name="life_tpl_last_short_days">%1$d 天前</string>
     <string name="life_tpl_search_hint">搜索模板</string>
     <string name="life_template_repeat_section">重复</string>
     <string name="life_template_repeat_yearly">每年重复</string>
@@ -2267,28 +2383,11 @@
     <string name="life_share_failed">生成分享图失败</string>
     <string name="life_share_footer">由 PalmNote 记录</string>
     <string name="life_template_advisory_contrast">卡片颜色对比度可能不足（建议更深一点）</string>
-    <string name="life_quick_add_hint">记一笔，如：明天下午3点 开会</string>
-    <string name="life_quick_add_send">添加</string>
-    <string name="life_quick_add_done">已添加：%1$s</string>
-    <string name="life_quick_add_demo_suffix">（演示模式开启中，关闭演示后可见）</string>
-    <string name="life_quick_add_close_demo">关闭演示</string>
-    <string name="life_quick_add_no_template">没有可用的「待办」模板，无法快捷添加</string>
-    <string name="life_quick_add_go_manage">去模板管理</string>
-    <string name="life_quick_add_undo">撤销</string>
-    <string name="life_quick_add_when_date">%1$d月%2$d日</string>
-    <!-- 紧凑胶囊右端的计数（三张平分一屏宽，放不下长文案；英文见 values-en：那边只给数字）。 -->
-    <string name="life_home_chip_today">今日 %1$d</string>
-    <string name="life_home_overdue_reschedule_all">全部推迟</string>
-    <string tools:ignore="PluralsCandidate" name="life_board_completed_collapsed">▸ 已完成 %1$d 件</string>
-    <string tools:ignore="PluralsCandidate" name="life_board_completed_expanded">▾ 已完成 %1$d 件</string>
-    <string name="life_on_this_day_brief">🕰 那年今天 · %1$d 条 ▸</string>
-    <string name="life_unsched_schedule">排期</string>
     <string name="life_review_mode_month">上月</string>
     <string name="life_review_mode_year">去年</string>
     <string name="life_review_share">分享回顾图</string>
     <string name="life_review_shared">已生成回顾图，选择分享目标</string>
     <string name="life_review_share_failed">生成回顾图失败</string>
-    <string name="life_on_this_day">那年今天</string>
     <string name="life_review_title">月度回顾</string>
     <string name="life_review_month">%1$d 年 %2$d 月</string>
     <string name="life_review_records">条记录</string>
@@ -2324,8 +2423,35 @@
     <string name="life_reminder_kind_anniversary_hint">每年临近纪念日时提醒</string>
     <string name="life_reminder_kind_subscription">订阅扣费</string>
     <string name="life_reminder_kind_subscription_hint">扣费日当天提醒（按扣费周期防重复）</string>
+    <string name="life_reminder_kind_upkeep">更换周期</string>
+    <string name="life_reminder_kind_upkeep_hint">到期与过期后提醒，同周期只提醒一次</string>
     <string name="life_record_edit_title">编辑记录</string>
     <string name="life_record_new_title">新建记录</string>
+    <string name="life_birthday_add_person">添加联系人</string>
+    <string name="life_birthday_pick_date">选择日期</string>
+    <string name="life_birthday_remind_me">提醒我</string>
+    <string name="life_birthday_advance_label">提前 %1$s 天</string>
+    <string name="life_birthday_advance_default">当天提醒</string>
+    <string name="life_birthday_advance_title">提前提醒</string>
+    <string name="life_birthday_advance_unit">天</string>
+    <string name="life_birthday_change_time">修改提醒时间</string>
+    <string name="life_birthday_change_time_caption">所有生活提醒统一在此时刻发出，改的是全局提醒时间</string>
+    <string name="life_birthday_relation">关系</string>
+    <string name="life_birthday_relation_custom_hint">自定义关系…</string>
+    <string name="life_birthday_reminder_time_default">09:00</string>
+    <string name="life_birthday_more_info">更多信息</string>
+    <string name="life_birthday_gifts">礼物</string>
+    <string name="life_birthday_gift_pending_title">新礼物</string>
+    <string name="life_birthday_gift_pending_photos_hint">新礼物的配图，可与名字一起添加</string>
+    <string name="life_birthday_photos">生日照片</string>
+    <string name="life_birthday_photos_hint">记录生日当天的照片，最多 3 张</string>
+    <string name="life_birthday_lunar">农历重复</string>
+    <string name="life_birthday_note">备注</string>
+    <string name="life_birthday_note_hint">写点什么…</string>
+    <string name="life_birthday_avatar_title">头像</string>
+    <string name="life_birthday_change_avatar">更换头像</string>
+    <string name="life_birthday_remove_avatar">移除头像</string>
+    <string name="life_birthday_lunar_repeat">按农历每年重复</string>
     <string name="life_record_importing">正在导入…</string>
     <string name="life_record_today">今天</string>
     <string name="life_record_tomorrow">明天</string>
@@ -2337,16 +2463,13 @@
     <string name="life_detail_pages_left">剩余 %1$s 页</string>
     <string name="life_hero_remaining">%1$d 项待完成</string>
     <string name="life_hero_done_group">已完成 · %1$d</string>
-    <string name="life_dayread_title">%1$d月%2$d日</string>
-    <string tools:ignore="PluralsCandidate" name="life_dayread_count">这天记了 %1$d 条</string>
-    <string name="life_dayread_empty">这天还没有记录</string>
-    <string name="life_dayread_empty_hint">长按月历的其他格子，可以回看别的日子</string>
-    <string name="life_demo_badge">示例</string>
     <string name="life_template_untitled">未命名模板</string>
     <string name="life_record_error_template_not_found">模板未找到</string>
     <string name="life_record_error_read_file">无法读取文件</string>
     <string name="life_record_error_required">请填写「%1$s」</string>
+    <string name="life_record_error_invalid_field">「%1$s」的格式不正确</string>
     <string name="life_record_error_save_failed">保存失败</string>
+    <string name="life_template_load_config_error">字段配置损坏，无法编辑。为避免覆盖丢失，请先备份数据</string>
     <string tools:ignore="PluralsCandidate" name="life_record_track_imported">已导入 %1$d 个轨迹点</string>
     <string name="life_track_error_empty">文件中没有可用的轨迹点</string>
     <string name="life_track_error_unsupported_kml">不支持含外部图层或网络链接的 KML</string>
@@ -2358,6 +2481,7 @@
     <string name="life_stats_empty_title">还没有记录</string>
     <string name="life_stats_empty_hint">去生活页记一条，这里的图表就会开始生长</string>
     <string tools:ignore="PluralsCandidate" name="life_board_overdue_total">逾期 %1$d 条</string>
+    <string tools:ignore="PluralsCandidate" name="life_board_overdue_total_excluding">逾期 %1$d 条（不含所选日期）</string>
     <string tools:ignore="PluralsCandidate" name="life_route_board_desc">路线图，共 %1$d 个途经点</string>
     <!-- 模板编辑页 v1.41 重设计（分组内嵌式） -->
     <string tools:ignore="PluralsCandidate" name="life_template_edit_field_count">%1$d 个在用 · 共 %2$d 个</string>
@@ -2387,6 +2511,7 @@
     <string name="life_template_field_derived_missing">缺少配置</string>
     <string tools:ignore="PluralsCandidate" name="life_template_field_library_result">%1$d 种字段</string>
     <string tools:ignore="PluralsCandidate" name="life_template_field_group_title">%1$s · %2$d 种</string>
+    <string name="life_template_field_presets">常用预设</string>
     <string name="life_template_field_library_empty">没有匹配的字段</string>
     <string name="life_field_hint_number">任意数值，用于计数或统计</string>
     <string name="life_field_hint_currency">带货币符号的金额</string>
@@ -2416,6 +2541,7 @@
     <string name="life_field_hint_phone">电话号码</string>
     <string name="life_field_hint_checklist">一组可勾选的待办项</string>
     <string name="life_field_hint_table">可增删行的明细表</string>
+    <string name="life_field_hint_table_where">请到编辑页的字段设置里补「选项」列定义（格式：键:名目:类型）</string>
     <string name="life_field_hint_range">从一个值选到另一个值</string>
     <string name="life_field_hint_person">一个或多个联系人</string>
     <string name="life_field_hint_formula">由其他字段算出的值，只读；需写表达式（字段 key 与 + − × ÷）</string>
@@ -2467,4 +2593,398 @@
     <string name="widget_next_up_events_unit">个事件</string>
     <string name="widget_next_up_all_day">全天</string>
     <string name="widget_shortcut_next">接下来</string>
+    <!-- Update check -->
+    <string name="update_settings_title">检查更新</string>
+    <string name="update_settings_subtitle">检查 GitHub 上的新版本</string>
+    <string name="update_current_version">当前版本</string>
+    <string name="update_check_now">立即检查</string>
+    <string name="update_checking">正在检查…</string>
+    <string name="update_auto_check">自动检查更新</string>
+    <string name="update_auto_check_subtitle">按设定间隔检查 GitHub 最新正式版，发现新版本时弹窗提醒</string>
+    <string name="update_interval">检查间隔</string>
+    <string name="update_interval_daily">每天</string>
+    <string name="update_interval_weekly">每周</string>
+    <string name="update_interval_monthly">每月</string>
+    <string name="update_available_title">发现新版本 v%1$s</string>
+    <string name="update_download_install">下载并更新</string>
+    <string name="update_downloading">下载中 %1$d%%</string>
+    <string name="update_open_github">前往 GitHub 查看</string>
+    <string name="update_ignore_version">忽略此版本</string>
+    <string name="update_notes_empty">该版本没有提供更新说明</string>
+    <string name="update_info_note">更新包从 GitHub Release 下载并校验 SHA-256，由系统安装器确认覆盖安装；版本检查与下载只访问 GitHub Release。</string>
+    <string name="update_need_install_permission">请允许「安装未知应用」后，再点一次下载并更新</string>
+    <string name="update_download_done_opening">下载完成，正在打开系统安装器…</string>
+    <string name="update_ignored_version">已忽略 v%1$s</string>
+    <string name="update_ignored_version_row">已忽略的版本：v%1$s</string>
+    <string name="update_clear_ignored">清除</string>
+    <string name="update_notes_entry">更新日志</string>
+    <string name="update_notes_sheet_title">当前版本更新日志</string>
+    <string name="update_notes_missing">该版本暂无更新日志</string>
+    <string name="update_notes_open_history">查看完整版本历史</string>
+    <string name="update_already_latest">已是最新版本</string>
+    <string name="update_build_info">Build %1$d · 发布于 %2$s</string>
+    <string name="update_build_info_only">Build %1$d</string>
+    <string name="update_release_page">查看发布说明</string>
+    <string name="update_channel_github">GitHub Release</string>
+    <string name="update_copied_version">已复制版本信息</string>
+    <string name="update_copy_content_desc">复制版本信息</string>
+    <string name="update_next_check">下次检查：%1$s</string>
+    <string name="update_next_check_soon">启动应用时</string>
+    <string name="update_next_check_days">约 %1$d 天后</string>
+    <string name="update_trust_title">安全与隐私保障</string>
+    <string name="update_trust_details">校验详情</string>
+    <string name="update_trust_tag_sha">SHA-256 完整性校验</string>
+    <string name="update_trust_tag_installer">系统安装器覆盖安装</string>
+    <string name="update_trust_tag_privacy">不上传任何本地数据</string>
+    <string name="update_trust_dialog_title">更新安全与隐私说明</string>
+    <string name="update_trust_dialog_body_1">版本信息与安装包来自项目的官方 GitHub Release。</string>
+    <string name="update_trust_dialog_body_2">下载完成后计算 SHA-256 摘要并与 Release 清单比对。</string>
+    <string name="update_trust_dialog_body_3">校验通过后交由 Android 系统安装器确认覆盖安装。</string>
+    <string name="update_trust_dialog_body_4">检查与下载只发送标准 HTTPS 请求，不携带设备标识或本地数据。</string>
+    <string name="update_trust_dialog_confirm">我知道了</string>
+    <!-- Currency & exchange rates -->
+    <string name="currency_settings_title">币种与汇率</string>
+    <string name="currency_settings_subtitle">本位币与汇率表</string>
+    <string name="currency_base_title">本位币</string>
+    <string name="currency_base_desc">用于汇总、预算、报表与小组件</string>
+    <string name="currency_auto_update">自动更新汇率</string>
+    <string name="currency_update_now">立即更新</string>
+    <string name="currency_updating">正在更新…</string>
+    <string name="currency_import">导入汇率</string>
+    <string name="currency_never_updated">尚未更新</string>
+    <string name="currency_rate_hint">1 %1$s 折合多少 %2$s</string>
+    <string name="currency_edit_success">已保存</string>
+    <string name="currency_import_success">已导入 %1$d 条汇率</string>
+    <string name="currency_update_success">已更新 %1$d 条汇率</string>
+    <string name="currency_select_base_title">选择本位币</string>
+    <string name="currency_base_badge">本位币</string>
+    <string name="currency_last_synced_at">上次 %1$s</string>
+    <string name="currency_synced_count">已同步 %1$d 条</string>
+    <string name="currency_rate_attribution">汇率数据由 ExchangeRate-API 提供（Rates By Exchange Rate API）</string>
+    <string name="currency_rates_section">汇率表 · 基准 %1$s</string>
+    <string name="currency_rates_toggle_hint">点击切换正反向</string>
+    <string name="currency_search_hint">搜索币种代码或名称</string>
+    <string name="currency_filter_all">全部</string>
+    <string name="currency_filter_synced">已同步</string>
+    <string name="currency_filter_manual">手动</string>
+    <string name="currency_filter_missing">未设置</string>
+    <string name="currency_filter_label">%1$s %2$d</string>
+    <string name="currency_rates_no_match">没有匹配的币种</string>
+    <string name="currency_manual_rate_title">手动设置汇率</string>
+    <string name="currency_source_missing">未设置</string>
+    <string name="currency_rate_reverse">1 %1$s ≈ %2$s</string>
+    <string name="currency_tap_to_set">点击设置汇率</string>
+    <!-- Multi-currency bill entry -->
+    <string name="bill_currency">币种</string>
+    <string name="bill_currency_picker_title">选择消费币种</string>
+    <string name="bill_account_amount">账户扣款</string>
+    <string name="bill_rate_to_wallet">1 %1$s = ? %2$s</string>
+    <string name="bill_rate_auto_hint">留空使用汇率表最新汇率</string>
+    <string name="bill_rate_input_hint">输入汇率</string>
+    <string name="bill_base_amount_preview">计入报表：%1$s</string>
+    <string name="bill_missing_rate">缺少 %1$s → %2$s 汇率，请到「设置 → 币种与汇率」补充或更新</string>
+    <string name="bill_missing_transfer_rate">缺少 %1$s → %2$s 汇率；可手动填写到账金额，或到「设置 → 币种与汇率」补充</string>
+    <string name="bill_error_transfer_to_amount">请填写到账金额</string>
+    <string name="bill_to_amount">到账金额</string>
+    <string name="bill_rate_missing_short">缺少汇率</string>
+    <string name="bill_go_currency_settings">去补充汇率</string>
+    <string name="bill_same_currency">与原币相同</string>
+    <string name="bill_wallet_currency_diff">消费币种 %1$s ≠ 账户币种 %2$s</string>
+    <string name="bill_transfer_rate_hint">1 %1$s ≈ %2$s %3$s</string>
+    <string name="bill_manual_rate_note">账户扣款与报表金额按此汇率折算</string>
+    <string name="bill_wallet_amount_detail">账户扣款</string>
+    <string name="bill_to_wallet_amount_detail">到账金额</string>
+    <string name="bill_base_amount_detail">计入报表</string>
+    <string name="bill_rate_snapshot">汇率快照</string>
+    <string name="wallet_currency">币种</string>
+    <string name="wallet_currency_locked">钱包币种创建后不可修改</string>
+    <string name="bill_rate_synced_hint">已同步当前汇率</string>
+    <string name="bill_rate_manual_hint">已手动修改汇率</string>
+    <string name="bill_rate_lock">防误触</string>
+    <string name="bill_transfer_auto_hint">按汇率自动折算，可手动修改</string>
+    <plurals name="report_foreign_bills_count">
+        <item quantity="other">含 %d 笔外币</item>
+    </plurals>
+    <string name="bill_rate_hint_auto">当前为汇率表最新汇率，自动更新已开启，会自动更新到最新</string>
+    <string name="bill_rate_hint_off">当前为汇率表最新汇率，自动更新已关闭，建议先更新到最新汇率</string>
+    <string name="bill_rate_go_update">去更新汇率</string>
+    <string name="currency_settings_item_subtitle">自动更新、手动导入与编辑</string>
+    <string name="wallet_manage">管理</string>
+    <string name="wallet_select">选择账户</string>
+    <string name="wallet_select_from">选择转出账户</string>
+    <string name="wallet_select_to">选择转入账户</string>
+<string name="wallet_view_stack">堆叠</string>
+    <string name="wallet_view_grid">平铺</string>
+    <string name="wallet_view_list">列表</string>
+    <string name="wallet_group_daily">日常账户</string>
+    <string name="wallet_group_savings">储蓄账户</string>
+    <string name="wallet_group_investment">投资与信用</string>
+    <string name="wallet_group_add">＋ 新建分组</string>
+    <string name="wallet_group_dialog_title">新建分组</string>
+    <string name="wallet_group_name_hint">分组名称</string>
+    <string name="wallet_group_name_invalid">分组名称不能以 @ 开头，也不能使用保留名称</string>
+    <string name="wallet_group_count">%1$d 个账户</string>
+    <string name="wallet_group_title">账户分组</string>
+    <string name="wallet_usage_tag">用途标签（可多选）</string>
+    <string name="wallet_usage_tag_daily_payment">日常支付</string>
+    <string name="wallet_usage_tag_salary">工资卡</string>
+    <string name="wallet_usage_tag_life_reserve">生活备用</string>
+    <string name="wallet_usage_tag_investing">理财</string>
+    <string name="wallet_usage_tag_add_title">新建用途标签</string>
+    <string name="wallet_usage_tag_name_hint">标签名称</string>
+    <string name="wallet_usage_tag_placeholder">例如：日常支付 / 工资卡 / 理财</string>
+    <string name="wallet_new_card_preview">新卡预览</string>
+    <string name="wallet_main_card">主卡</string>
+    <string name="wallet_main_card_position">主卡 %1$d/%2$d</string>
+    <string name="wallet_card_position">%1$d/%2$d</string>
+    <string name="wallet_current_due">当前待还</string>
+    <string name="wallet_current_value">当前估值</string>
+    <string name="wallet_detail_title">账户详情</string>
+    <string name="wallet_credit_limit">信用额度</string>
+    <string name="wallet_credit_limit_placeholder">选填，留空表示暂不设置</string>
+    <string name="wallet_credit_limit_invalid">请输入有效金额</string>
+    <string name="wallet_billing_day">账单日</string>
+    <string name="wallet_repay_day">还款日</string>
+    <string name="wallet_day_of_month">每月 %1$d 日</string>
+    <string name="wallet_day_not_set">不设置</string>
+    <string name="wallet_day_pick_hint">选择每月的出账 / 还款日期（1–28 日）</string>
+    <string name="wallet_credit_section_title">信用与账期</string>
+    <string name="wallet_credit_available">可用额度</string>
+    <string name="wallet_credit_total">总额度</string>
+    <string name="wallet_credit_used">已用 %1$s</string>
+    <string name="wallet_credit_used_ratio">已用 %1$d%%</string>
+    <string name="wallet_credit_next_billing">下次账单日</string>
+    <string name="wallet_credit_next_repay">下次还款日</string>
+    <string name="wallet_credit_due_today">今天</string>
+    <string name="wallet_credit_due_tomorrow">明天</string>
+    <string name="wallet_credit_due_in_days">还有 %1$d 天</string>
+    <string name="wallet_credit_setup_title">设置信用额度与账期</string>
+    <string name="wallet_credit_setup_hint">填上信用额度、账单日和还款日，这里会显示可用额度与还款倒计时</string>
+    <string name="wallet_credit_go_set">去设置</string>
+    <string name="wallet_month_picker_title">选择月份</string>
+    <string name="wallet_month_prev_year">上一年</string>
+    <string name="wallet_month_next_year">下一年</string>
+    <string name="wallet_year_label">%1$d年</string>
+    <string name="wallet_month_reset">回到本月</string>
+    <string name="wallet_detail_accumulated">累计支出 %1$s · 累计收入 %2$s</string>
+    <string name="wallet_detail_initial_debt">初始欠款</string>
+    <string name="wallet_detail_status_disabled">已停用</string>
+    <string name="wallet_detail_month_title">月度收支</string>
+    <string name="wallet_detail_trend_title">近 6 个月支出</string>
+    <string name="wallet_detail_recent_bills">最近账单</string>
+    <string name="wallet_detail_view_all">全部 %1$d 笔</string>
+    <string name="wallet_detail_bills_empty">还没有账单记录</string>
+    <string name="wallet_detail_bills_empty_hint">记一笔后，这里会显示这个账户的近期流水</string>
+    <string name="wallet_detail_info_title">账户信息</string>
+    <string name="wallet_detail_info_type">账户类型</string>
+    <string name="wallet_detail_info_bank">所属银行</string>
+    <string name="wallet_detail_info_card">卡号</string>
+    <string name="wallet_detail_info_group">所属分组</string>
+    <string name="wallet_detail_info_currency">币种</string>
+    <string name="wallet_detail_info_note">用途标签</string>
+    <string name="wallet_detail_info_created">创建时间</string>
+    <string name="wallet_detail_adjust_title">调整余额</string>
+    <string name="wallet_detail_adjust_debt_title">调整欠款</string>
+    <string name="wallet_detail_adjust_new_balance">调整后余额</string>
+    <string name="wallet_detail_adjust_new_debt">调整后欠款</string>
+    <string name="wallet_detail_adjust_current">当前余额 %1$s</string>
+    <string name="wallet_detail_adjust_current_debt">当前欠款 %1$s</string>
+    <string name="wallet_detail_adjust_diff">较当前 %1$s</string>
+    <string name="wallet_bills_title">账户账单</string>
+    <string name="wallet_bills_count">共 %1$d 笔</string>
+    <string name="wallet_bills_month_header">%1$s年%2$s</string>
+    <string name="wallet_bills_month_summary">支出 %1$s · 收入 %2$s</string>
+    <string name="wallet_disable">停用账户</string>
+    <string name="wallet_card_tail_suffix">尾号 %1$s</string>
+    <string name="wallet_select_currency">选择币种</string>
+<string name="wallet_currency_search_hint">搜索币种代码或名称</string>
+    <string name="wallet_name_placeholder">例如：招商银行储蓄卡</string>
+    <string name="wallet_enabled">启用账户</string>
+    <string name="wallet_background_image">卡片背景</string>
+    <string name="wallet_background_image_hint">可选：选择一张图片作为账户卡片背景</string>
+    <string name="wallet_background_remove">移除背景图</string>
+    <string name="merchant_short_hint">商户名称</string>
+    <string name="location_short_hint">消费地点</string>
+        <string name="wallet_picker_search_hint">搜索账户名称或尾号</string>
+    <string name="wallet_picker_selected">已选</string>
+    <string name="wallet_picker_mode_stack">堆叠</string>
+    <string name="wallet_picker_mode_list">列表</string>
+    <string name="wallet_picker_stack_hint">共 %1$d 个账户 · 左右滑动切换 · 点击卡片确认</string>
+    <string name="wallet_picker_list_hint">共 %1$d 个账户 · 点击直接选择</string>
+    <string name="wallet_picker_result_count">找到 %1$d 个账户</string>
+    <string name="wallet_picker_no_result">没有匹配的账户</string>
+    <string name="bill_transfer_amount">转账金额</string>
+    <string name="bill_fee_free">手续费：免费</string>
+    <string name="bill_fee_custom">手续费：%1$s</string>
+    <string name="bill_fee_invalid_short">手续费：待完善</string>
+    <string name="bill_fee_dialog_title">手续费</string>
+    <string name="bill_fee_option_free">免手续费</string>
+    <string name="bill_fee_option_custom">自定义金额</string>
+    <string name="bill_fee_amount_label">手续费金额</string>
+    <string name="bill_fee_invalid">请输入正确的手续费金额</string>
+    <string name="bill_transfer_swap">交换转出转入账户</string>
+    <string name="bill_transfer_after_from_label">转出后余额：</string>
+    <string name="bill_transfer_after_to_label">对方到账：</string>
+    <string name="bill_more_transfer_sub">（备注、转账凭证、周期转账）</string>
+    <string name="bill_voucher_section">转账凭证</string>
+    <string name="bill_voucher_hint">添加转账回单或凭证截图，最多4张</string>
+    <string name="recurring_transfer_title">周期转账</string>
+    <string name="recurring_transfer_sub">开启后按周期自动转账</string>
+    <string name="recurring_transfer_sub_on">%1$s · 下次 %2$s</string>
+    <string name="recurring_transfer_desc">本期转账照常保存，之后按所选周期自动生成转账，并同步更新转出、转入账户余额。</string>
+    <string name="recurring_transfer_next_label">下次转账</string>
+    <string name="recurring_transfer_hint">跨币种按本次到账金额执行；转出账户余额不足时会暂停本次并提示。</string>
+    <string name="recurring_transfer_enable">开启周期转账</string>
+    <string name="recurring_transfer_save">保存</string>
+    <string name="recurring_freq_daily">每日</string>
+    <string name="recurring_freq_weekly">每周</string>
+    <string name="recurring_freq_monthly">每月</string>
+    <string name="recurring_freq_yearly">每年</string>
+    <string name="recurring_transfer_empty_title">暂无周期转账</string>
+    <string name="recurring_transfer_empty_hint">在转账页开启「周期转账」，之后会按周期自动记账</string>
+    <string name="recurring_transfer_next">下次：%1$s</string>
+    <string name="recurring_transfer_paused">已暂停</string>
+    <string name="recurring_transfer_error_insufficient">转出账户余额不足，本次待处理</string>
+    <string name="recurring_transfer_error_wallet">账户已停用或删除，规则已暂停</string>
+    <string name="recurring_transfer_skip">跳过本次</string>
+    <string name="recurring_transfer_edit">编辑规则</string>
+    <string name="recurring_transfer_delete">删除规则</string>
+    <string name="recurring_transfer_delete_confirm">删除后不再自动转账，已生成的账单不受影响。</string>
+    <string name="recurring_transfer_amount">转账金额</string>
+    <string name="recurring_transfer_to_amount">到账金额（%1$s）</string>
+    <string name="recurring_transfer_fee_label">手续费（%1$s）</string>
+    <string name="recurring_transfer_note">备注（可选）</string>
+    <string name="recurring_transfer_auto_tag">自动生成</string>
+    <string name="common_delete">删除</string>
+    <string name="bill_confirm_transfer">确认转账</string>
+    <string name="bill_confirm_transfer_with_amount">确认转账 · %1$s</string>
+    <string name="bill_save_with_amount">保存%1$s · %2$s</string>
+    <string name="bill_transfer_from_slot">从哪个账户转出</string>
+    <string name="bill_transfer_to_slot">到哪个账户转入</string>
+    <string name="bill_transfer_after_from">转出后余额：%1$s</string>
+    <string name="bill_transfer_after_to">转入后：%1$s</string>
+    <string name="bill_time">时间</string>
+    <string name="bill_more_info">更多信息</string>
+    <string name="bill_more_info_sub">（商家、地点、备注、图片等）</string>
+    <string name="bill_more_filled_count">已填写 %1$d 项</string>
+    <string name="bill_more_done">完成</string>
+    <string name="bill_note_optional">备注（选填）</string>
+    <string name="bill_voucher_count">凭证 %1$d/%2$d</string>
+    <string name="asset_acquisition_valuation">获取与估值</string>
+    <string name="asset_location_reminder">位置与提醒</string>
+    <string name="asset_tag_guarantee">标签化多保障</string>
+    <string name="asset_warranty_until">保修至 %1$s</string>
+    <string name="asset_warranty_add">添加保修</string>
+    <string name="asset_maintenance_every">每 %1$s 天维护</string>
+    <string name="asset_maintenance_add">添加维护</string>
+    <string name="asset_advanced_summary">高级选项：%1$s</string>
+    <string name="asset_advanced_summary_empty">品牌 / 成色 / 折旧率等</string>
+    <string name="asset_advanced_expand">展开</string>
+    <string name="asset_depreciation_summary">折旧 %1$s%%</string>
+    <string name="asset_more_images">更多图片</string>
+    <string name="asset_more_images_count">%1$d/%2$d</string>
+    <string name="asset_more_entry">更多信息</string>
+    <string name="asset_more_info">更多信息</string>
+    <string name="asset_more_section_cost">成本与保障</string>
+    <string name="asset_more_info_sub">（备注、物品信息、成本与保障等，选填）</string>
+        <string name="asset_more_filled_count">已填写 %1$d 项</string>
+    <string name="asset_optional_suffix">（选填）</string>
+    <string name="asset_description_optional">备注（选填）</string>
+    <string name="asset_meta_unset">未设置</string>
+    <string name="asset_channel_short_hint">如：京东</string>
+    <string name="asset_add_cover">添加首图</string>
+    <string name="asset_cover_ratio">1:1 · 点击添加</string>
+    <string name="asset_cover_hint">点击添加</string>
+    <string name="asset_cover_change">更换首图</string>
+    <string name="wallet_edit_card">编辑卡面</string>
+    <string name="wallet_set_default_account">设为默认账户</string>
+    <string name="wallet_distribution_investment">投资</string>
+    <string name="bill_calculator">计算器</string>
+    <string name="bill_calc_clear">清空</string>
+    <string name="bill_calc_backspace">退格</string>
+    <string name="bill_voucher">凭证</string>
+    <string name="asset_location_custom_add">＋自定义位置</string>
+    <string name="asset_location_custom">自定义</string>
+    <string name="asset_location_common">常用位置</string>
+    <string name="asset_shelf_life_method">记录方式</string>
+    <string name="wallet_preset_huabei">花呗</string>
+    <string name="wallet_preset_jiebei">借呗</string>
+    <string name="wallet_preset_jd_baitiao">京东白条</string>
+    <string name="wallet_preset_douyin_pay">抖音月付</string>
+    <string name="wallet_preset_meituan_pay">美团月付</string>
+    <string name="wallet_preset_stock">股票</string>
+    <string name="wallet_preset_fund">基金</string>
+    <string name="wallet_preset_meal_card">饭卡</string>
+    <string name="wallet_preset_transit_card">公交卡</string>
+    <string name="wallet_preset_member_card">会员卡</string>
+    <string name="wallet_preset_borrow_in">借入</string>
+    <string name="wallet_preset_lend_out">借出</string>
+    <string name="wallet_category_common">普通账户</string>
+    <string name="wallet_category_credit">信用账户</string>
+    <string name="wallet_category_investment">投资账户</string>
+    <string name="wallet_category_topup">充值账户</string>
+    <string name="wallet_category_other">其他</string>
+    <string name="wallet_category_payment">常用支付</string>
+    <string name="wallet_category_bank">银行</string>
+    <string name="wallet_category_general">通用图标</string>
+    <string name="wallet_preset_more">更多</string>
+    <string name="wallet_preset_more_title">选择账户类型</string>
+    <string name="wallet_preset_desc_cash">随身零钱与现金</string>
+    <string name="wallet_preset_desc_wechat">微信零钱 / 零钱通</string>
+    <string name="wallet_preset_desc_alipay">支付宝余额 / 余额宝</string>
+    <string name="wallet_preset_desc_debit_card">银行借记卡</string>
+    <string name="wallet_preset_desc_other">其他普通账户</string>
+    <string name="wallet_preset_desc_credit_card">银行信用卡</string>
+    <string name="wallet_preset_desc_huabei">花呗先消费后还</string>
+    <string name="wallet_preset_desc_jiebei">借呗现金额度</string>
+    <string name="wallet_preset_desc_jd_baitiao">京东先享后付</string>
+    <string name="wallet_preset_desc_douyin_pay">抖音先享后付</string>
+    <string name="wallet_preset_desc_meituan_pay">美团先享后付</string>
+    <string name="wallet_preset_desc_credit_other">其他信用账户</string>
+    <string name="wallet_preset_desc_stock">股票与证券账户</string>
+    <string name="wallet_preset_desc_fund">基金与理财持仓</string>
+    <string name="wallet_preset_desc_invest_other">其他投资账户</string>
+    <string name="wallet_preset_desc_meal_card">食堂饭卡余额</string>
+    <string name="wallet_preset_desc_transit_card">公交 / 地铁卡</string>
+    <string name="wallet_preset_desc_member_card">门店储值会员卡</string>
+    <string name="wallet_preset_desc_topup_other">其他储值充值卡</string>
+    <string name="wallet_preset_desc_borrow_in">借入的款项</string>
+    <string name="wallet_preset_desc_lend_out">借出的款项</string>
+    <string name="wallet_preset_customize">自定义</string>
+    <string name="wallet_preset_customize_title">自定义常用账户</string>
+    <string name="wallet_preset_customize_hint">选择最多 4 个显示在常用位置</string>
+    <string name="wallet_preset_customize_count">已选 %1$d/4</string>
+    <string name="wallet_preset_customize_reset">恢复默认</string>
+    <string name="wallet_preset_customize_max_hint">最多选择 4 个</string>
+    <string name="wallet_icon_cat_all">全部</string>
+    <string name="wallet_icon_cat_finance">金融</string>
+    <string name="wallet_icon_cat_life">生活</string>
+    <string name="wallet_icon_cat_travel">出行</string>
+    <string name="wallet_icon_cat_other">其他</string>
+    <string name="wallet_bank_boc">中国银行</string>
+    <string name="wallet_bank_icbc">工商银行</string>
+    <string name="wallet_bank_ccb">建设银行</string>
+    <string name="wallet_bank_abc">农业银行</string>
+    <string name="wallet_bank_bocom">交通银行</string>
+    <string name="wallet_bank_psbc">邮储银行</string>
+    <string name="wallet_bank_cmb">招商银行</string>
+    <string name="wallet_bank_citic">中信银行</string>
+    <string name="wallet_bank_spdb">浦发银行</string>
+    <string name="wallet_bank_cib">兴业银行</string>
+    <string name="wallet_bank_cmbc">民生银行</string>
+    <string name="wallet_bank_ceb">光大银行</string>
+    <string name="wallet_bank_pingan">平安银行</string>
+    <string name="wallet_bank_cgb">广发银行</string>
+    <string name="wallet_bank_huaxia">华夏银行</string>
+    <string name="wallet_change_icon">图标设置</string>
+    <string name="wallet_icon_upload">上传图片</string>
+    <string name="wallet_icon_change_upload">更换图片</string>
+    <string name="wallet_icon_remove">移除自定义图标</string>
+    <string name="wallet_icon_custom_label">自定义图标</string>
+    <string name="wallet_icon_color">图标颜色</string>
+    <string name="wallet_icon_color_original">品牌图标与自定义图片使用原色</string>
+    <string name="wallet_background_color">卡片背景颜色</string>
+    <string name="wallet_custom_image">自定义图片</string>
+    <string name="wallet_usage_tags_total">等%1$d项</string>
+    <string name="wallet_picker_group_all">全部</string>
 </resources>

@@ -1,4 +1,5 @@
 package com.palmnote.data.repository
+import android.content.Context
 import androidx.room.withTransaction
 import com.palmnote.data.db.AppDatabase
 import com.palmnote.data.db.FieldValueExtractor
@@ -19,8 +20,13 @@ import com.palmnote.domain.event.DomainEvent
 import com.palmnote.domain.event.EventBus
 import com.palmnote.domain.repository.LifeTemplateRepository
 import com.palmnote.domain.util.AppLogger
+import com.palmnote.ui.widget.WidgetUpdateHelper
 import com.palmnote.domain.util.BuiltinTemplates
 import com.palmnote.domain.util.DateUtils
+import com.palmnote.domain.util.cycleMonthsOf
+import com.palmnote.domain.util.UPKEEP_START_KEY
+import com.palmnote.domain.util.upkeepDueMillisOrNull
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -43,7 +49,9 @@ class LifeItemRepositoryImpl @Inject constructor(
     private val preferences: PreferencesManager,
     /** 存钱达标规则的事件源（见 [publishSavingDepositIfGrew]）。 */
     private val eventBus: EventBus,
-    private val recycleBinDao: LifeRecycleBinDao
+    private val recycleBinDao: LifeRecycleBinDao,
+    /** 仅用于回收复制进 filesDir/images 的图片（见 LifeImageFiles）。 */
+    @ApplicationContext private val appContext: Context
 ) : LifeItemRepository {
     private val permissiveJson = Json { ignoreUnknownKeys = true }
     override fun getAllItems(): Flow<List<LifeItem>> = dao.getAllItemsIncludingHidden()
@@ -57,7 +65,7 @@ class LifeItemRepositoryImpl @Inject constructor(
     override fun getActiveItemsByTemplate(
         templateId: Long,
         limit: Int
-    ): Flow<List<LifeItem>> = preferences.lifeDemoMode.flatMapLatest { demo ->
+    ): Flow<List<LifeItem>> = preferences.demoMode.flatMapLatest { demo ->
         dao.getVisibleActiveItemsByTemplate(templateId, demo, LIFE_DEMO_META, limit)
     }
     override fun getItemCountByTemplate(templateId: Long): Flow<Int> = dao.getVisibleItemCountByTemplate(templateId)
@@ -65,7 +73,7 @@ class LifeItemRepositoryImpl @Inject constructor(
     override suspend fun countItemsCreatedBetween(start: Long, end: Long): Int = dao.countItemsCreatedBetween(start, end)
     override suspend fun insertItem(item: LifeItem): Long = try {
         val (dueDate, dueTime) = mirrorExecutionColumns(item.templateId, item.fieldsData)
-        val resolvedDue = item.dueDate ?: dueDate ?: recordFallbackDueDate(item.templateId, item.createdAt)
+        val resolvedDue = resolveDueDate(item, dueDate)
         val id = appDatabase.withTransaction {
             val rowId = dao.insertItem(item.copy(dueDate = resolvedDue, dueTime = item.dueTime ?: dueTime))
             // 双写（§7.1）必须与主写入**同事务**：分开写的话，两次提交之间进程被杀
@@ -80,7 +88,7 @@ class LifeItemRepositoryImpl @Inject constructor(
     }
     override suspend fun updateItem(item: LifeItem) = try {
         val (dueDate, dueTime) = mirrorExecutionColumns(item.templateId, item.fieldsData)
-        val resolvedDue = item.dueDate ?: dueDate ?: recordFallbackDueDate(item.templateId, item.createdAt)
+        val resolvedDue = resolveDueDate(item, dueDate)
         appDatabase.withTransaction {
             dao.updateItem(
                 id = item.id,
@@ -123,6 +131,12 @@ class LifeItemRepositoryImpl @Inject constructor(
             syncFieldValues(id, templateId, fieldsData)
         }
         publishSavingDepositIfGrew(id, templateId, existing?.fieldsData, fieldsData)
+        // 桌面小组件刷新**下沉到咽喉**：± / 点值即改 / 明细表勾选 / 快捷编辑全部经过这里，
+        // 此前只有清单勾选刷了，进度与表格改完小组件仍显示旧值（用户会当成 bug）。
+        WidgetUpdateHelper.refreshTodoWidgets()
+        WidgetUpdateHelper.refreshSubscriptionWidgets()
+        WidgetUpdateHelper.refreshCounterWidgets()
+        WidgetUpdateHelper.refreshHabitWidgets()
     } catch (e: Exception) {
         AppLogger.e("LifeItemRepo", "updateFieldsData failed", e)
         throw e
@@ -194,7 +208,7 @@ class LifeItemRepositoryImpl @Inject constructor(
         val rows = mutableListOf<SubscriptionDueItem>()
         val items = dao.getActiveItemsByTemplateIds(
             tpls.map { it.id },
-            preferences.lifeDemoMode.first(),
+            preferences.demoMode.first(),
             LIFE_DEMO_META
         )
         for (item in items) {
@@ -218,6 +232,17 @@ class LifeItemRepositoryImpl @Inject constructor(
     }
 
     /**
+     * 写库时的到期日：周期维护（物品维护）**必须**用重算值。
+     *
+     * `item.dueDate` 是调用方带回的旧值 —— 用户编辑时改的是 `boughtAt`（更换日期），
+     * 带回来的 `dueDate` 仍是上一次的到期日。若照旧 `item.dueDate ?: 重算值` 优先，
+     * 换了滤芯首页还显示逾期（Worker 却按新 `boughtAt` 算，两边打架）。
+     */
+    private suspend fun resolveDueDate(item: LifeItem, mirroredDue: Long?): Long? =
+        if (upkeepDueMillisOrNull(item.fieldsData) != null) mirroredDue
+        else item.dueDate ?: mirroredDue ?: recordFallbackDueDate(item.templateId, item.createdAt)
+
+    /**
      * 按模板 fieldsConfig 中字段类型镜像:DATE/DATETIME 字段值(毫秒)→ dueDate,
      * TIME 字段值("HH:mm")→ dueTime(分钟)。fieldsData 仍是展示唯一信源,执行列仅作查询索引。
      */
@@ -235,7 +260,11 @@ class LifeItemRepositoryImpl @Inject constructor(
             // （生日/纪念日/订阅下次扣费/截止日）用表单创建的记录根本不上日历、不进今日、不算逾期。
             val dueDate = dateKey?.let { DateUtils.parseDateValueOrNull((obj[it] as? JsonPrimitive)?.content) }
             val dueTime = timeKey?.let { parseTimeValue((obj[it] as? JsonPrimitive)?.content) }
-            dueDate to dueTime
+            // 周期维护（物品维护）：`boughtAt` 是**起点**不是到期日，`dueDate` 要存
+            // 「更换日期 + 更换周期」，否则条目一买回来就因「日期在过去」被判逾期。
+            // 与 Worker 的 `plusDays(cycle)`、看板的 `effectiveDueMillis` 同一口径。
+            val upkeepDue = if (dateKey == UPKEEP_START_KEY) upkeepDueMillisOrNull(fieldsData) else null
+            (upkeepDue ?: dueDate) to dueTime
         } catch (_: Exception) {
             null to null
         }
@@ -288,11 +317,7 @@ class LifeItemRepositoryImpl @Inject constructor(
     private fun FieldType.isDateLike() = this == FieldType.DATE || this == FieldType.DATETIME
 
     private fun nextDueDate(billingDay: Int, cycle: String, lastBilled: Long?, today: LocalDate): LocalDate {
-        val cycleMonths = when (cycle) {
-            "yearly" -> 12L
-            "quarterly" -> 3L
-            else -> 1L
-        }
+        val cycleMonths = cycleMonthsOf(cycle)
         if (lastBilled != null) {
             // plusMonths 自动做月末钳制（1/31 + 1个月 = 2/28）
             val last = DateUtils.millisToLocalDate(lastBilled)
@@ -326,6 +351,11 @@ class LifeItemRepositoryImpl @Inject constructor(
             rows.forEach { fieldValueDao.deleteByItem(it.id) }
             dao.deleteItemCascade(id)
         }
+        // 删除后的小组件刷新同样下沉（此前散在 VM 层且 habit 常被漏掉，删打卡后桌面小组件不更新）。
+        WidgetUpdateHelper.refreshTodoWidgets()
+        WidgetUpdateHelper.refreshSubscriptionWidgets()
+        WidgetUpdateHelper.refreshCounterWidgets()
+        WidgetUpdateHelper.refreshHabitWidgets()
     } catch (e: Exception) {
         AppLogger.e("LifeItemRepo", "softDelete failed", e)
         throw e
@@ -353,10 +383,19 @@ class LifeItemRepositoryImpl @Inject constructor(
     }
 
     override suspend fun hardDeleteRecycled(binId: Long) = try {
+        var imagePaths: Set<String> = emptySet()
         appDatabase.withTransaction {
             val row = recycleBinDao.getById(binId) ?: return@withTransaction
+            // 彻底删除＝不可恢复：先把图片路径记下来，事务提交后再删文件。
+            // **必须按整组取**——deleteByOriginalId 删的是父 + 同批次子任务，
+            // 只读父行会让子任务的图片永久滞留（进回收站时不删：恢复后图片还要用）。
+            val group = listOf(row) + recycleBinDao.getChildrenOf(row.originalId, row.deletedAt)
+            imagePaths = LifeImageFiles.pathsIn(group.map { it.fieldsData })
             recycleBinDao.deleteByOriginalId(row.originalId, row.deletedAt)
+            // 彻底删除后修剪悬挂链接（指向/来自该记录的关联整条清除）
+            appDatabase.crossLinkDao().pruneDangling()
         }
+        LifeImageFiles.deleteAll(imagePaths, appContext.filesDir)
     } catch (e: Exception) {
         AppLogger.e("LifeItemRepo", "hardDeleteRecycled failed", e)
         throw e

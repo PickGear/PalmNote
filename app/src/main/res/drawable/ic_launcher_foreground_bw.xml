@@ -1,14 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  便签记号（splash_icon_*.xml 里的前景与此逐字相同）。
+
+  一条 path、5 个正向子路径，没有挖空层：
+  - 上白杠 y 8..12：上方两角圆角 4、下边平直；
+  - 下白杠 y 40..44：下方两角圆角 4、上边平直；
+  - 中间 3 条横杠（x 14..38 / 14..30 / 14..26，各 4 单位高）。
+
+  ⚠ 不要改回「整块圆角方块 + 挖空层」的写法。挖空层的边一旦与外层边重合，那里的白边
+  就是 0 宽，抗锯齿会把它画成一像素细线（桌面图标上就是「左右各有一条细线」）；
+  把挖空层横向扩到外层之外也不行 —— 非零环绕会把溢出部分本身填白，左右多出白边。
+  两条杠直接画，没有重合边，问题从根上不存在。
+
+  位置：图形画在 8..44（36 单位），translateX/Y = 28 ⟹ 画布上占 36..72，正好居中于
+  108 画布；启动器只显示中间 72 单位（18..90），故两侧余量各 18 单位。
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:translateX="27"
-        android:translateY="27">
+        android:translateX="28"
+        android:translateY="28">
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M12,8L40,8C42.2,8 44,9.8 44,12L44,40C44,42.2 42.2,44 40,44L12,44C9.8,44 8,42.2 8,40L8,12C8,9.8 9.8,8 12,8ZM12,12L8,12L8,40C8,40 8,40 8,40L40,40C40,40 44,40 44,40L44,12C44,12 44,12 44,12L12,12ZM14,16L38,16L38,20L14,20L14,16ZM14,24L30,24L30,28L14,28L14,24ZM14,32L26,32L26,36L14,36L14,32Z"/>
+            android:pathData="M12,8L40,8C42.2,8 44,9.8 44,12L8,12C8,9.8 9.8,8 12,8ZM8,40L44,40C44,42.2 42.2,44 40,44L12,44C9.8,44 8,42.2 8,40ZM14,16L38,16L38,20L14,20L14,16ZM14,24L30,24L30,28L14,28L14,24ZM14,32L26,32L26,36L14,36L14,32Z"/>
     </group>
 </vector>

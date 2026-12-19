@@ -32,6 +32,15 @@ data class Wallet(
     val isEnabled: Boolean = true, // 是否启用
     val sortOrder: Int = 0,
     val description: String = "",
+    /** 账户卡片自定义背景图片本地路径（空 = 使用账户主题色渐变）。 */
+    @ColumnInfo(defaultValue = "")
+    val backgroundImage: String = "",
+    /**
+     * 账户分组（v25）：空串 = 默认组「日常账户」；预置组用 [com.palmnote.domain.util.WalletGroups]
+     * 的稳定标识（随语言本地化），自定义分组直接存用户输入名称。不建独立分组表。
+     */
+    @ColumnInfo(defaultValue = "")
+    val groupName: String = "",
     /**
      * 演示数据标记（v14）：示例账本 / 示例钱包 / 示例账单 / 示例物品。
      * 演示模式关闭时按此列整批物理删除；CSV 导出排除（示例不进「我的数据」）。
@@ -46,7 +55,40 @@ data class Wallet(
     val demoOrigin: com.palmnote.domain.model.DemoOrigin = com.palmnote.domain.model.DemoOrigin.NONE,
     val createdAt: Long = System.currentTimeMillis(),
 
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+
+    /**
+     * 信用卡专用信息（v26），仅 [TYPE_CREDIT_CARD] 使用：
+     * [creditLimit] 信用额度（分，0 = 未设置）；[billingDay]/[repayDay] 每月账单日/还款日
+     * （1..28，0 = 未设置）。日号限制在 1..28，任何月份（含大小月、闰年 2 月）都合法。
+     * 可用额度/使用率/下次账单日与还款日都由这三项 + [currentBalance] 在详情页实时推导，不落库。
+     */
+    @ColumnInfo(defaultValue = "0")
+    val creditLimit: Long = 0,
+
+    @ColumnInfo(defaultValue = "0")
+    val billingDay: Int = 0,
+
+    @ColumnInfo(defaultValue = "0")
+    val repayDay: Int = 0,
+
+    /**
+     * v27：图标颜色，独立于卡片背景色 [color]。空串按 [color] 处理（兼容旧数据）。
+     * 仅单色通用图标使用；品牌图标 / 自定义图片保持原色。
+     */
+    @ColumnInfo(defaultValue = "")
+    val iconColor: String = "",
+
+    /** v27：自定义图标图片的本地路径（空 = 使用内置图标）。 */
+    @ColumnInfo(defaultValue = "")
+    val iconImage: String = "",
+
+    /**
+     * v28：用途标签（可多选），逗号分隔存储。
+     * 预置标签存稳定 id（daily_payment / salary / life_reserve / investing），自定义标签存原文。
+     */
+    @ColumnInfo(defaultValue = "")
+    val usageTags: String = ""
 ) {
     companion object {
         const val TYPE_CASH = "CASH"

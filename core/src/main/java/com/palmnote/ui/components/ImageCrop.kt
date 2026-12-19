@@ -49,8 +49,23 @@ enum class CropPurpose {
     /** 「我的」页个人头像：1:1，512，写入 files/avatars/profile_avatar_*.jpg */
     PROFILE_AVATAR,
 
+    /** 生活记录照片（生日照片等相册）：自由比例，可裁剪，也可直接原图，长边 1600，写入 files/images/life_*.jpg */
+    LIFE_PHOTO,
+
     /** 首页壁纸：9:16，1080×1920，固定覆盖 files/wallpaper_custom.jpg */
-    WALLPAPER
+    WALLPAPER,
+
+    /** 账户自定义图标：1:1，512，写入 files/wallet_icons/icon_*.jpg */
+    WALLET_ICON,
+
+    /** 账户卡面自定义背景：16:9，长边 1600，写入 files/wallet_backgrounds/bg_*.jpg */
+    WALLET_BACKGROUND,
+
+    /** 账本自定义图标：1:1，512，写入 files/book_icons/icon_*.jpg */
+    BOOK_ICON,
+
+    /** 分类自定义图标：1:1，512，写入 files/category_icons/icon_*.jpg */
+    CATEGORY_ICON
 }
 
 /**
@@ -100,8 +115,23 @@ fun cropSpecOf(purpose: CropPurpose): CropSpec = when (purpose) {
         aspect = 1f, maxOutputPx = 512, dirName = "avatars", filePrefix = "profile_avatar_",
         maskShape = CropMaskShape.CIRCLE
     )
+    CropPurpose.LIFE_PHOTO -> CropSpec(
+        aspect = null, maxOutputPx = 1600, dirName = "images", filePrefix = "life_", optionalCrop = true
+    )
     CropPurpose.WALLPAPER -> CropSpec(
         aspect = 9f / 16f, maxOutputPx = 1920, dirName = "", filePrefix = "", fixedFileName = "wallpaper_custom.jpg"
+    )
+    CropPurpose.WALLET_ICON -> CropSpec(
+        aspect = 1f, maxOutputPx = 512, dirName = "wallet_icons", filePrefix = "icon_"
+    )
+    CropPurpose.WALLET_BACKGROUND -> CropSpec(
+        aspect = 16f / 9f, maxOutputPx = 1600, dirName = "wallet_backgrounds", filePrefix = "bg_"
+    )
+    CropPurpose.BOOK_ICON -> CropSpec(
+        aspect = 1f, maxOutputPx = 512, dirName = "book_icons", filePrefix = "icon_"
+    )
+    CropPurpose.CATEGORY_ICON -> CropSpec(
+        aspect = 1f, maxOutputPx = 512, dirName = "category_icons", filePrefix = "icon_"
     )
 }
 

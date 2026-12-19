@@ -68,10 +68,10 @@ class BillRepositoryImpl @Inject constructor(
 
     // 月收支合计的演示口径与钱包 getTotalBalance 同款：演示模式只算演示账单
     override fun getMonthlyExpense(yearMonth: String): Flow<Long?> =
-        preferencesManager.lifeDemoMode.flatMapLatest { billDao.getMonthlyExpense(yearMonth, it) }
+        preferencesManager.demoMode.flatMapLatest { billDao.getMonthlyExpense(yearMonth, it) }
 
     override fun getMonthlyIncome(yearMonth: String): Flow<Long?> =
-        preferencesManager.lifeDemoMode.flatMapLatest { billDao.getMonthlyIncome(yearMonth, it) }
+        preferencesManager.demoMode.flatMapLatest { billDao.getMonthlyIncome(yearMonth, it) }
 
     override fun getTotalExpense(): Flow<Long?> = billDao.getTotalExpense()
 
@@ -99,10 +99,9 @@ class BillRepositoryImpl @Inject constructor(
      * 它出现在示例列表里、可改可删，关闭演示时会被迁回真实账本（不会丢）。
      */
     override suspend fun insertBill(bill: Bill): Long {
-        val demo = preferencesManager.lifeDemoMode.first()
-        return billDao.insertBill(
-            if (demo) bill.copy(isDemo = true, demoOrigin = com.palmnote.domain.model.DemoOrigin.USER) else bill
-        )
+        val demo = preferencesManager.demoMode.first()
+        val saved = if (demo) bill.copy(isDemo = true, demoOrigin = com.palmnote.domain.model.DemoOrigin.USER) else bill
+        return billDao.insertBill(saved)
     }
 
     /**
@@ -111,7 +110,7 @@ class BillRepositoryImpl @Inject constructor(
      * 「毕业」：演示账单列表瞬间丢行、真实数据凭空多行，与物品侧同一缺陷（2026-11-02）。
      */
     override suspend fun updateBill(bill: Bill) {
-        val aligned = if (preferencesManager.lifeDemoMode.first()) {
+        val aligned = if (preferencesManager.demoMode.first()) {
             val existing = billDao.getBillById(bill.id)
             if (existing?.isDemo == true) {
                 bill.copy(isDemo = true, demoOrigin = existing.demoOrigin)
@@ -139,7 +138,11 @@ class BillRepositoryImpl @Inject constructor(
         val oldBill = billDao.getBillById(newBill.id)
         billDao.updateBill(newBill)
         if (oldBill != null) {
-            val amountChanged = oldBill.amount != newBill.amount
+            val amountChanged = oldBill.walletAmount != newBill.walletAmount ||
+                oldBill.walletCurrency != newBill.walletCurrency ||
+                oldBill.toWalletAmount != newBill.toWalletAmount ||
+                oldBill.toWalletCurrency != newBill.toWalletCurrency ||
+                oldBill.feeAmount != newBill.feeAmount
             val typeChanged = oldBill.type != newBill.type
             val walletChanged = oldBill.walletId != newBill.walletId || oldBill.toWalletId != newBill.toWalletId
             if (amountChanged || typeChanged || walletChanged) {
@@ -162,24 +165,28 @@ class BillRepositoryImpl @Inject constructor(
         walletDao.adjustBalance(walletId, delta)
     }
 
+    /**
+     * 钱包只认自己的币种：支出/收入用账户入账金额 walletAmount（最小单位），
+     * 跨币种转账到账侧用 toWalletAmount（同币种/旧数据回退到 walletAmount）。
+     */
     private suspend fun revertOldBalance(bill: Bill) {
         when (bill.type) {
-            BillType.EXPENSE -> adjustWalletBalance(bill.walletId, bill.amount)
-            BillType.INCOME -> adjustWalletBalance(bill.walletId, -bill.amount)
+            BillType.EXPENSE -> adjustWalletBalance(bill.walletId, bill.walletAmount)
+            BillType.INCOME -> adjustWalletBalance(bill.walletId, -bill.walletAmount)
             BillType.TRANSFER -> {
-                adjustWalletBalance(bill.walletId, bill.amount)
-                adjustWalletBalance(bill.toWalletId, -bill.amount)
+                adjustWalletBalance(bill.walletId, bill.walletAmount + bill.feeAmount)
+                adjustWalletBalance(bill.toWalletId, -(bill.toWalletAmount ?: bill.walletAmount))
             }
         }
     }
 
     private suspend fun applyNewBalance(bill: Bill) {
         when (bill.type) {
-            BillType.EXPENSE -> adjustWalletBalance(bill.walletId, -bill.amount)
-            BillType.INCOME -> adjustWalletBalance(bill.walletId, bill.amount)
+            BillType.EXPENSE -> adjustWalletBalance(bill.walletId, -bill.walletAmount)
+            BillType.INCOME -> adjustWalletBalance(bill.walletId, bill.walletAmount)
             BillType.TRANSFER -> {
-                adjustWalletBalance(bill.walletId, -bill.amount)
-                adjustWalletBalance(bill.toWalletId, bill.amount)
+                adjustWalletBalance(bill.walletId, -(bill.walletAmount + bill.feeAmount))
+                adjustWalletBalance(bill.toWalletId, bill.toWalletAmount ?: bill.walletAmount)
             }
         }
     }
@@ -212,10 +219,18 @@ class BillRepositoryImpl @Inject constructor(
         applyNewBalance(bill)
     }
 
-    override suspend fun hardDeleteBill(id: Long) = appDatabase.withTransaction {
-        val item = recycleBinDao.getById(id) ?: return@withTransaction
-        deleteImageFiles(item.images)
-        recycleBinDao.deleteById(id)
+    override suspend fun hardDeleteBill(id: Long) {
+        // 与批量删除同款：事务内只动数据库，图片文件等事务提交后再删。
+        // 若在事务内删图，后续 pruneDangling 抛异常回滚时数据库行还在、图却被物理删除，
+        // 账单会显示成无图状态且不可恢复。
+        val images = appDatabase.withTransaction {
+            val item = recycleBinDao.getById(id) ?: return@withTransaction null
+            recycleBinDao.deleteById(id)
+            // 彻底删除后修剪悬挂链接（生活侧关联到该账单的记录不再指向幽灵行）
+            appDatabase.crossLinkDao().pruneDangling()
+            item.images
+        }
+        images?.let { deleteImageFiles(it) }
     }
 
     // ---------------- 报销管理 ----------------
@@ -224,33 +239,49 @@ class BillRepositoryImpl @Inject constructor(
      * 报销口径是**全局查询**（没有账本参数），演示模式下不拦就会把真实待报销账单翻出来。
      * 这里按示例账本收口——与账单页、报表「口径唯一」同一条规则。
      */
-    private fun scopedToDemoBook(source: Flow<List<Bill>>): Flow<List<Bill>> =
-        preferencesManager.lifeDemoMode.flatMapLatest { demo ->
-            if (!demo) {
-                source
-            } else {
-                val demoBook = accountBookDao.demoBookId()
-                source.map { list ->
-                    if (demoBook == null) emptyList() else list.filter { it.accountBookId == demoBook }
-                }
+    private suspend fun scopedToDemoBook(
+        source: Flow<List<Bill>>,
+        demo: Boolean
+    ): Flow<List<Bill>> =
+        if (!demo) {
+            source
+        } else {
+            val demoBook = accountBookDao.demoBookId()
+            source.map { list ->
+                if (demoBook == null) emptyList() else list.filter { it.accountBookId == demoBook }
             }
         }
 
-    override fun getUnreimbursedBills(): Flow<List<Bill>> = scopedToDemoBook(billDao.getUnreimbursedBills())
+    // 报销 v1 只列本位币：币种从 PreferencesManager 注入，查询与汇总同源同参。
+    // 接口签名不变，调用方（报销页/小组件/测试）无需感知。
+    // 做成函数而非字段：字段会在构造期读取 baseCurrency，逼所有只 stub demoMode 的
+    // mock 测试也必须补 stub；函数则在方法被调用时才取，保持既有测试契约。
+    private fun reimbursementCurrency() =
+        preferencesManager.baseCurrency.flatMapLatest { currency ->
+            preferencesManager.demoMode.map { demo -> currency to demo }
+        }
 
-    override fun getReimbursedBills(): Flow<List<Bill>> = scopedToDemoBook(billDao.getReimbursedBills())
+    override fun getUnreimbursedBills(): Flow<List<Bill>> =
+        reimbursementCurrency().flatMapLatest { (currency, demo) ->
+            scopedToDemoBook(billDao.getUnreimbursedBills(currency), demo)
+        }
+
+    override fun getReimbursedBills(): Flow<List<Bill>> =
+        reimbursementCurrency().flatMapLatest { (currency, demo) ->
+            scopedToDemoBook(billDao.getReimbursedBills(currency), demo)
+        }
 
     override fun getPendingReimbursementSummary(): Flow<ReimbursementSummary?> =
-        preferencesManager.lifeDemoMode.flatMapLatest { demo ->
+        reimbursementCurrency().flatMapLatest { (currency, demo) ->
             val book = if (demo) accountBookDao.demoBookId() else null
             // 演示模式却拿不到示例账本 → 给空，绝不回落到真实数据
-            if (demo && book == null) flowOf(null) else billDao.getPendingReimbursementSummaryIn(book)
+            if (demo && book == null) flowOf(null) else billDao.getPendingReimbursementSummaryIn(book, currency)
         }
 
     override fun getTotalReimbursedAmount(): Flow<Long?> =
-        preferencesManager.lifeDemoMode.flatMapLatest { demo ->
+        reimbursementCurrency().flatMapLatest { (currency, demo) ->
             val book = if (demo) accountBookDao.demoBookId() else null
-            if (demo && book == null) flowOf(null) else billDao.getTotalReimbursedAmountIn(book)
+            if (demo && book == null) flowOf(null) else billDao.getTotalReimbursedAmountIn(book, currency)
         }
 
     override suspend fun getBillsReimbursedBy(billId: Long): List<Bill> =
@@ -456,7 +487,7 @@ class BillRepositoryImpl @Inject constructor(
     // 分类名在演示与真实之间共享，删分类连带删账单必须按演示态隔离，
     // 否则演示期删分类会把用户的真实账单卷进回收站并回滚余额
     override suspend fun deleteByCategory(category: String) {
-        val demo = preferencesManager.lifeDemoMode.first()
+        val demo = preferencesManager.demoMode.first()
         deleteBillsToRecycleBin({ billDao.getBillsByCategoryOnce(category, demo) }) {
             billDao.deleteByCategory(category, demo)
         }

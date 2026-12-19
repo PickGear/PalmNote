@@ -18,4 +18,5 @@ class CrossLinkRepositoryImpl @Inject constructor(
     override suspend fun createLink(link: CrossLink): Long = dao.insertLink(link)
     override suspend fun deleteLink(id: Long) = dao.deleteLinkById(id)
     override suspend fun deleteLinksBySource(sourceType: EntityType, sourceId: Long) = dao.deleteLinksBySource(sourceType, sourceId)
+    override suspend fun pruneDangling(): Int = dao.pruneDangling()
 }

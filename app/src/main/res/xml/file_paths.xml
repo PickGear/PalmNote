@@ -7,6 +7,8 @@
       FileProvider.getUriForFile 必然抛异常，分享一直失败（且失败原因被 runCatching 吞掉）。
     -->
     <cache-path name="share" path="share/" />
+    <!-- App 内下载的新版本 APK 缓存，交给系统安装器覆盖安装 -->
+    <cache-path name="updates" path="updates/" />
     <!--
       「拍照 → 裁剪」的一次性落点：TakePicture 让系统相机把 JPEG 写进这里，
       裁剪页经 FileProvider 读它，确认或取消后立即删除。

@@ -77,6 +77,28 @@ object ImportKeys {
         join("tmpl", name, type, frequency)
 
     /**
+     * 周期转账规则键：转出/转入钱包（已解析到本机 id）+ 金额组合 + 频率 + 锚定日 + 起始时间 + 备注。
+     * 起始时间与 [bill] 同理归一到秒，保证「导出再导入」能命中同一条规则。
+     */
+    fun recurringTransfer(
+        fromWalletId: Long,
+        toWalletId: Long,
+        amount: Long,
+        currency: String,
+        toWalletAmount: Long,
+        toWalletCurrency: String,
+        feeAmount: Long,
+        frequency: String,
+        startAt: Long,
+        anchorDay: Int,
+        note: String
+    ): String = join(
+        "rectransfer", fromWalletId, toWalletId, amount, currency,
+        toWalletAmount, toWalletCurrency, feeAmount, frequency,
+        startAt / 1000L * 1000L, anchorDay, note
+    )
+
+    /**
      * 预算键：**维度组合**（周期 + 范围 + 账本 + 分类）。
      *
      * v21 起预算是长期模板，同维度最多一条；导入时按维度判重——

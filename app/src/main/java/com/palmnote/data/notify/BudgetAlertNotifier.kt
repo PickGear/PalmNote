@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
  * 键 = `预算id:本期开始时间`，值 = 已提醒到的严重度（1 达阈值 / 2 超支）。
  * 因此同一期内从「达阈值」升级到「超支」会再提醒一次，而重复保存账单不会反复弹。
  * 进入新一期（周/月/年窗口变化）时键自然不同，会重新提醒。
+ * 预警不再成立时（同期内回落，或进入了新一期），通知栏那条会撤掉；提醒记录照旧保留。
  *
  * 只发通知、不改数据；开关是设置里的「预算通知」，与首页预警卡（预算提醒）分开。
  */
@@ -44,7 +45,7 @@ class BudgetAlertNotifier @Inject constructor(
         // 示例预算是演示内容，不该用系统通知打断用户：新装默认就在演示模式，
         // 演示种子还特意做成超支，不拦会必现一条假的「本月总预算已超支」。
         // 演示模式下的进度仍由首页预警卡呈现。
-        if (preferencesManager.lifeDemoMode.first()) return
+        if (preferencesManager.demoMode.first()) return
         if (!preferencesManager.budgetNotifyEnabled.first()) return
         val progresses = budgetRepository.getProgresses().first()
         val targets = progresses.filter { it.budget.reminderEnabled && it.severity > 0 }
@@ -66,11 +67,28 @@ class BudgetAlertNotifier @Inject constructor(
             }
         }
 
+        // 同一期内回落（退款 / 删账单 / 调高额度）：预警已不再成立，通知栏那条还写着「已超支」，
+        // 这里撤掉。只看严重度、不动去重记录——本期这一级已经提醒过，再涨回同一级不重复提醒。
+        progresses.forEach { progress ->
+            if (progress.severity < (notified[keyOf(progress)] ?: 0)) {
+                cancelForBudget(progress.budget.id)
+            }
+        }
+
         // 旧周期要淘汰，但不能只保留「当前达标」的键：退款/删账单让严重度回落到 0
         // 时键被清掉，再花回去会重复提醒。「每期每级只提醒一次」要求回落也留痕。
         // 键里含 windowStart，换期自然淘汰，记录数上限 = 预算条数。
         val currentKeys = progresses.map(::keyOf).toSet()
+        // 换期后上一期那条预警已经无意义（通知栏还写着「本月总预算已超支」，其实新月份才刚开始）。
+        // 记录会被 retainAll 清掉，但通知本身不会自己消失——这里补一次撤销。
+        // 只撤「新一期不再达标」的：若新一期又达标，同 id 的通知已被上面的 showNotification
+        // 就地更新成新内容，此时再撤会把刚发的那条也误删。
+        val staleKeys = notified.keys - currentKeys
+        val stillAlerting = targets.map { it.budget.id }.toSet()
         if (notified.keys.retainAll(currentKeys)) changed = true
+        staleKeys.mapNotNull { it.substringBefore(':').toLongOrNull() }
+            .filter { it !in stillAlerting }
+            .forEach(::cancelForBudget)
 
         if (changed) preferencesManager.setBudgetAlertNotified(notified)
     }

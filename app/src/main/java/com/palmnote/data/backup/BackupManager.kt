@@ -192,6 +192,12 @@ class BackupManager(
         addDirectoryToZip(zipOut, File(context.filesDir, "datastore"), "prefs") // 3. DataStore
         addDirectoryToZip(zipOut, File(context.filesDir, "images"), "images") // 4. 图片
         addDirectoryToZip(zipOut, File(context.filesDir, "vault_avatars"), "vault-images") // 5. 密码本图片
+        addDirectoryToZip(zipOut, File(context.filesDir, "avatars"), "avatars") // 6. 头像（我的页 / 生日记录）
+        // 7. 自定义图标与卡面背景（账户 / 账本 / 分类）
+        addDirectoryToZip(zipOut, File(context.filesDir, "wallet_icons"), "wallet-icons")
+        addDirectoryToZip(zipOut, File(context.filesDir, "wallet_backgrounds"), "wallet-backgrounds")
+        addDirectoryToZip(zipOut, File(context.filesDir, "book_icons"), "book-icons")
+        addDirectoryToZip(zipOut, File(context.filesDir, "category_icons"), "category-icons")
         addSharedPrefsToZip(context, zipOut) // 6/7. 应用锁 + db_key
         addPortableKeyEntry(zipOut) // 8. 便携密钥（无条件写入，见类内定案说明）
     }
@@ -525,6 +531,11 @@ class BackupManager(
             prefsDir = File(context.filesDir, "datastore").canonicalFile,
             imagesDir = File(context.filesDir, "images").canonicalFile,
             vaultImagesDir = File(context.filesDir, "vault_avatars").canonicalFile,
+            avatarsDir = File(context.filesDir, "avatars").canonicalFile,
+            walletIconsDir = File(context.filesDir, "wallet_icons").canonicalFile,
+            walletBackgroundsDir = File(context.filesDir, "wallet_backgrounds").canonicalFile,
+            bookIconsDir = File(context.filesDir, "book_icons").canonicalFile,
+            categoryIconsDir = File(context.filesDir, "category_icons").canonicalFile,
             sharedPrefsDir = File(context.applicationInfo.dataDir, "shared_prefs").canonicalFile,
             rollbackDir = File(context.cacheDir, "restore_rollback_${System.currentTimeMillis()}")
         )
@@ -582,10 +593,19 @@ class BackupManager(
         val prefsDir: File,
         val imagesDir: File,
         val vaultImagesDir: File,
+        val avatarsDir: File,
+        val walletIconsDir: File,
+        val walletBackgroundsDir: File,
+        val bookIconsDir: File,
+        val categoryIconsDir: File,
         val sharedPrefsDir: File,
         val rollbackDir: File
     ) {
-        fun all(): List<File> = listOf(dbDir, prefsDir, imagesDir, vaultImagesDir, sharedPrefsDir)
+        fun all(): List<File> = listOf(
+            dbDir, prefsDir, imagesDir, vaultImagesDir, avatarsDir,
+            walletIconsDir, walletBackgroundsDir, bookIconsDir, categoryIconsDir,
+            sharedPrefsDir
+        )
     }
 
     // Phase 1: 备份现有文件到回滚目录；失败则清理回滚目录并中止恢复
@@ -636,6 +656,11 @@ class BackupManager(
             entryName.startsWith("prefs/") -> extractSafe(zipIn, cleanName, dirs.prefsDir)
             entryName.startsWith("images/") -> extractSafe(zipIn, cleanName, dirs.imagesDir)
             entryName.startsWith("vault-images/") -> extractSafe(zipIn, cleanName, dirs.vaultImagesDir)
+            entryName.startsWith("avatars/") -> extractSafe(zipIn, cleanName, dirs.avatarsDir)
+            entryName.startsWith("wallet-icons/") -> extractSafe(zipIn, cleanName, dirs.walletIconsDir)
+            entryName.startsWith("wallet-backgrounds/") -> extractSafe(zipIn, cleanName, dirs.walletBackgroundsDir)
+            entryName.startsWith("book-icons/") -> extractSafe(zipIn, cleanName, dirs.bookIconsDir)
+            entryName.startsWith("category-icons/") -> extractSafe(zipIn, cleanName, dirs.categoryIconsDir)
             entryName.startsWith("shared_prefs/") -> {
                 if (skipDbKeyPrefs && cleanName == "${DbKeyStore.PREFS_NAME}.xml") {
                     false

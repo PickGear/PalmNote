@@ -28,9 +28,10 @@ interface AssetRepository {
     suspend fun deleteAsset(id: Long)
     suspend fun setUseCount(assetId: Long, count: Int)
     suspend fun awayAsset(id: Long, tags: String, reason: String)
-    suspend fun retireAsset(id: Long, reason: String)
-    suspend fun markAssetLost(id: Long, reason: String)
-    suspend fun sellAsset(id: Long, soldPrice: Long, soldChannel: String, soldToWhom: String)
+    /** [date] = 清出日期（UTC 零点毫秒），可过去可未来（如约定交货日）；null 时用当前时间。 */
+    suspend fun retireAsset(id: Long, reason: String, date: Long? = null)
+    suspend fun markAssetLost(id: Long, reason: String, date: Long? = null)
+    suspend fun sellAsset(id: Long, soldPrice: Long, soldChannel: String, soldToWhom: String, date: Long? = null)
     suspend fun reactivateAsset(id: Long)
     suspend fun completeMaintenance(id: Long, date: Long, nextDate: Long?, notes: String)
     suspend fun linkBill(id: Long, billId: Long)

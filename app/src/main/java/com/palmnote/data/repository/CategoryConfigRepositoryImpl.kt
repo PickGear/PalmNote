@@ -15,6 +15,7 @@ import com.palmnote.ui.theme.AppIcon
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import com.palmnote.domain.repository.CategoryConfigRepository
+import java.io.File
 
 class CategoryConfigRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -50,21 +51,31 @@ class CategoryConfigRepositoryImpl @Inject constructor(
 
     override suspend fun deleteCategory(category: CategoryConfig) {
         // 演示态在事务外取：事务块只包 DB 操作，避免持锁等 DataStore
-        val demo = preferencesManager.lifeDemoMode.first()
+        val demo = preferencesManager.demoMode.first()
         appDatabase.withTransaction {
             categoryConfigDao.delete(category)
             clearBudgetOfDeletedCategory(category, demo)
         }
+        deleteIconFile(category.iconImage)
     }
 
     override suspend fun deleteCategoryById(id: Long) {
-        val demo = preferencesManager.lifeDemoMode.first()
+        val demo = preferencesManager.demoMode.first()
+        var iconImage = ""
         appDatabase.withTransaction {
             // 预算存的是分类名而不是 id，删除前先把名字取出来才能找到对应预算
             val category = categoryConfigDao.getCategoryById(id)
+            iconImage = category?.iconImage.orEmpty()
             categoryConfigDao.deleteById(id)
             if (category != null) clearBudgetOfDeletedCategory(category, demo)
         }
+        // 事务提交后再清图标文件，避免回滚时误删仍在引用的图片
+        deleteIconFile(iconImage)
+    }
+
+    private fun deleteIconFile(path: String) {
+        if (path.isBlank()) return
+        runCatching { File(path).delete() }
     }
 
     /**

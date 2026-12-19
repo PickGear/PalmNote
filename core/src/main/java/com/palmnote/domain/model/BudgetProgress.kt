@@ -13,9 +13,29 @@ data class BudgetProgress(
     val budget: Budget,
     val spent: Long,
     val windowStart: Long,
-    val windowEnd: Long
+    val windowEnd: Long,
+    /**
+     * 上一期**同期**的同口径支出（分），用于卡片上的环比。
+     *
+     * 「同期」= 上一期里与本期内已过天数相同的那一段（见 [com.palmnote.domain.util.BudgetCalculator.previousWindowOf]），
+     * 与只算到今天的本期支出同口径。
+     *
+     * null = 没有可比数据（调用方没查上期），调用方据此隐藏环比而不是显示 -100%。
+     */
+    val previousSpent: Long? = null
 ) {
     val limit: Long get() = budget.totalBudget
+
+    /**
+     * 相对上一期同期的变化率（0.352 = 比上期同期少 35.2%）。上期同期为 0 或缺失时返回 null——
+     * 从 0 涨到任何数都是"无穷大"，显示成 +∞% 毫无意义。
+     */
+    val previousDeltaRatio: Float?
+        get() {
+            val prev = previousSpent ?: return null
+            if (prev <= 0L) return null
+            return (spent - prev).toFloat() / prev
+        }
 
     /** 已用比例，仅用于**展示与排序**；阈值判定见 [reachedThreshold]。额度为 0 按 0 处理。 */
     val ratio: Float get() = if (limit > 0L) spent.toFloat() / limit else 0f

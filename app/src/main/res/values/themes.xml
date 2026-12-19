@@ -53,8 +53,8 @@
 
     <!-- 以下三套只换图标，其余全部继承；夜间由 values-night/themes.xml 整份替换基础主题，
          子主题在夜间配置下解析到的 parent 就是夜间版 ⟹ 状态栏明暗自动跟着变。 -->
-    <style name="Theme.PalmNote.Splash.GreenWhite" parent="Theme.PalmNote.Splash">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_gw</item>
+    <style name="Theme.PalmNote.Splash.WhiteCyan" parent="Theme.PalmNote.Splash">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_wc</item>
     </style>
 
     <style name="Theme.PalmNote.Splash.BlackWhite" parent="Theme.PalmNote.Splash">

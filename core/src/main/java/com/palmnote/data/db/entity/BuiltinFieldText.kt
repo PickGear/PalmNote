@@ -148,7 +148,19 @@ object BuiltinFieldText {
         "今天最值得记住的一件小事？" to "One small thing worth remembering today?",
         "摘一句打动你的话" to "A line that stayed with you",
         "此刻的感觉，因为什么？" to "How do you feel right now, and why?",
-        "递减目标填起始读数" to "Starting reading for decreasing goals"
+        "递减目标填起始读数" to "Starting reading for decreasing goals",
+        // ── 生日模板 v2（2026-11-11）：关系 / 提前提醒 / 礼物想法 / 农历更名 ──
+        "关系" to "Relation",
+        "家人" to "Family",
+        "亲戚" to "Relatives",
+        "朋友" to "Friends",
+        "同学" to "Classmates",
+        "同事" to "Colleagues",
+        "按农历重复" to "Lunar repeat",
+        "提前提醒" to "Advance reminder",
+        "礼物想法" to "Gift ideas",
+        "礼物" to "Gift",
+        "生日照片" to "Birthday photos"
     )
 
     /** 单位（跟在数字后面）。 */

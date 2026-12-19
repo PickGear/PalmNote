@@ -38,6 +38,26 @@ interface CrossLinkDao {
     @Query("DELETE FROM cross_links WHERE sourceType = :sourceType AND sourceId = :sourceId")
     suspend fun deleteLinksBySource(sourceType: EntityType, sourceId: Long)
 
+    /**
+     * 修剪**悬挂链接**：任一端（source/target）对应的 ITEM/BILL/ASSET 主行已不存在时整条删除。
+     *
+     * 必须在每个「永久删除」点之后调用（回收站彻底删 / 模板级联删 / 演示一并删 / 清数据模块）。
+     * 软删（进回收站）**不调用**——主行暂离但可恢复，链接保留才能恢复后继续生效；
+     * 展示层负责对暂离目标做「已删除」守卫。其余 EntityType（NOTE 等）无主表可查，不在修剪范围。
+     */
+    @Query(
+        """
+        DELETE FROM cross_links WHERE
+            (sourceType = 'ITEM' AND sourceId NOT IN (SELECT id FROM life_items)) OR
+            (targetType = 'ITEM' AND targetId NOT IN (SELECT id FROM life_items)) OR
+            (sourceType = 'BILL' AND sourceId NOT IN (SELECT id FROM bills)) OR
+            (targetType = 'BILL' AND targetId NOT IN (SELECT id FROM bills)) OR
+            (sourceType = 'ASSET' AND sourceId NOT IN (SELECT id FROM assets)) OR
+            (targetType = 'ASSET' AND targetId NOT IN (SELECT id FROM assets))
+        """
+    )
+    suspend fun pruneDangling(): Int
+
     @Query("DELETE FROM cross_links")
     suspend fun deleteAll()
 }

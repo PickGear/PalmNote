@@ -177,6 +177,12 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             preferencesManager.vaultRequireAuth.collect { vaultRequireAuth = it }
         }
+        // 全局本位币符号：旧页面（Dashboard/报表/预算/资产/物品等）的本位币金额随设置切换
+        lifecycleScope.launch {
+            preferencesManager.baseCurrency.collect {
+                com.palmnote.domain.util.CurrencyUtils.baseCurrency = it
+            }
+        }
 
         // 处理小组件跳转：设置目标 Tab
         handleWidgetIntent(intent)
@@ -292,7 +298,7 @@ class MainActivity : AppCompatActivity() {
                                 scope.launch {
                                     // 演示模式的选择在引导里一次定音（策略与设置页 setDemoModeEnabled 相同）：
                                     // 先落开关（播种器要读它），再播种/清理；此后不再有任何事后弹窗。
-                                    preferencesManager.setLifeDemoMode(demoEnabled)
+                                    preferencesManager.setDemoMode(demoEnabled)
                                     if (demoEnabled) {
                                         demoDataSeeder.ensureSeeded(preferencesManager)
                                     } else {
@@ -343,7 +349,11 @@ class MainActivity : AppCompatActivity() {
                                         )
                                     }
                                     is AppLockState.Unlocked -> {
-                                        PalmNoteNavHost()
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            PalmNoteNavHost()
+                                            com.palmnote.ui.settings.UpdatePromptHost()
+                                            com.palmnote.ui.settings.CurrencySyncHost()
+                                        }
                                     }
                                 }
                             }

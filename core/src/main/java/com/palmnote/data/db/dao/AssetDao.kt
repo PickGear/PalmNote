@@ -10,6 +10,12 @@ interface AssetDao {
     @Query("SELECT * FROM assets ORDER BY isFavorite DESC, sortOrder ASC, updatedAt DESC")
     fun getAllAssets(): Flow<List<Asset>>
 
+    @Query("SELECT * FROM assets")
+    suspend fun getAllAssetsOnce(): List<Asset>
+
+    @Update
+    suspend fun updateAssets(assets: List<Asset>)
+
     @Query("SELECT * FROM assets WHERE id = :id")
     suspend fun getAssetById(id: Long): Asset?
 

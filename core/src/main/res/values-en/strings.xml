@@ -156,6 +156,8 @@
     <string name="common_previous_month">Previous Month</string>
     <string name="common_next_month">Next Month</string>
     <string name="icon_category_all">All</string>
+    <string name="icon_picker_upload">Upload</string>
+    <string name="icon_picker_upload_desc">Pick an image from gallery as icon</string>
     <string name="icon_category_study">Study</string>
     <string name="icon_category_sports">Sports</string>
     <string name="icon_category_life">Life</string>

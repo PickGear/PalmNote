@@ -8,7 +8,9 @@ import com.palmnote.data.datastore.PreferencesManager
 object AppIconManager {
 
     private val aliases = mapOf(
-        PreferencesManager.APP_ICON_GREEN_WHITE to "com.palmnote.app.IconGreenWhite",
+        // 白青：Compose 里预览是「白底 + 青记号」。组件名沿用旧的 IconGreenWhite —— 见 AndroidManifest
+        // 的注释，改名/删除会让还选着绿白的老用户桌面图标消失，所以只换指向的图标资源。
+        PreferencesManager.APP_ICON_WHITE_CYAN to "com.palmnote.app.IconGreenWhite",
         PreferencesManager.APP_ICON_BLACK_WHITE to "com.palmnote.app.IconBlackWhite",
         PreferencesManager.APP_ICON_WHITE_BLACK to "com.palmnote.app.IconWhiteBlack",
         PreferencesManager.APP_ICON_CYAN_WHITE to "com.palmnote.app.IconCyanWhite",

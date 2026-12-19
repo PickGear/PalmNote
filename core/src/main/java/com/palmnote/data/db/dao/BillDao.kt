@@ -1,4 +1,6 @@
-﻿package com.palmnote.data.db.dao
+@file:Suppress("MaxLineLength")
+
+package com.palmnote.data.db.dao
 
 import androidx.room.*
 import com.palmnote.domain.model.BillType
@@ -10,6 +12,13 @@ import kotlinx.coroutines.flow.Flow
 interface BillDao {
     @Query("SELECT * FROM bills ORDER BY date DESC, createdAt DESC")
     fun getAllBills(): Flow<List<Bill>>
+
+    /** 切换本位币时全量重算 baseAmount/baseCurrency 用（一次性快照，不走 Flow）。 */
+    @Query("SELECT * FROM bills")
+    suspend fun getAllBillsOnce(): List<Bill>
+
+    @Update
+    suspend fun updateBills(bills: List<Bill>)
 
     @Query("SELECT * FROM bills WHERE id = :id")
     suspend fun getBillById(id: Long): Bill?
@@ -42,9 +51,13 @@ interface BillDao {
      * 待报销的支出（含只报了一部分的，只要没报完就算待报销）。
      * 必须带 `type = 'EXPENSE'`：v1.4.0 的「可报销」开关是无条件显示的，历史数据里可能
      * 存在被标了可报销的收入/转账账单，不排掉会混进报销列表。
+     *
+     * 报销 v1 只列本位币：跨币种报销会把不同币种的支出混进同一张报销单，且报销收入按
+     * 原币记、汇总按 baseAmount 算，口径对不上。币种过滤必须放 SQL（汇总也同源），
+     * 只在内存过滤会让列表与汇总条数/金额不一致。
      */
-    @Query("SELECT * FROM bills WHERE isReimbursable = 1 AND isReimbursed = 0 AND type = 'EXPENSE' ORDER BY date DESC")
-    fun getUnreimbursedBills(): Flow<List<Bill>>
+    @Query("SELECT * FROM bills WHERE isReimbursable = 1 AND isReimbursed = 0 AND type = 'EXPENSE' AND currency = :currency ORDER BY date DESC")
+    fun getUnreimbursedBills(currency: String): Flow<List<Bill>>
 
     @Query("SELECT * FROM bills WHERE recurringId IS NOT NULL ORDER BY date DESC")
     fun getRecurringBills(): Flow<List<Bill>>
@@ -60,7 +73,7 @@ interface BillDao {
      * [isDemo] 演示口径与 [getMonthlyFlowsSince] 同款：演示模式只算演示账单，
      * 真实模式只算真实账单，混算会让涨跌/收支卡在演示下失真。
      */
-    @Query("SELECT SUM(amount) FROM bills WHERE yearMonth = :yearMonth AND type = 'EXPENSE' AND isDemo = :isDemo")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE yearMonth = :yearMonth AND type = 'EXPENSE' AND isDemo = :isDemo")
     fun getMonthlyExpense(yearMonth: String, isDemo: Boolean): Flow<Long?>
 
     /**
@@ -74,8 +87,8 @@ interface BillDao {
      */
     @Query(
         "SELECT yearMonth, " +
-            "SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END) AS income, " +
-            "SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END) AS expense " +
+            "SUM(CASE WHEN type = 'INCOME' THEN baseAmount ELSE 0 END) AS income, " +
+            "SUM(CASE WHEN type = 'EXPENSE' THEN baseAmount ELSE 0 END) AS expense " +
             "FROM bills WHERE yearMonth >= :fromYearMonth AND isDemo = :isDemo GROUP BY yearMonth"
     )
     fun getMonthlyFlowsSince(fromYearMonth: String, isDemo: Boolean): Flow<List<MonthlyFlow>>
@@ -85,13 +98,13 @@ interface BillDao {
      * （Kotlin 的 combine 只到 5 个参数，报表页已经把额度用满了）。
      */
     @Query(
-        "SELECT SUM(amount) AS expense, SUM(reimbursedAmount) AS reimbursed FROM bills " +
+        "SELECT SUM(baseAmount) AS expense, SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS reimbursed FROM bills " +
             "WHERE yearMonth = :yearMonth AND type = 'EXPENSE'"
     )
     fun getMonthlyExpenseBreakdown(yearMonth: String): Flow<ExpenseBreakdown?>
 
     @Query(
-        "SELECT SUM(amount) AS expense, SUM(reimbursedAmount) AS reimbursed FROM bills " +
+        "SELECT SUM(baseAmount) AS expense, SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS reimbursed FROM bills " +
             "WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'EXPENSE'"
     )
     fun getMonthlyExpenseBreakdownByBook(bookId: Long, yearMonth: String): Flow<ExpenseBreakdown?>
@@ -102,7 +115,7 @@ interface BillDao {
      * [isDemo] 演示口径同月收支：不隔离会让演示柱图混进用户的真实账单。
      */
     @Query(
-        "SELECT date, SUM(amount) AS expense, 0 AS income FROM bills " +
+        "SELECT date, SUM(baseAmount) AS expense, 0 AS income FROM bills " +
             "WHERE type = 'EXPENSE' AND date >= :fromMillis AND isDemo = :isDemo GROUP BY date ORDER BY date"
     )
     fun getDailyExpenseSince(fromMillis: Long, isDemo: Boolean): Flow<List<DailySummary>>
@@ -113,7 +126,7 @@ interface BillDao {
      * 上个月那几天会被判成「该账本没有记录」而清零，金额本身也还是全账本口径。
      */
     @Query(
-        "SELECT date, SUM(amount) AS expense, 0 AS income FROM bills " +
+        "SELECT date, SUM(baseAmount) AS expense, 0 AS income FROM bills " +
             "WHERE accountBookId = :bookId AND type = 'EXPENSE' AND date >= :fromMillis " +
             "GROUP BY date ORDER BY date"
     )
@@ -121,7 +134,7 @@ interface BillDao {
 
     /** [isDemo] 演示口径同月收支：组件顶部分类的金额不能把演示与真实账单混在一起。 */
     @Query(
-        "SELECT category AS category, SUM(amount) AS total FROM bills " +
+        "SELECT category AS category, SUM(baseAmount) AS total FROM bills " +
             "WHERE yearMonth = :yearMonth AND type = 'EXPENSE' AND isDemo = :isDemo " +
             "GROUP BY category ORDER BY total DESC LIMIT 1"
     )
@@ -129,39 +142,39 @@ interface BillDao {
 
     /** 与 [getTopExpenseCategory] 同口径。 */
     @Query(
-        "SELECT category AS category, SUM(amount) AS total FROM bills " +
+        "SELECT category AS category, SUM(baseAmount) AS total FROM bills " +
             "WHERE yearMonth = :yearMonth AND type = 'EXPENSE' AND isDemo = :isDemo " +
             "GROUP BY category ORDER BY total DESC LIMIT :limit"
     )
     suspend fun getTopExpenseCategories(yearMonth: String, isDemo: Boolean, limit: Int): List<CategoryTotal>
 
     @Query(
-        "SELECT category AS category, SUM(amount) AS total FROM bills " +
+        "SELECT category AS category, SUM(baseAmount) AS total FROM bills " +
             "WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'EXPENSE' " +
             "GROUP BY category ORDER BY total DESC LIMIT 1"
     )
     suspend fun getTopExpenseCategoryByBook(bookId: Long, yearMonth: String): CategoryTotal?
 
-    @Query("SELECT SUM(amount) FROM bills WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'EXPENSE'")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'EXPENSE'")
     fun getMonthlyExpenseByBook(bookId: Long, yearMonth: String): Flow<Long?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE yearMonth = :yearMonth AND type = 'INCOME' AND isDemo = :isDemo")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE yearMonth = :yearMonth AND type = 'INCOME' AND isDemo = :isDemo")
     fun getMonthlyIncome(yearMonth: String, isDemo: Boolean): Flow<Long?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'INCOME'")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'INCOME'")
     fun getMonthlyIncomeByBook(bookId: Long, yearMonth: String): Flow<Long?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'EXPENSE'")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'EXPENSE'")
     fun getTotalExpense(): Flow<Long?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'INCOME'")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'INCOME'")
     fun getTotalIncome(): Flow<Long?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE yearMonth = :yearMonth AND type = 'EXPENSE' AND paymentMethod = :method")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE yearMonth = :yearMonth AND type = 'EXPENSE' AND paymentMethod = :method")
     fun getMonthlyExpenseByPaymentMethod(yearMonth: String, method: String): Flow<Long?>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE yearMonth = :yearMonth AND type = 'EXPENSE'
         GROUP BY category
@@ -170,7 +183,7 @@ interface BillDao {
     fun getExpenseByCategory(yearMonth: String): Flow<List<CategoryTotal>>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'EXPENSE'
         GROUP BY category
@@ -179,7 +192,7 @@ interface BillDao {
     fun getExpenseByCategoryByBook(bookId: Long, yearMonth: String): Flow<List<CategoryTotal>>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE yearMonth = :yearMonth AND type = 'INCOME'
         GROUP BY category
@@ -188,7 +201,7 @@ interface BillDao {
     fun getIncomeByCategory(yearMonth: String): Flow<List<CategoryTotal>>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE accountBookId = :bookId AND yearMonth = :yearMonth AND type = 'INCOME'
         GROUP BY category
@@ -197,7 +210,7 @@ interface BillDao {
     fun getIncomeByCategoryByBook(bookId: Long, yearMonth: String): Flow<List<CategoryTotal>>
 
     @Query("""
-        SELECT subCategory, SUM(amount) as total
+        SELECT subCategory, SUM(baseAmount) as total
         FROM bills
         WHERE yearMonth = :yearMonth AND type = 'EXPENSE' AND category = :category
         GROUP BY subCategory
@@ -206,7 +219,7 @@ interface BillDao {
     fun getSubCategoryTotals(yearMonth: String, category: String): Flow<List<SubCategoryTotal>>
 
     @Query("""
-        SELECT paymentMethod, SUM(amount) as total, COUNT(*) as count
+        SELECT paymentMethod, SUM(baseAmount) as total, COUNT(*) as count
         FROM bills
         WHERE yearMonth = :yearMonth AND type = 'EXPENSE'
         GROUP BY paymentMethod
@@ -215,7 +228,7 @@ interface BillDao {
     fun getExpenseByPaymentMethod(yearMonth: String): Flow<List<PaymentMethodTotal>>
 
     @Query("""
-        SELECT merchant, SUM(amount) as total, COUNT(*) as count
+        SELECT merchant, SUM(baseAmount) as total, COUNT(*) as count
         FROM bills
         WHERE yearMonth = :yearMonth AND type = 'EXPENSE'
         GROUP BY merchant
@@ -225,7 +238,7 @@ interface BillDao {
     fun getTopMerchants(yearMonth: String): Flow<List<MerchantTotal>>
 
     @Query("""
-        SELECT yearMonth, SUM(amount) as total
+        SELECT yearMonth, SUM(baseAmount) as total
         FROM bills
         WHERE type = 'EXPENSE'
         GROUP BY yearMonth
@@ -234,7 +247,7 @@ interface BillDao {
     fun getMonthlyExpenseTrend(): Flow<List<MonthTotal>>
 
     @Query("""
-        SELECT yearMonth, SUM(amount) as total
+        SELECT yearMonth, SUM(baseAmount) as total
         FROM bills
         WHERE type = 'INCOME'
         GROUP BY yearMonth
@@ -243,7 +256,7 @@ interface BillDao {
     fun getMonthlyIncomeTrend(): Flow<List<MonthTotal>>
 
     @Query("""
-        SELECT category, SUM(amount) as total, COUNT(*) as count
+        SELECT category, SUM(baseAmount) as total, COUNT(*) as count
         FROM bills
         WHERE type = 'EXPENSE' AND yearMonth >= :startMonth AND yearMonth <= :endMonth
         GROUP BY category
@@ -271,7 +284,7 @@ interface BillDao {
     fun getAllMerchants(): Flow<List<String>>
 
     @Query("""
-        SELECT category, SUM(amount) as total, COUNT(*) as count
+        SELECT category, SUM(baseAmount) as total, COUNT(*) as count
         FROM bills
         WHERE type = 'EXPENSE' AND yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'
         GROUP BY category
@@ -280,7 +293,7 @@ interface BillDao {
     fun getYearlyExpenseByCategory(year: String): Flow<List<CategoryTotalWithCount>>
 
     @Query("""
-        SELECT category, SUM(amount) as total, COUNT(*) as count
+        SELECT category, SUM(baseAmount) as total, COUNT(*) as count
         FROM bills
         WHERE type = 'INCOME' AND yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'
         GROUP BY category
@@ -288,28 +301,28 @@ interface BillDao {
     """)
     fun getYearlyIncomeByCategory(year: String): Flow<List<CategoryTotalWithCount>>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'EXPENSE' AND yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'EXPENSE' AND yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'")
     fun getYearlyExpense(year: String): Flow<Long?>
 
     @Query(
-        "SELECT SUM(amount) AS expense, SUM(reimbursedAmount) AS reimbursed FROM bills " +
+        "SELECT SUM(baseAmount) AS expense, SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS reimbursed FROM bills " +
             "WHERE type = 'EXPENSE' AND yearMonth >= :year || '-01' " +
             "AND yearMonth <= :year || '-12'"
     )
     fun getYearlyExpenseBreakdown(year: String): Flow<ExpenseBreakdown?>
 
     @Query(
-        "SELECT SUM(amount) AS expense, SUM(reimbursedAmount) AS reimbursed FROM bills " +
+        "SELECT SUM(baseAmount) AS expense, SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS reimbursed FROM bills " +
             "WHERE type = 'EXPENSE' AND substr(yearMonth,1,4) = :year AND accountBookId = :bookId"
     )
     fun getYearlyExpenseBreakdownByBook(bookId: Long, year: String): Flow<ExpenseBreakdown?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'INCOME' AND yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'INCOME' AND yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'")
     fun getYearlyIncome(year: String): Flow<Long?>
 
     @Query("""
         SELECT yearMonth, 
-               SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END) as total
+               SUM(CASE WHEN type = 'EXPENSE' THEN baseAmount ELSE 0 END) as total
         FROM bills
         WHERE yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'
         GROUP BY yearMonth
@@ -319,7 +332,7 @@ interface BillDao {
 
     @Query("""
         SELECT yearMonth, 
-               SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END) as total
+               SUM(CASE WHEN type = 'INCOME' THEN baseAmount ELSE 0 END) as total
         FROM bills
         WHERE yearMonth >= :year || '-01' AND yearMonth <= :year || '-12'
         GROUP BY yearMonth
@@ -368,9 +381,9 @@ interface BillDao {
     )
     suspend fun clearReimbursement(id: Long, now: Long = System.currentTimeMillis())
 
-    /** 已报完的支出，按最近报销时间倒序（报销管理页「已报销」分页）。 */
-    @Query("SELECT * FROM bills WHERE isReimbursable = 1 AND isReimbursed = 1 AND type = 'EXPENSE' ORDER BY reimbursedDate DESC, date DESC")
-    fun getReimbursedBills(): Flow<List<Bill>>
+    /** 已报完的支出，按最近报销时间倒序（报销管理页「已报销」分页），同样只列本位币。 */
+    @Query("SELECT * FROM bills WHERE isReimbursable = 1 AND isReimbursed = 1 AND type = 'EXPENSE' AND currency = :currency ORDER BY reimbursedDate DESC, date DESC")
+    fun getReimbursedBills(currency: String): Flow<List<Bill>>
 
     /**
      * 待报销汇总：剩余可报总额 + 笔数。
@@ -378,32 +391,32 @@ interface BillDao {
      * WHERE 必须与 [getUnreimbursedBills] 完全一致，否则卡片数字与列表条数会对不上。
      */
     @Query(
-        "SELECT SUM(amount - reimbursedAmount) AS remaining, COUNT(*) AS count FROM bills " +
-            "WHERE isReimbursable = 1 AND isReimbursed = 0 AND type = 'EXPENSE'"
+        "SELECT SUM(baseAmount - CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS remaining, COUNT(*) AS count FROM bills " +
+            "WHERE isReimbursable = 1 AND isReimbursed = 0 AND type = 'EXPENSE' AND currency = :currency"
     )
-    fun getPendingReimbursementSummary(): Flow<ReimbursementSummary?>
+    fun getPendingReimbursementSummary(currency: String): Flow<ReimbursementSummary?>
 
     /**
      * 同上，但限定账本：演示模式只算示例账本（`demoBookId` 传 null 时不过滤）。
      * 报销汇总原本没有账本维度，不加这个就会把真实待报销金额算进演示页。
      */
     @Query(
-        "SELECT SUM(amount - reimbursedAmount) AS remaining, COUNT(*) AS count FROM bills " +
-            "WHERE isReimbursable = 1 AND isReimbursed = 0 AND type = 'EXPENSE' " +
+        "SELECT SUM(baseAmount - CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS remaining, COUNT(*) AS count FROM bills " +
+            "WHERE isReimbursable = 1 AND isReimbursed = 0 AND type = 'EXPENSE' AND currency = :currency " +
             "AND (:demoBookId IS NULL OR accountBookId = :demoBookId)"
     )
-    fun getPendingReimbursementSummaryIn(demoBookId: Long?): Flow<ReimbursementSummary?>
+    fun getPendingReimbursementSummaryIn(demoBookId: Long?, currency: String): Flow<ReimbursementSummary?>
 
     /** 累计已报回金额（限定账本版，口径同上）。 */
     @Query(
-        "SELECT SUM(reimbursedAmount) FROM bills WHERE isReimbursable = 1 AND type = 'EXPENSE' " +
+        "SELECT SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) FROM bills WHERE isReimbursable = 1 AND type = 'EXPENSE' AND currency = :currency " +
             "AND (:demoBookId IS NULL OR accountBookId = :demoBookId)"
     )
-    fun getTotalReimbursedAmountIn(demoBookId: Long?): Flow<Long?>
+    fun getTotalReimbursedAmountIn(demoBookId: Long?, currency: String): Flow<Long?>
 
     /** 累计已报回金额（含部分报销部分），报销页统计用。 */
-    @Query("SELECT SUM(reimbursedAmount) FROM bills WHERE isReimbursable = 1 AND type = 'EXPENSE'")
-    fun getTotalReimbursedAmount(): Flow<Long?>
+    @Query("SELECT SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) FROM bills WHERE isReimbursable = 1 AND type = 'EXPENSE' AND currency = :currency")
+    fun getTotalReimbursedAmount(currency: String): Flow<Long?>
 
     /** 某笔报销收入覆盖了哪些支出。 */
     @Query("SELECT * FROM bills WHERE reimbursedByBillId = :billId ORDER BY date DESC")
@@ -429,7 +442,7 @@ interface BillDao {
      * [demoBookId] 非空时只算该账本（演示模式）；真实模式传 null = 全账本。
      */
     @Query(
-        "SELECT accountBookId, category, SUM(amount) AS total FROM bills " +
+        "SELECT accountBookId, category, SUM(baseAmount) AS total FROM bills " +
             "WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate " +
             "AND (:demoBookId IS NULL OR accountBookId = :demoBookId) " +
             "GROUP BY accountBookId, category"
@@ -440,23 +453,23 @@ interface BillDao {
         demoBookId: Long?
     ): Flow<List<BudgetSpendRow>>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate")
     fun getWeeklyExpense(startDate: Long, endDate: Long): Flow<Long?>
 
     @Query(
-        "SELECT SUM(amount) AS expense, SUM(reimbursedAmount) AS reimbursed FROM bills " +
+        "SELECT SUM(baseAmount) AS expense, SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS reimbursed FROM bills " +
             "WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate"
     )
     fun getWeeklyExpenseBreakdown(startDate: Long, endDate: Long): Flow<ExpenseBreakdown?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'INCOME' AND date >= :startDate AND date <= :endDate")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'INCOME' AND date >= :startDate AND date <= :endDate")
     fun getWeeklyIncome(startDate: Long, endDate: Long): Flow<Long?>
 
     @Query("SELECT COUNT(*) FROM bills WHERE date >= :startDate AND date <= :endDate")
     fun getWeeklyBillCount(startDate: Long, endDate: Long): Flow<Int>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate
         GROUP BY category
@@ -465,7 +478,7 @@ interface BillDao {
     fun getWeeklyExpenseByCategory(startDate: Long, endDate: Long): Flow<List<CategoryTotal>>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE type = 'INCOME' AND date >= :startDate AND date <= :endDate
         GROUP BY category
@@ -487,6 +500,13 @@ interface BillDao {
     @Query("SELECT * FROM bills WHERE walletId = :walletId OR toWalletId = :walletId")
     suspend fun getBillsByWalletOnce(walletId: Long): List<Bill>
 
+    /**
+     * 账户详情页流水：该账户作为转出方（walletId）或转入方（toWalletId）的全部账单，
+     * 按日期倒序。排序键与 [getAllBills] 一致，保证「最近账单」与账单页顺序相同。
+     */
+    @Query("SELECT * FROM bills WHERE walletId = :walletId OR toWalletId = :walletId ORDER BY date DESC, createdAt DESC")
+    fun observeBillsByWallet(walletId: Long): Flow<List<Bill>>
+
     @Query("SELECT * FROM bills WHERE accountBookId = :bookId")
     suspend fun getBillsByBookOnce(bookId: Long): List<Bill>
 
@@ -503,24 +523,24 @@ interface BillDao {
     @Query("DELETE FROM bills")
     suspend fun deleteAll()
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate AND accountBookId = :bookId")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate AND accountBookId = :bookId")
     fun getWeeklyExpenseByBook(bookId: Long, startDate: Long, endDate: Long): Flow<Long?>
 
     @Query(
-        "SELECT SUM(amount) AS expense, SUM(reimbursedAmount) AS reimbursed FROM bills " +
+        "SELECT SUM(baseAmount) AS expense, SUM(CASE WHEN amount > 0 THEN (reimbursedAmount * baseAmount + amount / 2) / amount ELSE 0 END) AS reimbursed FROM bills " +
             "WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate " +
             "AND accountBookId = :bookId"
     )
     fun getWeeklyExpenseBreakdownByBook(bookId: Long, startDate: Long, endDate: Long): Flow<ExpenseBreakdown?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'INCOME' AND date >= :startDate AND date <= :endDate AND accountBookId = :bookId")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'INCOME' AND date >= :startDate AND date <= :endDate AND accountBookId = :bookId")
     fun getWeeklyIncomeByBook(bookId: Long, startDate: Long, endDate: Long): Flow<Long?>
 
     @Query("SELECT COUNT(*) FROM bills WHERE date >= :startDate AND date <= :endDate AND accountBookId = :bookId")
     fun getWeeklyBillCountByBook(bookId: Long, startDate: Long, endDate: Long): Flow<Int>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE type = 'EXPENSE' AND date >= :startDate AND date <= :endDate AND accountBookId = :bookId
         GROUP BY category
@@ -529,7 +549,7 @@ interface BillDao {
     fun getWeeklyExpenseByCategoryByBook(bookId: Long, startDate: Long, endDate: Long): Flow<List<CategoryTotal>>
 
     @Query("""
-        SELECT category, SUM(amount) as total
+        SELECT category, SUM(baseAmount) as total
         FROM bills
         WHERE type = 'INCOME' AND date >= :startDate AND date <= :endDate AND accountBookId = :bookId
         GROUP BY category
@@ -537,15 +557,15 @@ interface BillDao {
     """)
     fun getWeeklyIncomeByCategoryByBook(bookId: Long, startDate: Long, endDate: Long): Flow<List<CategoryTotal>>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'EXPENSE' AND substr(yearMonth,1,4) = :year AND accountBookId = :bookId")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'EXPENSE' AND substr(yearMonth,1,4) = :year AND accountBookId = :bookId")
     fun getYearlyExpenseByBook(bookId: Long, year: String): Flow<Long?>
 
-    @Query("SELECT SUM(amount) FROM bills WHERE type = 'INCOME' AND substr(yearMonth,1,4) = :year AND accountBookId = :bookId")
+    @Query("SELECT SUM(baseAmount) FROM bills WHERE type = 'INCOME' AND substr(yearMonth,1,4) = :year AND accountBookId = :bookId")
     fun getYearlyIncomeByBook(bookId: Long, year: String): Flow<Long?>
 
     @Query("""
         SELECT yearMonth, 
-               SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END) as total
+               SUM(CASE WHEN type = 'EXPENSE' THEN baseAmount ELSE 0 END) as total
         FROM bills
         WHERE substr(yearMonth,1,4) = :year AND accountBookId = :bookId
         GROUP BY yearMonth
@@ -555,7 +575,7 @@ interface BillDao {
 
     @Query("""
         SELECT yearMonth, 
-               SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END) as total
+               SUM(CASE WHEN type = 'INCOME' THEN baseAmount ELSE 0 END) as total
         FROM bills
         WHERE substr(yearMonth,1,4) = :year AND accountBookId = :bookId
         GROUP BY yearMonth
@@ -564,7 +584,7 @@ interface BillDao {
     fun getYearlyIncomeTrendByBook(bookId: Long, year: String): Flow<List<MonthTotal>>
 
     @Query("""
-        SELECT category, SUM(amount) as total, COUNT(*) as count
+        SELECT category, SUM(baseAmount) as total, COUNT(*) as count
         FROM bills
         WHERE type = 'EXPENSE' AND substr(yearMonth,1,4) = :year AND accountBookId = :bookId
         GROUP BY category
@@ -573,7 +593,7 @@ interface BillDao {
     fun getYearlyExpenseByCategoryByBook(bookId: Long, year: String): Flow<List<CategoryTotalWithCount>>
 
     @Query("""
-        SELECT category, SUM(amount) as total, COUNT(*) as count
+        SELECT category, SUM(baseAmount) as total, COUNT(*) as count
         FROM bills
         WHERE type = 'INCOME' AND substr(yearMonth,1,4) = :year AND accountBookId = :bookId
         GROUP BY category

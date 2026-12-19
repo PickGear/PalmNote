@@ -44,6 +44,7 @@ class PalmNoteApp : Application(), Configuration.Provider {
     @Inject lateinit var database: AppDatabase
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var autoBackupScheduler: AutoBackupScheduler
+    @Inject lateinit var recurringTransferRepository: com.palmnote.domain.repository.RecurringTransferRepository
     /**
      * 事件消费者（`TriggerEventConsumer` / `WidgetRefreshConsumer`）**必须被请求**才会启动 ——
      * 它们是在 `EventStarter` 的 `init` 里订阅的，而 Hilt 只在有人注入时才构造 `@Singleton`。
@@ -129,6 +130,10 @@ class PalmNoteApp : Application(), Configuration.Provider {
             accountBookRepository.initDefaultBooks()
             scheduleDailyCheck()
             scheduleBudgetAlertCheck()
+            scheduleRecurringTransferCheck()
+            // 冷启动立即补跑一次到期周期转账（WorkManager 每日兜底）
+            runCatching { recurringTransferRepository.processDue() }
+                .onFailure { android.util.Log.e("PalmNote", "recurring transfer catch-up failed", it) }
             // 自动备份按用户偏好重建（开关/频率/约束都存在 DataStore，改设置后由设置侧再调一次 sync）
             autoBackupScheduler.sync()
             // 旧版本把备份写在应用专属外部存储（可被文件管理器读取），迁移到内部存储后旧文件不再外露
@@ -235,6 +240,12 @@ class PalmNoteApp : Application(), Configuration.Provider {
         }
     }
     
+    private fun scheduleRecurringTransferCheck() {
+        applicationScope.launch {
+            com.palmnote.data.worker.RecurringTransferWorker.schedule(this@PalmNoteApp)
+        }
+    }
+
     private fun restoreAppIconStyle() {
         applicationScope.launch {
             val style = preferencesManager.appIconStyle.first()

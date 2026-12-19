@@ -34,7 +34,9 @@ data class ReminderSpec(
         /** 周年纪念日（按年循环）。 */
         ANNIVERSARY,
         /** 订阅扣费日提醒（monthly/quarterly/yearly 周期）。 */
-        SUBSCRIPTION
+        SUBSCRIPTION,
+        /** 物品维护周期提醒（更换日期 + 周期天数，到周期/过期提醒，同周期只提醒一次）。 */
+        UPKEEP
     }
 
     fun toJson(): String = JSON.encodeToString(this)

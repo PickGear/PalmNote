@@ -9,6 +9,12 @@ interface PlanListItemDao {
     @Query("SELECT * FROM plan_list_items WHERE listId = :listId ORDER BY sortOrder ASC, createdAt ASC")
     fun getItemsByListId(listId: Long): Flow<List<PlanListItem>>
 
+    @Query("SELECT * FROM plan_list_items")
+    suspend fun getAllItemsOnce(): List<PlanListItem>
+
+    @Update
+    suspend fun updateItems(items: List<PlanListItem>)
+
     @Query("SELECT * FROM plan_list_items WHERE id = :id")
     suspend fun getItemById(id: Long): PlanListItem?
 

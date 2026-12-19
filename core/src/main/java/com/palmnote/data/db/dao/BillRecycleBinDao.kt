@@ -3,6 +3,7 @@ package com.palmnote.data.db.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import com.palmnote.data.db.entity.BillRecycleBin
 import kotlinx.coroutines.flow.Flow
 
@@ -13,6 +14,12 @@ interface BillRecycleBinDao {
 
     @Query("SELECT * FROM bills_recycle_bin ORDER BY deletedAt DESC")
     fun getAll(): Flow<List<BillRecycleBin>>
+
+    @Query("SELECT * FROM bills_recycle_bin")
+    suspend fun getAllOnce(): List<BillRecycleBin>
+
+    @Update
+    suspend fun updateAll(items: List<BillRecycleBin>)
 
     @Query("SELECT * FROM bills_recycle_bin WHERE id = :id")
     suspend fun getById(id: Long): BillRecycleBin?

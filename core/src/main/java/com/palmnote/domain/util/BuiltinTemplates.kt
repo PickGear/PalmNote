@@ -2,7 +2,6 @@ package com.palmnote.domain.util
 
 object BuiltinTemplates {
     const val SUBSCRIPTION_KEYWORD = "订阅"
-    const val TODO_KEYWORD = "待办"
 
     /** 模板 `category` 字段的取值（全仓唯一真源）：计划 / 时间 / 记录。 */
     const val PLAN_CATEGORY = "计划"

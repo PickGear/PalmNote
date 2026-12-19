@@ -16,6 +16,9 @@ data class AccountBook(
     val name: String,
     @ColumnInfo(defaultValue = "MenuBook")
     val icon: AppIcon = AppIcon.MenuBook,
+    /** 自定义图标图片（本地文件路径，用户从相册上传并裁剪）；非空且文件存在时优先于 [icon] 显示。 */
+    @ColumnInfo(defaultValue = "")
+    val iconImage: String = "",
     val color: String = DEFAULT_COLOR,
     val description: String = "",
     val bookType: String = "CUSTOM", // DAILY, TRAVEL, WORK, FAMILY, STUDY, INVESTMENT, ALL, CUSTOM

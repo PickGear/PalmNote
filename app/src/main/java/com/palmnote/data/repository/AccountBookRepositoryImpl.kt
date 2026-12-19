@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import com.palmnote.domain.repository.AccountBookRepository
 import com.palmnote.domain.repository.BillRepository
+import java.io.File
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountBookRepositoryImpl @Inject constructor(
     private val accountBookDao: AccountBookDao,
@@ -34,7 +36,7 @@ class AccountBookRepositoryImpl @Inject constructor(
      * 关掉演示即回到真实账本（示例账本连同示例行一起被物理删除）。
      */
     private fun demoScopedBooks(source: Flow<List<AccountBook>>): Flow<List<AccountBook>> =
-        preferencesManager.lifeDemoMode.flatMapLatest { demo ->
+        preferencesManager.demoMode.flatMapLatest { demo ->
             // 与物品 / 钱包同一写法（`isDemo == demo`），不写成 `if (demo) 过滤 else 原样`：
             // 关演示后若残留示例账本（清理失败、或从旧备份恢复回来），也要和残留的示例行一样不显示。
             source.map { books -> books.filter { it.isDemo == demo } }
@@ -61,10 +63,14 @@ class AccountBookRepositoryImpl @Inject constructor(
 
     override suspend fun setHidden(id: Long, hidden: Boolean) = accountBookDao.setHidden(id, hidden)
 
-    override suspend fun deleteBook(id: Long) = appDatabase.withTransaction {
-        accountBookDao.deleteBook(id)
-        // BOOK 预算是按账本 id 建的，账本没了要一并清掉
-        appDatabase.budgetDao().deleteByBook(id)
+    override suspend fun deleteBook(id: Long) {
+        val iconImage = accountBookDao.getBookById(id)?.iconImage.orEmpty()
+        appDatabase.withTransaction {
+            accountBookDao.deleteBook(id)
+            // BOOK 预算是按账本 id 建的，账本没了要一并清掉
+            appDatabase.budgetDao().deleteByBook(id)
+        }
+        deleteIconFile(iconImage)
     }
 
     /**
@@ -81,12 +87,20 @@ class AccountBookRepositoryImpl @Inject constructor(
      */
     override suspend fun deleteAccountBookWithData(bookId: Long) {
         // 示例账本禁删：删掉会被播种守卫重播，表现成"数据自己复活"
-        if (accountBookDao.getBookById(bookId)?.isDemo == true) return
+        val book = accountBookDao.getBookById(bookId)
+        if (book?.isDemo == true) return
         billRepository.deleteByBook(bookId)
         appDatabase.withTransaction {
             accountBookDao.deleteBook(bookId)
             appDatabase.budgetDao().deleteByBook(bookId)
         }
+        // 事务提交后再清图标文件：删除失败/回滚时不能先把仍在引用的图删掉
+        deleteIconFile(book?.iconImage.orEmpty())
+    }
+
+    private fun deleteIconFile(path: String) {
+        if (path.isBlank()) return
+        runCatching { File(path).delete() }
     }
 
     override suspend fun initDefaultBooks() = appDatabase.withTransaction {

@@ -11,13 +11,14 @@ import com.palmnote.data.db.entity.*
     entities = [
         Asset::class, Bill::class, Anniversary::class,
         Moment::class, CategoryMapping::class, UsageRecord::class, Budget::class,
-        RecurringTemplate::class, CategoryConfig::class, CustomTag::class, Wallet::class,
+        RecurringTemplate::class, RecurringTransfer::class, CategoryConfig::class, CustomTag::class, Wallet::class,
         AccountBook::class, PlanList::class, PlanListItem::class, Plan::class,
         LifeTemplate::class, LifeItem::class, CrossLink::class, Achievement::class,
         LifeReport::class, TodoItem::class, LifeMoment::class, MoodDiary::class, FocusRecord::class,
-        BillRecycleBin::class, AssetRecycleBin::class, FieldValue::class, LifeRecycleBin::class
+        BillRecycleBin::class, AssetRecycleBin::class, FieldValue::class, LifeRecycleBin::class,
+        ExchangeRate::class
     ],
-    version = 21,
+    version = 31,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -30,6 +31,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun usageRecordDao(): UsageRecordDao
     abstract fun budgetDao(): BudgetDao
     abstract fun recurringTemplateDao(): RecurringTemplateDao
+    abstract fun recurringTransferDao(): RecurringTransferDao
     abstract fun categoryConfigDao(): CategoryConfigDao
     abstract fun customTagDao(): CustomTagDao
     abstract fun walletDao(): WalletDao
@@ -52,6 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun billRecycleBinDao(): BillRecycleBinDao
     abstract fun assetRecycleBinDao(): AssetRecycleBinDao
     abstract fun lifeRecycleBinDao(): LifeRecycleBinDao
+    abstract fun exchangeRateDao(): ExchangeRateDao
 
     companion object {
         const val DATABASE_NAME = "palmnote_db"
