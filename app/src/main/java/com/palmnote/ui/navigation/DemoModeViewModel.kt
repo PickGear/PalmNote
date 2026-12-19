@@ -20,28 +20,26 @@ import javax.inject.Inject
  * 下次冷启动 app 再次出现（示例模式还开着就再提醒一次）。
  *
  * [PalmNoteNavHost] 在根壳层用 [androidx.hilt.navigation.compose.hiltViewModel]
- * 获取本 VM（activity 作用域，全局单实例）；[MainTabs] 拿到同一实例后，
- * 把「当前是否停在生活 tab」上报到 [lifeTabSelected]，横幅文案据此在
- * 通用口径与生活页「互斥」口径之间切换。
+ * 获取本 VM（activity 作用域，全局单实例）。
  */
 @HiltViewModel
 class DemoModeViewModel @Inject constructor(
     preferencesManager: PreferencesManager
 ) : ViewModel() {
-    val demoModeOn: StateFlow<Boolean> = preferencesManager.lifeDemoMode
+    val demoModeOn: StateFlow<Boolean> = preferencesManager.demoMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     /** 用户已在本次会话关掉示例模式横幅（内存态；进程结束即复现）。 */
     var bannerDismissed by mutableStateOf(false)
         private set
 
-    /** 当前停在生活 tab（[MainTabs] 上报）：横幅文案切生活页「互斥」口径。 */
-    var lifeTabSelected by mutableStateOf(false)
-        private set
-
     fun onBannerDismissed() {
         bannerDismissed = true
     }
+
+    /** 当前停在生活 tab（[MainTabs] 上报）：横幅文案切生活页「互斥」口径。 */
+    var lifeTabSelected by mutableStateOf(false)
+        private set
 
     /** [MainTabs] 在 tab 切换 / 离开组合时上报；离开主界面（进二级页）报 false。 */
     fun onLifeTabSelected(selected: Boolean) {

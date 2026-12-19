@@ -77,7 +77,7 @@ class WealthDemoSeeder @Inject constructor(
          * 脆弱性连根拔掉；日期改**相对锚点**，每次播种自动滚动到「最近」；
          * 内容换中性样例，图片转 WebP（1.53MB → 0.75MB）。必须整批重播。
          */
-        const val SEED_VERSION = 16
+        const val SEED_VERSION = 17
 
         private const val DAY_MS = 86_400_000L
 
@@ -100,7 +100,7 @@ class WealthDemoSeeder @Inject constructor(
      * 与 `LifeDemoSeeder.ensureSeeded` 同构，三处调用（应用启动 / 设置开关 / 生活页 VM）。
      */
     suspend fun ensureSeeded(preferences: PreferencesManager): Int {
-        if (!preferences.lifeDemoMode.first()) return 0
+        if (!preferences.demoMode.first()) return 0
         val upToDate = preferences.wealthDemoSeeded.first() &&
             preferences.wealthDemoSeedVersion.first() >= SEED_VERSION
         // 存在性检查必须落在**真正会被播种的行**上。v10 起示例账单直接进用户默认账本、
@@ -179,6 +179,7 @@ class WealthDemoSeeder @Inject constructor(
             Wallet(
                 name = DemoTexts.localize(context, spec.name),
                 type = spec.type,
+                icon = spec.icon,
                 color = spec.color,
                 bankName = DemoTexts.localize(context, spec.bankName),
                 cardNumber = spec.cardNumber,

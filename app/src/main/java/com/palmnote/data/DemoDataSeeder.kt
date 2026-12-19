@@ -65,7 +65,7 @@ class DemoDataSeeder @Inject constructor(
      * 否则「从没开过演示 + 系统语言变了」会在启动时凭空冒出示例数据。
      */
     suspend fun ensureSeeded(preferences: PreferencesManager) = seedMutex.withLock {
-        if (!preferences.lifeDemoMode.first()) return@withLock
+        if (!preferences.demoMode.first()) return@withLock
         val language = DemoTexts.currentLocaleLanguage(context)
         if (preferences.demoSeedLanguage.first() != language) {
             life.reseed(preferences)

@@ -1,6 +1,9 @@
 package com.palmnote.data
 
+import android.app.LocaleManager
 import android.content.Context
+import android.os.Build
+import androidx.appcompat.app.AppCompatDelegate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -23,16 +26,44 @@ internal object DemoTexts {
 
     /** 当前应用语言是否为中文（含 zh-CN / zh-TW）。 */
     fun isChinese(context: Context): Boolean =
-        context.resources.configuration.locales[0].language.startsWith("zh")
+        currentLocaleLanguage(context).startsWith("zh")
+
+    /**
+     * 单条文本双语化（演示**条目标题**用——fieldsData 里的值走 [localizeJson] 逐元素翻译，
+     * 标题是普通列，走这张表直查；查不到原样返回，绝不因缺映射而改写用户可见语义之外的东西）。
+     */
+    fun localizeText(context: Context, raw: String): String =
+        if (isChinese(context)) raw else EN[raw] ?: raw
 
     /**
      * 当前应用语言的**语言码**（`zh` / `en`），用于记录"演示数据是按哪种语言播种的"。
      *
      * 只取语言码、不取完整 BCP-47 标签：演示文案只分中英两套，拿 `en-US` 与 `en` 去比
      * 会被判成"语言变了"而白重播一次——重播会复原演示期对示例的改动，是有真实代价的。
+     *
+     * 语言来源按平台：
+     * - API 33+ 直接读框架 `LocaleManager.applicationLocales`——这是 per-app language 的唯一真源，
+     *   进程刚起来（Application.onCreate、还没有 Activity/AppCompatDelegate）也能读到；
+     * - API 33 以下读 `AppCompatDelegate.getApplicationLocales()`（autoStoreLocales 存储）；
+     * - 都为空（选了跟随系统）才回退 `context.resources.configuration`。
+     *
+     * 此前只看 ApplicationContext 的 resources：应用内切语言后 Activity 资源已变、界面已是新语言，
+     * 但 ApplicationContext / AppCompatDelegate 在播种时刻仍拿到旧值，播种器判错语言
+     * → 英文界面下示例还是中文、切回中文示例还是英文（2026-12-15 两次真机截图暴露）。
      */
-    fun currentLocaleLanguage(context: Context): String =
-        context.resources.configuration.locales[0].language
+    fun currentLocaleLanguage(context: Context): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val appLocales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+            if (appLocales != null && !appLocales.isEmpty) {
+                val lang = appLocales[0]?.language
+                if (!lang.isNullOrEmpty()) return lang
+            }
+        } else {
+            val appLocale = AppCompatDelegate.getApplicationLocales()[0]?.language
+            if (!appLocale.isNullOrEmpty()) return appLocale
+        }
+        return context.resources.configuration.locales[0].language
+    }
 
     /** 单条文案本地化：中文环境原样返回，其他语言查映射表，未命中则原样返回（由覆盖测试兜底）。 */
     fun localize(context: Context, raw: String): String =
@@ -446,6 +477,86 @@ internal object DemoTexts {
         "奶牛猫" to "Tuxedo cat",
         "家里的小猫" to "Our cat",
         "厨房" to "Kitchen",
-        "随身携带" to "With me"
+        "随身携带" to "With me",
+        // ── 生活演示示例（LifeDemoSeeder 2026-11-10 重建）──
+        "旅行基金" to "Travel fund",
+        "换装备清单" to "Gear wishlist",
+        "给妈妈订蛋糕" to "Order a cake for Mom",
+        "选口味" to "Pick a flavor",
+        "下单" to "Place the order",
+        "取快递" to "Pick up parcels",
+        "交电费" to "Pay the electricity bill",
+        "整理相册" to "Organize photos",
+        "京都红叶行" to "Kyoto autumn trip",
+        "京都" to "Kyoto",
+        "落地·伏见稻荷" to "Land · Fushimi Inari",
+        "岚山竹林" to "Arashiyama bamboo grove",
+        "清水寺·返程" to "Kiyomizu-dera · heading home",
+        "地铁" to "Subway",
+        "巴士" to "Bus",
+        "百年孤独" to "One Hundred Years of Solitude",
+        "三体" to "The Three-Body Problem",
+        "魔幻现实主义" to "Magical realism",
+        "经典" to "Classics",
+        "多年以后，面对行刑队……" to "Many years later, as he faced the firing squad…",
+        "Kotlin 进阶" to "Advanced Kotlin",
+        "Kotlin 协程与 Flow" to "Kotlin coroutines & Flow",
+        "挂起函数" to "Suspending functions",
+        "Flow 基础" to "Flow basics",
+        "状态流" to "State flows",
+        "组合流" to "Combining flows",
+        "异常处理" to "Exception handling",
+        "实战重构" to "Hands-on refactor",
+        "护照换发" to "Passport renewal",
+        "戒烟正数日" to "Smoke-free streak",
+        "妈妈生日" to "Mom's birthday",
+        "老周生日" to "Lao Zhou's birthday",
+        "妈妈" to "Mom",
+        "老周" to "Lao Zhou",
+        "小雨" to "Xiaoyu",
+        "领证纪念日" to "Wedding anniversary",
+        "晨间打卡" to "Morning check-in",
+        "视频会员" to "Video membership",
+        "今年读 12 本书" to "Read 12 books this year",
+        "净水器滤芯" to "Water filter cartridge",
+        "牙刷" to "Toothbrush",
+        "空调滤网" to "AC filter",
+        "林晚" to "Lin Wan",
+        "陈默" to "Chen Mo",
+        "家" to "Home",
+        "公司" to "Office",
+        "每月 15 号发工资后转入" to "Transfer after each payday on the 15th",
+        "在阳台上读完了一章，风刚刚好。" to "Finished a chapter on the balcony; the breeze was just right.",
+        "下班路上的雨声让整座城市慢了下来。" to "Rain on the way home slowed the whole city down.",
+        "晨跑后神清气爽" to "Refreshed after the morning run",
+        "陪家人吃饭，很治愈" to "Dinner with family was healing",
+        "会议开到很晚" to "Meetings ran late",
+        "项目上线前夜，有点紧" to "Eve of the release; a bit tense",
+        "周末爬山，浑身酸痛但值得" to "Hiked on the weekend; sore but worth it",
+        "第一季度" to "Q1",
+        "第二季度" to "Q2",
+        "机械键盘" to "Mechanical keyboard",
+        "显示器支架" to "Monitor arm",
+        "收纳盒" to "Storage boxes",
+        "快走 30 分钟" to "Brisk walk, 30 min",
+        "数码" to "Digital",
+        "服饰" to "Clothing",
+        "食品" to "Food",
+        "其他" to "Other",
+        "学习" to "Study",
+        "社交" to "Social",
+        "天气" to "Weather",
+        // ── 生日模板 v2 字段文案（2026-11-11，种子 fieldsConfig 双语化）──
+        "关系" to "Relation",
+        "家人" to "Family",
+        "亲戚" to "Relatives",
+        "朋友" to "Friends",
+        "同学" to "Classmates",
+        "同事" to "Colleagues",
+        "按农历重复" to "Lunar repeat",
+        "提前提醒" to "Advance reminder",
+        "礼物想法" to "Gift ideas",
+        "礼物" to "Gift",
+        "生日照片" to "Birthday photos"
     )
 }
