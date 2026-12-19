@@ -3,6 +3,7 @@ package com.palmnote.ui.life
 import com.palmnote.data.db.dao.LifeItemDao
 import com.palmnote.domain.util.BuiltinTemplates
 import com.palmnote.domain.util.DateUtils
+import com.palmnote.domain.util.upkeepDueMillisOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -25,6 +26,11 @@ internal fun LifeItemDao.LifeBoardItemRow.effectiveDueMillis(
     today: LocalDate,
     zone: ZoneId = ZoneId.systemDefault()
 ): Long? {
+    // 周期维护（物品维护）：到期日 = 「更换日期 + 更换周期」，不是 `dueDate`。
+    // 2026-12-14 修：`dueDate` 镜像的是模板里第一个 DATE 字段，对物品维护就是 `boughtAt`
+    // （上次更换日），直接拿去比今天等于「买回来就算逾期」——牙刷周期 30 天、10 天前换的
+    // 也被挂进逾期区。存量行 `dueDate` 仍是旧值，故读取口径在这里覆盖，不依赖重写库。
+    upkeepDueMillisOrNull(fieldsData, zone)?.let { return it }
     val ts = dueDate ?: return null
     if (!repeatYearly) return ts
     val anchor = DateUtils.millisToLocalDate(ts)

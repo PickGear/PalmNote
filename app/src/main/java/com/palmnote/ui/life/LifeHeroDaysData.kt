@@ -68,9 +68,12 @@ private fun cycleDays(ctx: DetailCtx): LifeHeroDaysData {
 }
 
 private fun anniversaryDays(ctx: DetailCtx): LifeHeroDaysData {
-    // 生日 / 纪念日：**按年复现**，算到下一个周年（与仪表盘纪念日卡同一口径）。
+    // 生日 / 纪念日：**按年复现**，算到下一个周年。
+    // ⚠️ 口径统一走 nextYearlyOccurrence（农历感知）：仪表盘倒数卡与提醒都按农历滚，
+    // 此前这里按公历直算——农历生日的详情页「还有几天」与其他处不一致（audit-1111 修复）。
     val raw = ctx.date("date")
-    val next = raw?.let { anniversaryNext(it, ctx.today) }
+    val isLunar = parseLunarFlag(ctx.raw("lunar"))
+    val next = raw?.let { nextYearlyOccurrence(it, ctx.today, isLunar) }
     val isCelebration = ctx.template.getKind() == LifeTemplateKind.ANNIVERSARY
     return LifeHeroDaysData(
         next?.let { ChronoUnit.DAYS.between(ctx.today, it) },
@@ -82,16 +85,33 @@ private fun anniversaryDays(ctx: DetailCtx): LifeHeroDaysData {
     )
 }
 
-internal fun anniversaryNext(date: LocalDate, today: LocalDate): LocalDate {
-    val thisYear = date.withYear(today.year)
-    return if (thisYear >= today) thisYear else date.withYear(today.year + 1)
-}
-
 /** 生日的 `lunar` 是 BOOLEAN 字段，历史数据里也可能是字符串或数字。 */
 internal fun parseLunarFlag(raw: String?): Boolean = when (raw?.trim()?.lowercase()) {
     "true", "1", "\"true\"", "\"1\"" -> true
     else -> false
 }
+
+/**
+ * 生日 hero 副行（v2）：「将满 N 岁 · 属X」；当天 = 「今天满 N 岁 🎂」。
+ * 年龄按公历出生日算周岁（到下一个生日满 N 岁）；农历滚动口径与天数行同源
+ * （nextYearlyOccurrence）；生肖按出生日的农历年取（农历年界线准确）。
+ */
+internal fun birthdayAgeLine(birth: LocalDate, today: LocalDate, lunar: Boolean): String {
+    val next = nextYearlyOccurrence(birth, today, lunar)
+    val age = ChronoUnit.YEARS.between(birth, next)
+    val zodiac = birthdayZodiac(birth)
+    return buildString {
+        if (next == today) append("今天满 ") else append("将满 ")
+        append(age).append(" 岁")
+        if (zodiac.isNotBlank()) append(" · 属").append(zodiac)
+        if (next == today) append(" 🎂")
+    }
+}
+
+/** 生肖：按出生日的农历年取（lunar-java），取不到（超范围日期）回退空串。 */
+internal fun birthdayZodiac(birth: LocalDate): String = runCatching {
+    Solar.fromYmd(birth.year, birth.monthValue, birth.dayOfMonth).lunar.yearShengXiao
+}.getOrDefault("")
 
 /**
  * 公历日期 → 农历月日锚点（如「农历八月十六」）。

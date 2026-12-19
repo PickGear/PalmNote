@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.palmnote.app.R
+import com.palmnote.data.db.entity.BuiltinFieldText
 import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.FieldContracts
 import com.palmnote.domain.model.FieldType
@@ -84,6 +87,7 @@ internal fun FieldSettingsSheet(
     onDismiss: () -> Unit,
     onUpdate: (FieldConfig) -> Unit,
     onDisable: () -> Unit,
+    onEnable: () -> Unit,
     onDelete: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
@@ -201,7 +205,12 @@ internal fun FieldSettingsSheet(
                 LabeledInput(
                     label = stringResource(R.string.life_template_field_options),
                     value = options,
-                    placeholder = stringResource(R.string.life_template_field_options_hint),
+                    // TABLE 的 options 是列定义（键:列名:类型），不是点选值列表：
+                    // 沿用「逗号分隔」提示会让用户填出无列名的坏表。
+                    placeholder = stringResource(
+                        if (cfg.type == FieldType.TABLE) R.string.life_template_field_table_columns_hint
+                        else R.string.life_template_field_options_hint
+                    ),
                     onValueChange = { options = it; commit() }
                 )
             }
@@ -311,17 +320,26 @@ internal fun FieldSettingsSheet(
         }
 
         // ── 字段操作（内置字段：有数据只能停用，无数据才可删；不可用时灰掉而不是隐藏）──
+        // 停用是两态：已停用字段必须能启回来，否则被派生字段引用时编辑器会死锁（保存永久硬阻断）。
         SectionHeader(stringResource(R.string.life_template_field_actions))
         GroupCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             ActionRow(
-                icon = Icons.Filled.VisibilityOff,
-                label = stringResource(R.string.life_template_field_disable),
-                subtitle = stringResource(R.string.life_template_field_disable_hint),
+                icon = if (cfg.disabled) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                label = stringResource(
+                    if (cfg.disabled) R.string.life_template_field_enable
+                    else R.string.life_template_field_disable
+                ),
+                subtitle = stringResource(
+                    if (cfg.disabled) R.string.life_template_field_enable_hint
+                    else R.string.life_template_field_disable_hint
+                ),
                 tint = MaterialTheme.colorScheme.tertiary,
-                enabled = locked && hasData && !cfg.disabled
+                // 启用不需要前置条件：自定义模板 locked=false，若也套 locked&&hasData 会永久灰掉；
+                // 停用仍要求内置且有数据（有历史数据的内置字段不能删，只能停）。
+                enabled = if (cfg.disabled) true else (locked && hasData)
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onDisable()
+                if (cfg.disabled) onEnable() else onDisable()
             }
             GroupDivider()
             ActionRow(
@@ -755,9 +773,11 @@ internal fun AppSheet(
 @Composable
 fun LifeFieldLibraryScreen(
     onBack: () -> Unit,
-    onPick: (FieldType) -> Unit
+    onPick: (FieldType) -> Unit,
+    onPickPreset: (FieldConfig) -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
 
     // fieldTypeLabel 是 @Composable（内部 stringResource），不能在 remember / associateWith 的普通
@@ -777,6 +797,15 @@ fun LifeFieldLibraryScreen(
         }
     }
     val totalShown = filtered.sumOf { it.second.size }
+
+    // 常用预设：内置模板验证过的预配置字段（label/选项/单位/上下限全套），一键复制进自定义模板。
+    // 文案走 BuiltinFieldText 展示层翻译（这些词全部来自内置模板，EN 表已覆盖）。
+    val presets = remember {
+        FIELD_PRESETS.map { it.copy(label = BuiltinFieldText.localize(context, it.label)) }
+    }
+    val filteredPresets = remember(presets, query) {
+        if (query.isBlank()) presets else presets.filter { it.label.contains(query, ignoreCase = true) }
+    }
 
     androidx.compose.material3.Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -825,6 +854,61 @@ fun LifeFieldLibraryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp)
                 )
+            }
+            if (filteredPresets.isNotEmpty()) {
+                item(key = "head-presets") {
+                    Text(
+                        stringResource(R.string.life_template_field_presets),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp)
+                    )
+                }
+                item(key = "card-presets") {
+                    GroupCard(contentPadding = PaddingValues(vertical = 4.dp)) {
+                        filteredPresets.forEachIndexed { i, preset ->
+                            if (i > 0) GroupDivider()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onPickPreset(preset)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
+                                Icon(
+                                    fieldTypeIcon(preset.type),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        preset.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        typeLabels[preset.type].orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
             if (filtered.isEmpty()) {
                 item {
@@ -1044,3 +1128,22 @@ internal fun progressFormLabel(form: ProgressForm): String = when (form) {
     ProgressForm.SEGMENTED_RING -> stringResource(R.string.life_progress_form_segmented_ring)
     ProgressForm.BEADED_RING -> stringResource(R.string.life_progress_form_beaded_ring)
 }
+
+/**
+ * 字段库「常用预设」：从内置模板里沉淀的**预配置字段**（label/选项/单位/上下限全套），
+ * 自定义模板一键复制——生日 v2 的关系/提前提醒/礼物/按农历重复先行，
+ * 加上跨模板通用性最强的四个。文案走 BuiltinFieldText 展示层翻译（词表已覆盖）。
+ */
+internal val FIELD_PRESETS: List<FieldConfig> = listOf(
+    FieldConfig(
+        key = "relation", label = "关系", type = FieldType.SELECT,
+        options = listOf("家人", "亲戚", "朋友", "同学", "同事", "其他"), showInCard = true
+    ),
+    FieldConfig(key = "gifts", label = "礼物", type = FieldType.CHECKLIST),
+    FieldConfig(key = "advanceDays", label = "提前提醒", type = FieldType.NUMBER, unit = "天", min = 0.0, max = 30.0),
+    FieldConfig(key = "lunar", label = "按农历重复", type = FieldType.BOOLEAN),
+    FieldConfig(key = "deadline", label = "截止日期", type = FieldType.DATE, showInCard = true),
+    FieldConfig(key = "targetAmount", label = "目标金额", type = FieldType.NUMBER, unit = "元", showInCard = true),
+    FieldConfig(key = "location", label = "地点", type = FieldType.LOCATION),
+    FieldConfig(key = "url", label = "网址", type = FieldType.URL)
+)

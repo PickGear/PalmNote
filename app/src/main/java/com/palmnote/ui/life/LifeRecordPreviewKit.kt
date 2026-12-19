@@ -187,7 +187,9 @@ private fun PreviewCardBody(input: RecordPreviewInput, displayName: String) {
         fields = remember(configJson, dataJson, context) {
             localizedCardFieldValues(context, configJson, dataJson, repeatYearly = input.repeatYearly)
         },
-        progress = remember(configJson, dataJson) { cardProgressFraction(configJson, dataJson) }
+        extras = RecordCardExtras(
+            progress = remember(configJson, dataJson) { cardProgressFraction(configJson, dataJson) }
+        )
     )
 }
 

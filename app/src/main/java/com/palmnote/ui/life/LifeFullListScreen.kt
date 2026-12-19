@@ -20,8 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,9 +66,12 @@ import java.time.LocalDate
 @Composable
 internal fun LifeFullListScreen(
     mode: LifeFullListMode,
-    dateEpochDay: Long,
+    /** null = 未选定日期（默认今天）；不再用 0L 哨兵，避免与 1970-01-01 混淆。 */
+    dateEpochDay: Long?,
     onBack: () -> Unit,
     onOpenDetail: (Long) -> Unit,
+    /** 清单模式间跳转（AGENDA 底部的「待安排」入口；null = 无跳转能力，入口隐藏）。 */
+    onOpenMode: ((LifeFullListMode, Long) -> Unit)? = null,
     calendarVm: LifeCalendarViewModel = hiltViewModel()
 ) {
     val boardRows by calendarVm.boardRows.collectAsStateWithLifecycle()
@@ -74,42 +79,13 @@ internal fun LifeFullListScreen(
     val unscheduledItems by calendarVm.unscheduledItems.collectAsStateWithLifecycle()
 
     val selectedDate = remember(dateEpochDay) {
-        if (dateEpochDay == 0L) LocalDate.now() else LocalDate.ofEpochDay(dateEpochDay)
+        dateEpochDay?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
     }
-    val today = LocalDate.now()
-    val title = when (mode) {
-        LifeFullListMode.OVERDUE -> stringResource(R.string.life_board_overdue)
-        LifeFullListMode.AGENDA -> if (selectedDate == LocalDate.now()) {
-            stringResource(R.string.life_board_agenda_today)
-        } else {
-            stringResource(R.string.life_board_agenda_on)
-        }
-        LifeFullListMode.UNSCHEDULED -> stringResource(R.string.life_home_todo)
-    }
+    val title = fullListTitle(mode, selectedDate)
 
-    // 首页只展示 selectedDate 的逾期项，并被当天已排进今日安排的条目剔除。
-    // 完整页沿用同一口径，否则会显示别的日期或凭空多出几条。
-    // 两处都走 [scheduledOn]（含「每年重复」滚动），与首页看板严格同源。
-    val selectedDayScheduledIds = remember(boardRows, selectedDate, today) {
-        boardRows.scheduledOn(selectedDate, today).map { it.itemId }.toSet()
-    }
-    val selectedDayRows = remember(boardRows, selectedDate, today) {
-        boardRows.scheduledOn(selectedDate, today)
-    }
-    val rows: List<LifeItemDao.LifeBoardItemRow> = remember(
-        mode,
-        boardRows,
-        overdueItems,
-        unscheduledItems,
-        selectedDayScheduledIds,
-        selectedDayRows
-    ) {
-        when (mode) {
-            LifeFullListMode.OVERDUE -> overdueItems.filter { it.itemId !in selectedDayScheduledIds }
-            LifeFullListMode.AGENDA -> sortScheduledRows(selectedDayRows)
-            LifeFullListMode.UNSCHEDULED -> unscheduledItems
-        }
-    }
+    // 逾期口径已下沉到 VM（overdueItems 派生时剔除已排入选中日的条目），首页与完整页同源。
+    val selectedDayRows = rememberSelectedDayRows(boardRows, selectedDate, LocalDate.now())
+    val rows = rememberRowsFor(mode, boardRows, overdueItems, unscheduledItems, selectedDayRows)
     val dueTimeByItem = remember(selectedDayRows) {
         selectedDayRows.associate { row -> row.itemId to row.dueTime }
     }
@@ -117,75 +93,164 @@ internal fun LifeFullListScreen(
     var pendingAction by remember { mutableStateOf<FullListPendingAction?>(null) }
 
     Scaffold(
-        topBar = {
-            SecondaryTopAppBar(
-                title = { Text(title, fontWeight = FontWeight.Bold, color = ModuleLife) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.life_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
-        },
+        topBar = { FullListTopBar(title = title, onBack = onBack) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-        if (rows.isEmpty()) {
-            FullListEmptyState(
-                mode = mode,
-                modifier = Modifier.fillMaxSize().padding(innerPadding)
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 16.dp)
-            ) {
-                item {
-                    FullListSummary(
-                        mode = mode,
-                        selectedDate = selectedDate,
-                        total = rows.size,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
-                    )
-                }
-                items(rows, key = { it.itemId }) { row ->
-                    FullListRow(
-                        item = row,
-                        mode = mode,
-                        dueTime = dueTimeByItem[row.itemId],
-                        onOpenDetail = { onOpenDetail(row.itemId) },
-                        onToggle = { calendarVm.toggleItemStatus(row.itemId) },
-                        onReschedule = { calendarVm.rescheduleToToday(row.itemId) },
-                        onRequestSwipeComplete = { toCompleted ->
-                            pendingAction = FullListPendingAction.Complete(row.itemId, toCompleted)
-                        },
-                        onRequestDelete = { pendingAction = FullListPendingAction.Delete(row.itemId) }
-                    )
-                }
-                item { Spacer(modifier = Modifier.height(24.dp)) }
-            }
-        }
+        FullListContent(
+            mode = mode,
+            rows = rows,
+            dueTimeByItem = dueTimeByItem,
+            unscheduledCount = unscheduledItems.size,
+            selectedDate = selectedDate,
+            innerPadding = innerPadding,
+            callbacks = FullListCallbacks(
+                onOpenDetail = onOpenDetail,
+                onToggle = calendarVm::toggleItemStatus,
+                onReschedule = calendarVm::rescheduleToToday,
+                onSwipeComplete = { id, done -> pendingAction = FullListPendingAction.Complete(id, done) },
+                onRequestDelete = { pendingAction = FullListPendingAction.Delete(it) }
+            ),
+            onOpenMode = onOpenMode
+        )
     }
 
     pendingAction?.let { pending ->
-        SwipeConfirmDialog(
-            pending = pending.toPendingSwipe(),
-            onConfirm = {
-                when (pending) {
-                    is FullListPendingAction.Delete -> calendarVm.deleteItem(pending.itemId)
-                    // 用 setItemCompleted 而不是 toggle：对话框已按 toCompleted 承诺了方向，
-                    // toggle 会在「手势与确认之间状态被改过」时做出与文案相反的结果
-                    is FullListPendingAction.Complete -> calendarVm.setItemCompleted(pending.itemId, pending.toCompleted)
+        FullListConfirmDialog(
+            pending = pending,
+            onConfirm = { action ->
+                when (action) {
+                    is FullListPendingAction.Delete -> calendarVm.deleteItem(action.itemId)
+                    // 用 setItemCompleted 而不是 toggle：对话框已按 toCompleted 承诺了方向
+                    is FullListPendingAction.Complete -> calendarVm.setItemCompleted(action.itemId, action.toCompleted)
                 }
-                // 完整页也用手势 → 首页教学卡同样"学会即隐"
-                calendarVm.dismissSwipeTip()
                 pendingAction = null
             },
             onDismiss = { pendingAction = null }
         )
     }
+}
+
+
+/** 顶栏（抽出来控主函数长度）。 */
+@Composable
+private fun FullListTopBar(title: String, onBack: () -> Unit) {
+    SecondaryTopAppBar(
+        title = { Text(title, fontWeight = FontWeight.Bold, color = ModuleLife) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.life_back))
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+    )
+}
+
+/** 清单主体（空态 / 列表 / 待安排入口；抽出来控主函数长度）。 */
+@Composable
+private fun FullListContent(
+    mode: LifeFullListMode,
+    rows: List<LifeItemDao.LifeBoardItemRow>,
+    dueTimeByItem: Map<Long, Int?>,
+    unscheduledCount: Int,
+    selectedDate: LocalDate,
+    innerPadding: PaddingValues,
+    callbacks: FullListCallbacks,
+    onOpenMode: ((LifeFullListMode, Long) -> Unit)?
+) {
+    if (rows.isEmpty()) {
+        FullListEmptyState(
+            mode = mode,
+            modifier = Modifier.fillMaxSize().padding(innerPadding)
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp)
+        ) {
+            item {
+                FullListSummary(
+                    mode = mode,
+                    selectedDate = selectedDate,
+                    total = rows.size,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
+                )
+            }
+            items(rows, key = { it.itemId }) { row ->
+                FullListRow(
+                    item = row,
+                    mode = mode,
+                    dueTime = dueTimeByItem[row.itemId],
+                    onOpenDetail = { callbacks.onOpenDetail(row.itemId) },
+                    onToggle = { callbacks.onToggle(row.itemId) },
+                    onReschedule = { callbacks.onReschedule(row.itemId) },
+                    onRequestSwipeComplete = { toCompleted ->
+                        callbacks.onSwipeComplete(row.itemId, toCompleted)
+                    },
+                    onRequestDelete = { callbacks.onRequestDelete(row.itemId) }
+                )
+            }
+            // 「待安排」入口：V27b 首页已无待安排卡，未完成且无日期的条目从此处可达，
+            // 否则它们在 UI 上完全不可见（数据黑洞）。
+            if (mode == LifeFullListMode.AGENDA && onOpenMode != null && unscheduledCount > 0) {
+                item {
+                    // UNSCHEDULED 不消费日期，传当前选中日只为保持路由参数形状一致。
+                    TodoEntryRow(unscheduledCount, selectedDate.toEpochDay()) { m, d -> onOpenMode(m, d) }
+                }
+            }
+            item { Spacer(modifier = Modifier.height(24.dp)) }
+        }
+    }
+}
+
+
+/** 选中日已排入的行（含「每年重复」滚动，与首页看板严格同源）。 */
+@Composable
+private fun rememberSelectedDayRows(
+    boardRows: List<LifeItemDao.LifeBoardItemRow>,
+    selectedDate: LocalDate,
+    today: LocalDate
+): List<LifeItemDao.LifeBoardItemRow> = remember(boardRows, selectedDate, today) {
+    boardRows.scheduledOn(selectedDate, today)
+}
+
+/** 模式 → 行数据（抽出来控主函数长度；过滤口径见 [rowsForMode]）。 */
+@Composable
+private fun rememberRowsFor(
+    mode: LifeFullListMode,
+    boardRows: List<LifeItemDao.LifeBoardItemRow>,
+    overdueItems: List<LifeItemDao.LifeBoardItemRow>,
+    unscheduledItems: List<LifeItemDao.LifeBoardItemRow>,
+    selectedDayRows: List<LifeItemDao.LifeBoardItemRow>
+): List<LifeItemDao.LifeBoardItemRow> = remember(
+    mode, boardRows, overdueItems, unscheduledItems, selectedDayRows
+) {
+    rowsForMode(mode, boardRows, overdueItems, unscheduledItems, selectedDayRows)
+}
+
+
+/** 清单行的回调集合（打包控 FullListContent 参数数，detekt LongParameterList 阈值 10）。 */
+private data class FullListCallbacks(
+    val onOpenDetail: (Long) -> Unit,
+    val onToggle: (Long) -> Unit,
+    val onReschedule: (Long) -> Unit,
+    val onSwipeComplete: (Long, Boolean) -> Unit,
+    val onRequestDelete: (Long) -> Unit
+)
+
+/** 滑动确认弹窗（抽出来控主函数长度）。 */
+@Composable
+private fun FullListConfirmDialog(
+    pending: FullListPendingAction,
+    onConfirm: (FullListPendingAction) -> Unit,
+    onDismiss: () -> Unit
+) {
+    SwipeConfirmDialog(
+        pending = pending.toPendingSwipe(),
+        onConfirm = { onConfirm(pending) },
+        onDismiss = onDismiss
+    )
 }
 
 /** 完整页沿用首页的滑动语义，确认弹窗仍复用 [SwipeConfirmDialog]。 */
@@ -216,6 +281,7 @@ private fun FullListSummary(
             weekdayShortRes(selectedDate.dayOfWeek)
         )
         LifeFullListMode.UNSCHEDULED -> stringResource(R.string.life_home_todo_total, total)
+        LifeFullListMode.ALL_RECORDS -> stringResource(R.string.life_full_all_records_total, total)
     }
     Text(
         detail,
@@ -312,6 +378,15 @@ private fun FullListRow(
                         Text(stringResource(R.string.life_board_reschedule), fontSize = TypeScale.bodyS)
                     }
                 }
+                LifeFullListMode.ALL_RECORDS -> {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        item.templateName,
+                        fontSize = TypeScale.labelS,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -331,6 +406,26 @@ internal fun sortScheduledRows(
     rows: List<LifeItemDao.LifeBoardItemRow>
 ): List<LifeItemDao.LifeBoardItemRow> =
     rows.sortedWith(compareBy(nullsFirst(naturalOrder())) { row -> row.dueTime })
+
+/**
+ * 模式 → 行数据（抽出来降主函数圈复杂度）。
+ *
+ * 各模式都读首页同一份派生数据，不新增 SQL、不复制过滤口径。
+ */
+private fun rowsForMode(
+    mode: LifeFullListMode,
+    boardRows: List<LifeItemDao.LifeBoardItemRow>,
+    overdueItems: List<LifeItemDao.LifeBoardItemRow>,
+    unscheduledItems: List<LifeItemDao.LifeBoardItemRow>,
+    selectedDayRows: List<LifeItemDao.LifeBoardItemRow>
+): List<LifeItemDao.LifeBoardItemRow> = when (mode) {
+    // 逾期剔除口径已在 VM 的 overdueItems 派生里完成，这里直接用同源数据。
+    LifeFullListMode.OVERDUE -> overdueItems
+    LifeFullListMode.AGENDA -> sortScheduledRows(selectedDayRows)
+    LifeFullListMode.UNSCHEDULED -> unscheduledItems
+    // 全部记录：boardRows 全量（生活事件卡 / 最近记录卡的入口），按最近更新倒序。
+    LifeFullListMode.ALL_RECORDS -> boardRows.sortedByDescending { it.updatedAt }
+}
 
 private fun formatDueTime(dueTime: Int): String {
     val hour = (dueTime / 60).toString().padStart(2, '0')
@@ -374,6 +469,7 @@ private fun FullListEmptyState(mode: LifeFullListMode, modifier: Modifier = Modi
         LifeFullListMode.OVERDUE -> stringResource(R.string.life_board_overdue_empty)
         LifeFullListMode.AGENDA -> stringResource(R.string.life_board_empty)
         LifeFullListMode.UNSCHEDULED -> stringResource(R.string.life_home_todo_empty)
+        LifeFullListMode.ALL_RECORDS -> stringResource(R.string.life_home_recent_empty)
     }
     // 与首页空态同一套视觉语言（图标 + 标题），不再是裸文本
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -382,9 +478,52 @@ private fun FullListEmptyState(mode: LifeFullListMode, modifier: Modifier = Modi
                 LifeFullListMode.OVERDUE -> Icons.Outlined.EventBusy
                 LifeFullListMode.AGENDA -> Icons.AutoMirrored.Outlined.EventNote
                 LifeFullListMode.UNSCHEDULED -> Icons.AutoMirrored.Outlined.EventNote
+                LifeFullListMode.ALL_RECORDS -> Icons.Outlined.MenuBook
             },
             title = title,
             modifier = Modifier.fillMaxWidth()
         )
     }
+}
+
+/** AGENDA 清单底部的「待安排」入口行（未完成且无日期的条目唯一可达入口）。 */
+@Composable
+private fun TodoEntryRow(
+    count: Int,
+    dateEpochDay: Long,
+    onOpen: (LifeFullListMode, Long) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button) { onOpen(LifeFullListMode.UNSCHEDULED, dateEpochDay) }
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(R.string.life_full_todo_entry, count),
+            fontSize = TypeScale.bodyS,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            Icons.Filled.ChevronRight, contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+/** 顶栏标题（抽出来控主函数长度）。 */
+@Composable
+private fun fullListTitle(mode: LifeFullListMode, selectedDate: LocalDate): String = when (mode) {
+    LifeFullListMode.OVERDUE -> stringResource(R.string.life_board_overdue)
+    LifeFullListMode.AGENDA -> if (selectedDate == LocalDate.now()) {
+        stringResource(R.string.life_board_agenda_today)
+    } else {
+        stringResource(R.string.life_board_agenda_on)
+    }
+    LifeFullListMode.UNSCHEDULED -> stringResource(R.string.life_home_todo)
+    LifeFullListMode.ALL_RECORDS -> stringResource(R.string.life_full_all_records)
 }

@@ -30,8 +30,10 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,16 +61,37 @@ fun LifeCreateRecordScreen(
     vm: LifeCreateRecordViewModel = hiltViewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val accent = runCatching { Color(android.graphics.Color.parseColor(state.templateColor)) }
         .getOrDefault(ModuleLife)
+    val pink = isPinkTemplate(state.templateIcon)
+    // 环境深浅必须在浅色定妆**之前**取（定妆后 colorScheme 已被换掉，还原口径会错）
+    val ambientDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    PinkPageTheme(pink, accent.takeIf { pink }) {
+        BirthdayRecordScreenBody(state, vm, accent, context, pink, ambientDark, onBack, onSaved)
+    }
+}
+
+/** 填写页主体（返回拦截 + 系统栏适配 + Scaffold + 预览/放弃弹窗）；浅色定妆由调用方包 scheme。 */
+@Composable
+private fun BirthdayRecordScreenBody(
+    state: CreateRecordUiState,
+    vm: LifeCreateRecordViewModel,
+    accent: Color,
+    context: Context,
+    pink: Boolean,
+    ambientDark: Boolean,
+    onBack: () -> Unit,
+    onSaved: () -> Unit
+) {
+    val snackbar = remember { SnackbarHostState() }
     var showDiscard by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
     val requestBack = {
         if (state.dirty && !state.saved) showDiscard = true else onBack()
     }
     BackHandler { requestBack() }
+    LifePinkSystemBarsEffect(enabled = pink, ambientDark = ambientDark)
 
     LaunchedEffect(state.saved) {
         if (state.saved) onSaved()
@@ -85,105 +108,31 @@ fun LifeCreateRecordScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            // 二级页头统一（排版与其他生活二级页一致）；标题保留模板身份色圆标
-            SecondaryTopAppBar(
-                backgroundColor = Color.Transparent,
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Surface(
-                            color = accent.copy(alpha = 0.15f),
-                            shape = CircleShape,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                iconFor(state.templateIcon),
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.padding(6.dp)
-                            )
-                        }
-                        Text(
-                            state.templateName.ifBlank {
-                                stringResource(if (state.isEdit) R.string.life_record_edit_title else R.string.life_record_new_title)
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { requestBack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.settings_navigate_back)
-                        )
-                    }
-                },
-                actions = {
-                    // 保存前看一眼：用**已经填进去的值**预览卡片与详情页（与模板编辑器共用同一份渲染）
-                    IconButton(onClick = { showPreview = true }) {
-                        Icon(
-                            Icons.Filled.Visibility,
-                            contentDescription = stringResource(R.string.life_template_preview),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            )
-        },
+        containerColor = if (pink) Color(LIFE_PINK_TOP) else MaterialTheme.colorScheme.background,
+        topBar = { CreateTopBar(state, accent, requestBack, onPreview = { showPreview = true }) },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Spacer(Modifier.height(Spacing.xs))
-            // 一字段一卡（分组内嵌式，与编辑器预览态/详情结构区同一卡片语言）
-            // 分组表单：连续"图标+标签左/值右"的字段合并进一张卡，复合字段单独成卡
-            EmptyFormNotice(visible = state.fields.isEmpty())
-            val groups = remember(state.fields) { buildFieldGroups(state.fields) }
-            groups.forEach { group ->
-                val single = group.singleOrNull()
-                if (single != null && single.type !in INLINE_FORM_TYPES) {
-                    ComplexFieldCard(single, accent, state, vm, context)
-                } else {
-                    SimpleRowsCard(group, accent, state, vm)
-                }
-            }
-            DisabledFieldsHint(state.disabledFieldCount)
-            Spacer(Modifier.height(Spacing.md))
-            // 底部全宽主按钮：与记账 AddBill 同形态（拇指可达）
-            Button(
-                onClick = { vm.save() },
-                // 判断在状态层（`CreateRecordUiState.canSave`）：没有字段时置灰，而不是"点了没反应"
-                enabled = state.canSave,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accent)
-            ) {
-                if (state.saving) {
-                    CircularProgressIndicator(Modifier.size(22.dp), Color.White, 2.dp)
-                } else {
-                    Text(
-                        stringResource(if (state.isEdit) R.string.save else R.string.save),
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
-            Spacer(Modifier.height(Spacing.md))
-        }
+        CreateFormContent(state, vm, accent, context, Modifier.padding(padding))
     }
 
+    CreateOverlays(
+        state, showPreview, showDiscard,
+        onDismissPreview = { showPreview = false },
+        onDismissDiscard = { showDiscard = false },
+        onBack = onBack
+    )
+}
+
+/** 保存前预览 + 放弃编辑确认（两个浮层，从主体里拆出来控长度）。 */
+@Composable
+private fun CreateOverlays(
+    state: CreateRecordUiState,
+    showPreview: Boolean,
+    showDiscard: Boolean,
+    onDismissPreview: () -> Unit,
+    onDismissDiscard: () -> Unit,
+    onBack: () -> Unit
+) {
     if (showPreview) {
         RecordPreviewSheet(
             input = RecordPreviewInput(
@@ -198,25 +147,99 @@ fun LifeCreateRecordScreen(
                 // 填写页本身就是「填写」态，不再提供那一档
                 withFillTab = false
             ),
-            onDismiss = { showPreview = false }
+            onDismiss = onDismissPreview
         )
     }
 
     if (showDiscard) {
         AppDialog(
-            onDismissRequest = { showDiscard = false },
+            onDismissRequest = onDismissDiscard,
             title = { Text(stringResource(R.string.life_discard_changes_title), fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.life_discard_changes_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    showDiscard = false
+                    onDismissDiscard()
                     onBack()
                 }) {
                     Text(stringResource(R.string.life_discard), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = { TextButton(onClick = { showDiscard = false }) { Text(stringResource(R.string.settings_cancel)) } }
+            dismissButton = { TextButton(onClick = onDismissDiscard) { Text(stringResource(R.string.settings_cancel)) } }
         )
+    }
+}
+
+/**
+ * 表单正文：上段**滚动表单** + 底部**固定保存按钮**（不随内容滚动，与记账 AddBill 同形态）。
+ *
+ * 抽出来主要是给 [LifeCreateRecordScreen] 让出圈复杂度（它已顶到 detekt 阈值），
+ * 渐变粉底与布局分流也随之下沉到这里。
+ */
+@Composable
+private fun CreateFormContent(
+    state: CreateRecordUiState,
+    vm: LifeCreateRecordViewModel,
+    accent: Color,
+    context: Context,
+    outerPadding: Modifier
+) {
+    // 生日 v2：整页粉底渐变（白卡浮在粉底上，顶栏透明叠加；固定按钮区也在渐变里）
+    val pageBackground: Modifier = if (isPinkTemplate(state.templateIcon)) {
+        Modifier.background(brush = Brush.verticalGradient(colors = lifePinkColors()))
+    } else {
+        Modifier
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(outerPadding)
+            .then(pageBackground)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Spacer(Modifier.height(Spacing.xs))
+            // 生日 v2：模板专属布局（粉色 hero + 关系卡 + 提醒卡 + 更多信息折叠）
+            if (state.templateIcon == "cake") {
+                BirthdayFormBody(state, vm, accent, onSetReminderTime = vm::setReminderTime)
+            } else {
+                GenericFormBody(state, vm, accent, context)
+            }
+            Spacer(Modifier.height(Spacing.md))
+        }
+        CreateSaveButton(state, vm, accent)
+        Spacer(Modifier.height(Spacing.sm))
+    }
+}
+
+/** 底部固定全宽主按钮：与记账 AddBill 同形态（拇指可达，不随表单滚动）。 */
+@Composable
+private fun CreateSaveButton(state: CreateRecordUiState, vm: LifeCreateRecordViewModel, accent: Color) {
+    Button(
+        onClick = { vm.save() },
+        // 判断在状态层（`CreateRecordUiState.canSave`）：没有字段时置灰，而不是"点了没反应"
+        enabled = state.canSave,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md)
+            .height(52.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = accent)
+    ) {
+        if (state.saving) {
+            CircularProgressIndicator(Modifier.size(22.dp), Color.White, 2.dp)
+        } else {
+            Text(
+                stringResource(R.string.save),
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
     }
 }
 
@@ -245,6 +268,150 @@ private fun EmptyFormNotice(visible: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/** 编辑页顶栏标题：生日 v2 纯文字（无模板图标圈），其余带身份色圆标。 */
+@Composable
+private fun createFormTitle(state: CreateRecordUiState, accent: Color) {
+    if (state.templateIcon == "cake") {
+        Text(
+            state.templateName.ifBlank {
+                stringResource(if (state.isEdit) R.string.life_record_edit_title else R.string.life_record_new_title)
+            },
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Surface(
+                color = accent.copy(alpha = 0.15f),
+                shape = CircleShape,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    iconFor(state.templateIcon),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.padding(6.dp)
+                )
+            }
+            Text(
+                state.templateName.ifBlank {
+                    stringResource(if (state.isEdit) R.string.life_record_edit_title else R.string.life_record_new_title)
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** 编辑页顶栏动作：生日 v2 不显示预览眼睛，其余显示。 */
+@Composable
+private fun createFormActions(state: CreateRecordUiState, onPreview: () -> Unit) {
+    if (state.templateIcon != "cake") {
+        IconButton(onClick = onPreview) {
+            Icon(
+                Icons.Filled.Visibility,
+                contentDescription = stringResource(R.string.life_template_preview),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * 生日 v2 系统栏适配已上收到 [LifePinkSystemBarsEffect]（编辑/详情共用），此处不再保留私有实现。
+ */
+
+/** 顶栏分流：生日走居中标题 + ⋮ 溢出菜单（对稿），其余模板走通用顶栏。 */
+@Composable
+private fun CreateTopBar(
+    state: CreateRecordUiState,
+    accent: Color,
+    onBack: () -> Unit,
+    onPreview: () -> Unit
+) {
+    if (state.templateIcon == "cake") {
+        BirthdayTopAppBar(
+            title = state.templateName.ifBlank {
+                stringResource(if (state.isEdit) R.string.life_record_edit_title else R.string.life_record_new_title)
+            },
+            onBack = onBack
+        )
+    } else {
+        SecondaryTopAppBar(
+            backgroundColor = Color.Transparent,
+            title = { createFormTitle(state, accent) },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_navigate_back)
+                    )
+                }
+            },
+            actions = { createFormActions(state, onPreview) }
+        )
+    }
+}
+
+/**
+ * 生日 v2 顶栏（对稿）：标题**居中** + 返回键。编辑页本身就是所见即所得，
+ * 通用表单时代的「预览」与 ⋮ 菜单在此没有存在意义。
+ * 容器恒透明，粉底由 Scaffold/页面自己画（同 SecondaryTopAppBar 的绕行手法）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BirthdayTopAppBar(title: String, onBack: () -> Unit) {
+    CenterAlignedTopAppBar(
+        title = {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.settings_navigate_back)
+                )
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+    )
+}
+
+/** 通用模板的分组表单体（生日 v2 以外的模板走这里；生日走 BirthdayFormBody）。 */
+@Composable
+private fun GenericFormBody(
+    state: CreateRecordUiState,
+    vm: LifeCreateRecordViewModel,
+    accent: Color,
+    context: android.content.Context
+) {
+    EmptyFormNotice(visible = state.fields.isEmpty())
+    val groups = remember(state.fields) { buildFieldGroups(state.fields) }
+    groups.forEach { group ->
+        val single = group.singleOrNull()
+        if (single != null && single.type !in INLINE_FORM_TYPES) {
+            ComplexFieldCard(single, accent, state, vm, context)
+        } else {
+            SimpleRowsCard(group, accent, state, vm)
+        }
+    }
+    DisabledFieldsHint(state.disabledFieldCount)
 }
 
 /**
@@ -466,4 +633,8 @@ internal fun selectOptionLabel(context: Context, option: String): String = when 
     else -> option
 }
 
-internal val WEATHER_EMOJI = mapOf("晴" to "☀️", "阴" to "☁️", "雨" to "🌧️", "雪" to "❄️")
+internal val WEATHER_EMOJI = mapOf(
+    "晴" to "☀️", "阴" to "☁️", "雨" to "🌧️", "雪" to "❄️",
+    // EN 安装的选项值经 DemoTexts.localizeJson 翻译（Sunny/Overcast/Rain/Snow），emoji 映射须带英文键
+    "Sunny" to "☀️", "Overcast" to "☁️", "Rain" to "🌧️", "Snow" to "❄️"
+)

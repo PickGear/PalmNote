@@ -7,6 +7,10 @@ import androidx.lifecycle.ViewModel
 import com.palmnote.app.R
 import com.palmnote.ui.widget.WidgetUpdateHelper
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.palmnote.data.worker.LifeDailyCheckWorker
 import com.palmnote.data.datastore.PreferencesManager
 import com.palmnote.data.db.dao.LIFE_DEMO_META
 import com.palmnote.data.db.dao.LifeTemplateDao
@@ -34,6 +38,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 /** 记录填写页 UI 状态（新建与编辑共用同一表单）。 */
@@ -63,7 +69,9 @@ data class CreateRecordUiState(
     val trackImportTick: Int = 0,
     val trackImportFieldKey: String? = null,
     val trackImportMessage: String? = null,
-    val importingTrack: Boolean = false
+    val importingTrack: Boolean = false,
+    /** 全局提醒时间（HH:mm）：提醒卡的「提醒时间」行展示用（通知统一在该时刻发出）。 */
+    val reminderTimeText: String = ""
 ) {
     /**
      * 能不能保存。**"没有可填字段"也算不能**：那意味着模板加载失败或模板本身没有字段，
@@ -130,7 +138,8 @@ class LifeCreateRecordViewModel @Inject constructor(
                 fields = tf.fillable,
                 values = emptyMap(),
                 disabledFieldCount = tf.disabledCount,
-                templateRepeatYearly = template.repeatYearly
+                templateRepeatYearly = template.repeatYearly,
+                reminderTimeText = reminderTimeText()
             )
         }
     }
@@ -168,7 +177,45 @@ class LifeCreateRecordViewModel @Inject constructor(
                 values = values,
                 isEdit = true,
                 disabledFieldCount = tf.disabledCount,
-                templateRepeatYearly = template.repeatYearly
+                templateRepeatYearly = template.repeatYearly,
+                reminderTimeText = reminderTimeText()
+            )
+        }
+    }
+
+    /** 全局提醒时间（HH:mm）——所有生活提醒统一在该时刻由每日 worker 发出。 */
+    private suspend fun reminderTimeText(): String {
+        val h = preferences.dailyReminderHour.first()
+        val m = preferences.dailyReminderMinute.first()
+        return String.format(java.util.Locale.US, "%02d:%02d", h, m)
+    }
+
+    /**
+     * 改全局提醒时间（生日编辑页「提醒时间」行入口）：与提醒设置页同一套落库 + 重排——
+     * 写偏好后按新时刻重排每日 worker，否则改动要到下次进程启动才生效。
+     */
+    fun setReminderTime(hour: Int, minute: Int) {
+        viewModelScope.launch {
+            preferences.setDailyReminderHour(hour)
+            preferences.setDailyReminderMinute(minute)
+            _state.update {
+                it.copy(reminderTimeText = String.format(java.util.Locale.US, "%02d:%02d", hour, minute))
+            }
+            val now = Calendar.getInstance()
+            val target = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (target.before(now)) target.add(Calendar.DAY_OF_YEAR, 1)
+            val request = PeriodicWorkRequestBuilder<LifeDailyCheckWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(target.timeInMillis - now.timeInMillis, TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+                LifeDailyCheckWorker.UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.REPLACE,
+                request
             )
         }
     }
@@ -253,14 +300,8 @@ class LifeCreateRecordViewModel @Inject constructor(
         }
     }
 
-    fun save() {
-        val s = _state.value
-        if (s.saving) return
-        // 没有可填字段就没有可存的东西。这条**同时**守住了"模板加载失败"那条路径：
-        // 失败时 fields 为空而 cachedTemplateId 仍是 0，若放行就会插入一条挂到模板 0 的坏记录。
-        if (s.fields.isEmpty()) return
-
-        // 必填校验
+    /** 必填 + 非法输入两道前置闸：命中时写 error / missingRequiredKey 并返回 true。 */
+    private fun failFast(s: CreateRecordUiState): Boolean {
         val missing = s.fields.filter { it.required }
             .firstOrNull { s.values[it.key].isNullOrBlank() }
         if (missing != null) {
@@ -270,8 +311,30 @@ class LifeCreateRecordViewModel @Inject constructor(
                     missingRequiredKey = missing.key
                 )
             }
-            return
+            return true
         }
+        // 非法输入（坏日期 / 非数字 / 布尔）：encodeFieldValue 对它们返回 null（不写键），
+        // 若不在这里拦下，用户的输入会被静默丢弃，看起来像「保存成功但值丢了」。
+        val invalid = s.fields.firstOrNull { invalidFieldInput(it, s.values[it.key] ?: "") }
+        if (invalid != null) {
+            _state.update {
+                it.copy(
+                    error = appContext.getString(R.string.life_record_error_invalid_field, invalid.label),
+                    missingRequiredKey = invalid.key
+                )
+            }
+            return true
+        }
+        return false
+    }
+
+    fun save() {
+        val s = _state.value
+        if (s.saving) return
+        // 没有可填字段就没有可存的东西。这条**同时**守住了"模板加载失败"那条路径：
+        // 失败时 fields 为空而 cachedTemplateId 仍是 0，若放行就会插入一条挂到模板 0 的坏记录。
+        if (s.fields.isEmpty()) return
+        if (failFast(s)) return
 
         _state.update { it.copy(saving = true, error = null, missingRequiredKey = null) }
         viewModelScope.launch {
@@ -306,11 +369,11 @@ class LifeCreateRecordViewModel @Inject constructor(
                         templateId = cachedTemplateId,
                         title = buildTitle(s.fields, s.values),
                         fieldsData = fieldsData,
-                        // 可见性口径要和另外两处创建入口一致（快捷添加 / 详情页打卡）：
+                        // 可见性口径要和另一处创建入口一致（详情页打卡）：
                         // 演示模式下不带这个标记的记录，在首页、日历、看板、统计里全都看不到，
                         // 用户刚填完表单就发现记录「消失」了。注意它只是可见性标记，
                         // isSeedSample 保持 false ⇒ 关掉演示模式时不会被删（见 LifeItem 注释）。
-                        meta = if (preferences.lifeDemoMode.first()) LIFE_DEMO_META else null
+                        meta = if (preferences.demoMode.first()) LIFE_DEMO_META else null
                     )
                     repository.insertItem(item)
                 }
@@ -325,8 +388,9 @@ class LifeCreateRecordViewModel @Inject constructor(
         }
     }
 
-    /** 编辑态标题：正文文本字段有值 → 用字段值；否则保留原标题（不退回模板名）。 */
+    /** 编辑态标题：人名优先（人物即身份的模板）→ 正文文本字段有值 → 用字段值；否则保留原标题（不退回模板名）。 */
     private fun resolveTitle(s: CreateRecordUiState, fallback: String): String {
+        personTitledRecordName(s.templateIcon, s.values[PERSON_TITLE_KEY], s.templateName)?.let { return it }
         val hasText = s.fields.any { it.type in TEXT_TYPES && !s.values[it.key].isNullOrBlank() }
         return if (hasText) buildTitle(s.fields, s.values) else fallback.ifBlank { buildTitle(s.fields, s.values) }
     }
@@ -343,6 +407,8 @@ class LifeCreateRecordViewModel @Inject constructor(
     }
 
     private fun buildTitle(configs: List<FieldConfig>, values: Map<String, String>): String {
+        personTitledRecordName(_state.value.templateIcon, values[PERSON_TITLE_KEY], _state.value.templateName)
+            ?.let { return it }
         for (cfg in configs) {
             val v = values[cfg.key]
             if (!v.isNullOrBlank() && cfg.type in TEXT_TYPES) return v
@@ -353,6 +419,16 @@ class LifeCreateRecordViewModel @Inject constructor(
     companion object {
         const val ARG_TEMPLATE_ID = "templateId"
         const val ARG_ITEM_ID = "itemId"
+
+        /** 「人物即身份」模板的标题字段 key（生日 / 纪念日的人物字段）。 */
+        const val PERSON_TITLE_KEY = "person"
+
+        /**
+         * 「人物即身份」模板集合：这些模板的记录没有可写的标题输入，
+         * 标题若退回模板名会满屏重名（每条生日都叫「生日」）——人名 + 模板名才是身份
+         * （与演示种子「妈妈生日」同口径）。纪念日 v2 复用。
+         */
+        val PERSON_TITLED_TEMPLATE_ICONS = setOf("cake", "celebration")
 
         /**
          * 不该出现在填写页的字段：只剩派生字段（F 组）。
@@ -380,3 +456,14 @@ class LifeCreateRecordViewModel @Inject constructor(
 /** 表单页只渲染用户可填写的字段（派生与表格排除，见 [LifeCreateRecordViewModel.EXCLUDED_FROM_FORM]）。 */
 private fun com.palmnote.domain.model.FieldConfig.showInForm(): Boolean =
     !disabled && type !in LifeCreateRecordViewModel.EXCLUDED_FROM_FORM
+
+/**
+ * 「人物即身份」模板的记录标题：**人名 + 模板名**（妈妈 + 生日 = 「妈妈生日」，与演示种子同口径）。
+ * 人名为空 / 模板不在集合内返回 null，调用方退回既有 TEXT 字段 → 模板名的派生链。
+ * 顶层 internal 仅为可测试（纯函数，不碰状态）。
+ */
+internal fun personTitledRecordName(templateIcon: String, person: String?, templateName: String): String? {
+    if (templateIcon !in LifeCreateRecordViewModel.PERSON_TITLED_TEMPLATE_ICONS) return null
+    val name = person?.trim().takeUnless { it.isNullOrEmpty() } ?: return null
+    return name + templateName
+}

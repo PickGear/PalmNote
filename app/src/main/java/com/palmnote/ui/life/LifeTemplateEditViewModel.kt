@@ -76,6 +76,11 @@ class LifeTemplateEditViewModel @Inject constructor(
          * 选中写这里、编辑页消费后立即清空，避免重复添加。
          */
         val pendingAddType: FieldType? = null,
+        /**
+         * 字段库「常用预设」选中的待添加字段（**带 label/选项/单位等预配置**，跨页回传槽位）。
+         * 与 [pendingAddType] 同一套两步式暂存-消费；key 在消费时统一去重。
+         */
+        val pendingAddConfig: FieldConfig? = null,
         /** 模板级提醒配置（null = 未开启）。保存时写入 LifeTemplate.reminderConfig。 */
         val reminder: ReminderSpec? = null,
         /**
@@ -132,8 +137,16 @@ class LifeTemplateEditViewModel @Inject constructor(
                 _state.update { it.copy(loadError = appContext.getString(R.string.life_record_error_template_not_found)) }
                 return@launch
             }
-            val configs = runCatching { JSON.decodeFromString<List<FieldConfig>>(tpl.fieldsConfig) }
-                .getOrNull().orEmpty()
+            // 解码失败必须阻断保存：fieldsConfig 里的未知 FieldType 枚举会让整份列表抛异常，
+            // 静默变空后编辑器显示「还没有字段」且校验全过，用户点保存就把配置覆盖成 "[]"（永久丢失）。
+            val decoded = runCatching { JSON.decodeFromString<List<FieldConfig>>(tpl.fieldsConfig) }
+            if (decoded.isFailure) {
+                _state.update {
+                    it.copy(loadError = appContext.getString(R.string.life_template_load_config_error))
+                }
+                return@launch
+            }
+            val configs = decoded.getOrThrow()
             val fieldKeysWithData = itemDao.getFieldsDataByTemplate(id).first()
                 .flatMapTo(mutableSetOf()) { raw ->
                     runCatching { JSON.decodeFromString<JsonObject>(raw).keys }
@@ -161,8 +174,14 @@ class LifeTemplateEditViewModel @Inject constructor(
     fun setName(v: String) = _state.update { it.copy(name = v, dirty = true) }
     fun setDescription(v: String) = _state.update { it.copy(description = v, dirty = true) }
     fun setCategory(v: String) = _state.update { it.copy(category = v, dirty = true) }
-    fun setIcon(v: String) = _state.update { it.copy(icon = v, dirty = true) }
-    fun setColor(v: String) = _state.update { it.copy(color = v, dirty = true) }
+
+    /**
+     * 内置模板的 icon/color **只读**：icon 是身份键——seeder 的恢复出厂、补种、退役清理、
+     * 管理页显示名全部按 icon 匹配，改图标会让内置模板套上别的模板的种子配置、
+     * 下次启动被重复插入、甚至被误判为退役模板静默级联删除。
+     */
+    fun setIcon(v: String) = _state.update { if (it.isBuiltin) it else it.copy(icon = v, dirty = true) }
+    fun setColor(v: String) = _state.update { if (it.isBuiltin) it else it.copy(color = v, dirty = true) }
 
     /** 开关「每年重复」：只影响读数口径（ELAPSED 按下一次周年滚动），不动任何记录。 */
     fun setRepeatYearly(v: Boolean) = _state.update { it.copy(repeatYearly = v, dirty = true) }
@@ -204,6 +223,27 @@ class LifeTemplateEditViewModel @Inject constructor(
         addField(type)
     }
 
+    /** 字段库「常用预设」选中一个预配置字段：同一套两步式暂存-消费。 */
+    fun stageAddPresetField(cfg: FieldConfig) = _state.update { it.copy(pendingAddConfig = cfg) }
+
+    /** 编辑页消费待添加预设字段（消费即清空）。 */
+    fun consumePendingPresetField() {
+        val preset = _state.value.pendingAddConfig ?: return
+        _state.update { it.copy(pendingAddConfig = null) }
+        addPresetField(preset)
+    }
+
+    /** 从字段库添加一个**预配置字段**：label/选项/单位/上下限随预设走，key 统一去重。 */
+    private fun addPresetField(preset: FieldConfig) {
+        _state.update { s ->
+            val cfg = preset.copy(
+                key = uniqueKey(s.fields, preset.key),
+                sortOrder = s.fields.size
+            )
+            s.copy(fields = s.fields + cfg, dirty = true)
+        }
+    }
+
     // ---- 字段编辑 ----
     /** 从字段库添加一种类型（ed_5）：生成默认 key，追加到末尾。 */
     fun addField(type: FieldType) {
@@ -236,6 +276,21 @@ class LifeTemplateEditViewModel @Inject constructor(
             if (index !in s.fields.indices) return@update s
             val cfg = s.fields[index]
             val next = cfg.copy(disabled = true, showInCard = false, showInList = false, showAsProgress = false)
+            s.copy(fields = s.fields.toMutableList().also { it[index] = next }, dirty = true)
+        }
+    }
+
+    /**
+     * 启用已停用的字段：此前停用是单向阀，被派生字段引用的字段一旦停用，
+     * [validate] 的 derivedUnconfigured 会永久硬阻断保存且无任何出路。
+     * 启用只翻 disabled 标志，展示出口（卡片/列表/进度）保持关闭由用户重选。
+     */
+    fun enableField(index: Int) {
+        _state.update { s ->
+            if (index !in s.fields.indices) return@update s
+            val cfg = s.fields[index]
+            if (!cfg.disabled) return@update s
+            val next = cfg.copy(disabled = false)
             s.copy(fields = s.fields.toMutableList().also { it[index] = next }, dirty = true)
         }
     }
@@ -513,9 +568,14 @@ class LifeTemplateEditViewModel @Inject constructor(
             FieldType.PERCENT, FieldType.PERCENTAGE, FieldType.SLIDER
         )
 
-        /** 带选项的点选类字段（§3.2 OPTION_CHIPS / QUICK_PICK 两种「手」）。 */
+        /** 带选项的点选类字段（§3.2 OPTION_CHIPS / QUICK_PICK 两种「手」）。
+         *  CHECKLIST 不在此列：它的行在填写页就地增删（ChecklistField 不读 options），
+         *  露出「选项」输入只会产生一条被忽略的死配置。 */
         val OPTIONS_TYPES = setOf(
-            FieldType.SELECT, FieldType.MULTI_SELECT, FieldType.TAG, FieldType.CHECKLIST
+            FieldType.SELECT, FieldType.MULTI_SELECT, FieldType.TAG,
+            // TABLE 的列定义就存在 options（key:列名:类型 三段式，见 tableColumnsOf）；
+            // 不加进来用户就没有配置列的入口，自建表格字段无法落地。
+            FieldType.TABLE
         )
 
         /** 能当提醒日期来源的类型（§提醒显式化）。 */

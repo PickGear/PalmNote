@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +36,8 @@ import com.palmnote.ui.theme.LifeTime
 import com.palmnote.ui.theme.ModuleLife
 import com.palmnote.ui.theme.Spacing
 import com.palmnote.ui.theme.TypeScale
+import com.palmnote.ui.utils.LifeNumFormat
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -80,6 +81,25 @@ fun LifeStatsScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
+        if (ui.error != null) {
+            // 数据流失败：给明确的错误态而不是永久转圈（重进页面会重建 ViewModel 重试）。
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(R.string.life_data_load_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        stringResource(R.string.life_data_retry_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+            }
+            return@Scaffold
+        }
         if (!ui.loaded) {
             // 首批聚合未到：占位中转，避免全 0 默认值闪一帧假「无数据」
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
@@ -97,30 +117,43 @@ fun LifeStatsScreen(
             )
             return@Scaffold
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.md)
-        ) {
-            Spacer(Modifier.height(Spacing.xs))
-            MetricsGrid(ui)
-            // 月度回顾入口（叙事页）：上月总结在回顾页，本页仍是进行时仪表。
-            MonthlyReviewEntryCard(onOpen = onOpenMonthlyReview)
+        StatsBody(ui, onOpenMonthlyReview, Modifier.padding(innerPadding))
+    }
+}
+
+/**
+ * 统计页正文（自上而下即信息优先级）：指标卡 → 月度回顾入口 → 本期对比 → 字段统计 →
+ * 分类分布 → 近 7 天趋势 → 16 周热力。
+ */
+@Composable
+private fun StatsBody(ui: LifeStatsUi, onOpenMonthlyReview: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.md)
+    ) {
+        Spacer(Modifier.height(Spacing.xs))
+        MetricsGrid(ui)
+        // 月度回顾入口（叙事页）：上月总结在回顾页，本页仍是进行时仪表。
+        MonthlyReviewEntryCard(onOpen = onOpenMonthlyReview)
+        Spacer(Modifier.height(Spacing.sm))
+        // 报告已从模板退役到本页（v1.27）：这块即设计稿 dtl#15 的「本期变化」。
+        CompareCard(ui)
+        Spacer(Modifier.height(Spacing.sm))
+        // 「字段统计」（P4 收口）：数值字段的累计/均值聚合，SQL 直出不进内存；无数据整块隐藏。
+        if (ui.fieldStats.isNotEmpty()) {
+            FieldStatsCard(ui.fieldStats)
             Spacer(Modifier.height(Spacing.sm))
-            // 报告已从模板退役到本页（v1.27）：这块即设计稿 dtl#15 的「本期变化」。
-            CompareCard(ui)
-            Spacer(Modifier.height(Spacing.sm))
-            // ③ 顺序沿用设计稿 dtl#15：**分布（堆叠占比条）→ 趋势（每日条数）**。
-            CategoryShareCard(ui.categoryShare)
-            Spacer(Modifier.height(Spacing.sm))
-            // 近 7 天看板 = 16 周网格的最后一列（本周，周一起始）。
-            WeekChart(ui.heatWeeks.last())
-            Spacer(Modifier.height(Spacing.sm))
-            HeatCard(ui.heatWeeks)
-            Spacer(Modifier.height(Spacing.xl))
         }
+        // ③ 顺序沿用设计稿 dtl#15：**分布（堆叠占比条）→ 趋势（每日条数）**。
+        CategoryShareCard(ui.categoryShare)
+        Spacer(Modifier.height(Spacing.sm))
+        // 近 7 天看板 = 16 周网格的最后一列（本周，周一起始）。
+        WeekChart(ui.heatWeeks.last())
+        Spacer(Modifier.height(Spacing.sm))
+        HeatCard(ui.heatWeeks)
+        Spacer(Modifier.height(Spacing.xl))
     }
 }
 
@@ -167,7 +200,7 @@ private fun StatsCard(title: String, value: String, icon: ImageVector, color: Co
     Column(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
-            .background(lerp(color, surface, 0.90f))
+            .background(lifeTint(color))
             .padding(Spacing.sm)
     ) {
         Row(
@@ -319,6 +352,63 @@ private fun CategoryShareCard(shares: List<LifeCategoryShare>) {
     }
 }
 
+/**
+ * 「字段统计」区块（P4 收口）：每个数值字段一行 —— 主读数（可累加=累计 / 率值=均值）+ 副行
+ * （累计型：均值·次数；率值型：次数）。数字一律走 [LifeNumFormat]（千分位、小数最多两位、HALF_UP）；
+ * 多个模板都有数值字段时，行标签带模板名前缀消歧义。区块由 VM 保证非空才渲染。
+ */
+@Composable
+internal fun FieldStatsCard(blocks: List<LifeFieldStatUi>) {
+    ModuleCard(modifier = Modifier.fillMaxWidth()) {
+        CardTitle(stringResource(R.string.life_stats_field_section))
+        Spacer(Modifier.height(Spacing.sm))
+        val multiTemplate = remember(blocks) { blocks.map { it.templateName }.distinct().size > 1 }
+        blocks.forEach { b ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (multiTemplate) "${b.templateName} · ${b.fieldLabel}" else b.fieldLabel,
+                        fontSize = TypeScale.bodyS,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = fieldSecondaryLine(b),
+                        fontSize = TypeScale.bodyS,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = fieldPrimaryValue(b),
+                    fontSize = TypeScale.bodyL,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+/** 主读数文本：金额走 money 口径（¥ + 千分位），其余走 num（千分位、≤2 位小数）。 */
+private fun fieldPrimaryValue(b: LifeFieldStatUi): String {
+    val bd = BigDecimal.valueOf(b.primary)
+    return if (b.currency) LifeNumFormat.money(bd) else LifeNumFormat.num(bd)
+}
+
+/** 副行文本：累计型展示「均值 · 次数」，率值型只展示次数（均值就是主读数，不重复）。 */
+@Composable
+private fun fieldSecondaryLine(b: LifeFieldStatUi): String =
+    if (b.sumPrimary) {
+        val avg = b.avg?.let { LifeNumFormat.num(BigDecimal.valueOf(it)) } ?: "—"
+        stringResource(R.string.life_stats_field_avg_count, avg, b.count)
+    } else {
+        stringResource(R.string.life_stats_field_count, b.count)
+    }
+
 /** 模板分类 → 身份色（复用 `Color.kt` 既有三个预置分类色，**不新增字面量**）。 */
 private fun categoryColor(name: String): Color = when (name) {
     BuiltinTemplates.PLAN_CATEGORY -> LifePlan
@@ -423,7 +513,7 @@ private fun MonthlyReviewEntryCard(onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(lerp(ModuleLife, surface, 0.90f))
+            .background(lifeTint(ModuleLife))
             .clickable(onClick = onOpen)
             .padding(Spacing.md),
         verticalAlignment = Alignment.CenterVertically

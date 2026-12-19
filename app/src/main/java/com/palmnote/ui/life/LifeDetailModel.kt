@@ -5,6 +5,7 @@ import com.palmnote.app.R
 import com.palmnote.data.db.dao.LifeItemDao
 import com.palmnote.data.db.entity.LifeItem
 import com.palmnote.data.db.entity.LifeTemplate
+import com.palmnote.domain.model.ChecklistRow
 import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.FieldContracts
 import com.palmnote.domain.model.FieldType
@@ -325,8 +326,8 @@ sealed interface DetailRowModel {
         val stepper: BarStepper? = null
     ) : DetailRowModel
 
-    /** 勾选清单（CHECKLIST）。 */
-    data class CheckList(val label: String, val rows: List<Pair<String, Boolean>>) : DetailRowModel
+    /** 勾选清单（CHECKLIST）。行用 [ChecklistRow]：带勾选态与可选配图（礼物照片等）。 */
+    data class CheckList(val label: String, val rows: List<ChecklistRow>) : DetailRowModel
 
     /** 详情表的每一条（TABLE → 拆成多行）。[columnTypes] 供布尔列画勾圈。 */
     data class TableRows(
@@ -435,8 +436,17 @@ data class DetailGroup(
     val title: String = "",
     /** `R.string.*`；0 = 用 [title]。 */
     val titleRes: Int = 0,
-    /** 组对应的字段 key（清单就地勾选要用；模板专属块/白名单组为 null）。 */
-    val fieldKey: String? = null
+    /** 组对应的字段 key（单字段组；模板专属块/白名单组为 null）。 */
+    val fieldKey: String? = null,
+    /**
+     * **每行**对应的字段 key（与 [rows] 按索引对齐；模板专属块为 null）。
+     *
+     * 此前只有组级 [fieldKey] 且从未被赋值 → `it.key == null` 永不命中，
+     * 结构区的「点值即改 / 布尔开关 / 清单勾选·增删 / 明细表勾圈」整体失效
+     * （写了但用户摸不到，且无任何报错）。组内是**多字段合并进一张卡**，
+     * 单值 key 表达不了，必须按行对齐。
+     */
+    val rowFieldKeys: List<String?> = emptyList()
 )
 
 /** ② 主指标行的一项（`key` 用于把已被指标消费的字段从结构区排除）。 */
@@ -508,8 +518,7 @@ fun buildRows(ctx: DetailCtx, config: FieldConfig): List<DetailRowModel> {
             )
         }
         FieldType.CHECKLIST -> {
-            val rows = parseChecklist(ctx.raw(key)).map { it.text to it.done }
-            listOf(DetailRowModel.CheckList(config.label, rows))
+            listOf(DetailRowModel.CheckList(config.label, parseChecklist(ctx.raw(key))))
         }
         FieldType.TABLE -> {
             val model = parseTable(ctx.raw(key))
@@ -533,7 +542,7 @@ fun buildRows(ctx: DetailCtx, config: FieldConfig): List<DetailRowModel> {
             listOf(DetailRowModel.Media(config.label, ctx.list(key).ifEmpty { listOfNotNull(ctx.str(key)) }))
         FieldType.MAP -> {
             val model = parseMap(ctx.raw(key))
-            val pointCount = model.route.size + model.track?.pts.orEmpty().size
+            val pointCount = model.route.size + model.track?.pts.orEmpty().size + model.pins.size
             listOf(DetailRowModel.MapMini(config.label, pointCount))
         }
         FieldType.RICH_TEXT, FieldType.TEXT -> ctx.str(key)?.let {

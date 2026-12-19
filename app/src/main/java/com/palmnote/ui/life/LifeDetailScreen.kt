@@ -14,8 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -25,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,14 +38,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -70,6 +76,35 @@ fun LifeDetailScreen(
     viewModel: LifeDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // 生日 v2：粉稿整页（渐变底 + 浅色定妆 + 系统栏染粉），与编辑页同一套共享基建
+    val ready0 = state as? DetailUiState.Ready
+    val pink = isPinkTemplate(ready0?.ui?.ctx?.template?.icon)
+    // 环境深浅在定妆前取（定妆后 colorScheme 已被换掉），供离开粉稿页时还原图标对比度
+    val ambientDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    PinkPageTheme(pink, ready0?.ui?.ctx?.accent?.takeIf { pink }) {
+        LifeDetailScreenBody(
+            state = state,
+            pink = pink,
+            ambientDark = ambientDark,
+            onBack = onBack,
+            onEditTemplate = onEditTemplate,
+            onEditRecord = onEditRecord,
+            viewModel = viewModel
+        )
+    }
+}
+
+/** 详情页主体：头部/正文/庆祝浮层/分享/删除确认；粉稿底色、顶栏居中与 hero 去卡在此分支。 */
+@Composable
+private fun LifeDetailScreenBody(
+    state: DetailUiState,
+    pink: Boolean,
+    ambientDark: Boolean,
+    onBack: () -> Unit,
+    onEditTemplate: (Long) -> Unit,
+    onEditRecord: (Long) -> Unit,
+    viewModel: LifeDetailViewModel
+) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var milestone by remember { mutableStateOf<Int?>(null) }
@@ -86,90 +121,81 @@ fun LifeDetailScreen(
             milestone = null
         }
     }
+    LifePinkSystemBarsEffect(enabled = pink, ambientDark = ambientDark)
+
+    // 粉稿=渐变底；其余模板=纯色背景（SolidColor 让两种形态共用一个 background 重载）
+    val pageBg: Brush = if (pink) {
+        Brush.verticalGradient(lifePinkColors())
+    } else {
+        SolidColor(MaterialTheme.colorScheme.background)
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
+        Column(modifier = Modifier.fillMaxSize().background(pageBg)) {
         val ready = state as? DetailUiState.Ready
         DetailHeader(
+            pink = pink,
             title = ready?.ui?.ctx?.item?.title.orEmpty(),
             accent = ready?.ui?.ctx?.accent,
             menuOpen = menuOpen,
             onMenuOpenChange = { menuOpen = it },
             onBack = onBack,
-            onShare = ready?.let { { shareOpen = true } },
-            onEditTemplate = ready?.ui?.ctx?.template?.id?.let { id -> { onEditTemplate(id) } },
-            onEditRecord = ready?.let { { onEditRecord(it.ui.ctx.item.id) } },
-            onDelete = { confirmDelete = true }
+            actions = DetailHeaderActions(
+                onShare = ready?.let { { shareOpen = true } },
+                onEditTemplate = ready?.ui?.ctx?.template?.id?.let { id -> { onEditTemplate(id) } },
+                onEditRecord = ready?.let { { onEditRecord(it.ui.ctx.item.id) } },
+                onDelete = { confirmDelete = true }
+            )
         )
 
         when (val s = state) {
-            DetailUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-            DetailUiState.NotFound -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.life_detail_not_found),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            // 数据流失败：此前没有这个分支，上游一抛异常页面就永远停在转圈上。
-            DetailUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.life_data_load_error),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            is DetailUiState.Ready -> DetailBody(
-                ui = s.ui,
-                actions = DetailRowActions(
-                    onToggleChecklist = { key, index -> viewModel.toggleChecklist(key, index) },
-                    onSetProgress = { key, value -> viewModel.setProgress(key, value) },
-                    onNudgeProgress = { key, delta, min, max -> viewModel.nudgeProgress(key, delta, min, max) },
-                    onToggleCell = { key, row, col -> viewModel.toggleTableCell(key, row, col) },
-                    onEditField = { key, raw -> viewModel.setFieldValue(key, raw) }
-                ),
-                onToggleCheckIn = { viewModel.toggleCheckIn() },
-                onFocusSessionSaved = { viewModel.saveFocusSession(it) },
-                // 计时归属：全局只有一份计时态，只在这条记录上显示；别的记录看到的是空态，
-                // 否则 A 记录开始计时、B 记录停止就会把时长记错账。
-                focusTimer = viewModel.focusTimerState.collectAsStateWithLifecycle()
-                    .value
-                    .takeIf { it.itemId == s.ui.ctx.item.id } ?: LifeDetailViewModel.FocusTimerState(),
-                onFocusStart = viewModel::startFocusTimer,
-                onFocusResume = viewModel::resumeFocusTimer,
-                onFocusPause = viewModel::pauseFocusTimer
-            )
+            is DetailUiState.Ready -> DetailReadySection(s, viewModel)
+            else -> DetailStateFallback(s)
         }
     }
 
-    // 庆祝卡是浮层（fillMaxSize 居中）：此前排在 fillMaxSize().verticalScroll() 的
-    // DetailBody 之后、分到 0 剩余高度被推出屏幕，用户基本只能看到震动。挪进外层 Box。
-    milestone?.let { streak -> MilestoneCelebration(streak = streak) }
+        // 庆祝卡是浮层（fillMaxSize 居中）：此前排在 fillMaxSize().verticalScroll() 的
+        // DetailBody 之后、分到 0 剩余高度被推出屏幕，用户基本只能看到震动。挪进外层 Box。
+        milestone?.let { streak -> MilestoneCelebration(streak = streak) }
     }
 
+    DetailOverlays(
+        state = state,
+        shareOpen = shareOpen,
+        confirmDelete = confirmDelete,
+        onDismissShare = { shareOpen = false },
+        onDismissDelete = { confirmDelete = false },
+        onConfirmDelete = {
+            confirmDelete = false
+            viewModel.delete(onBack)
+        }
+    )
+}
+
+/** 分享图卡 + 删除确认两个浮层（庆祝卡在主体里，它不是弹窗而是页面级覆盖）。 */
+@Composable
+private fun DetailOverlays(
+    state: DetailUiState,
+    shareOpen: Boolean,
+    confirmDelete: Boolean,
+    onDismissShare: () -> Unit,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
     // 分享图卡：弹层里那张卡片就是截图对象（所见即所分享）
     if (shareOpen) {
         (state as? DetailUiState.Ready)?.let { readyState ->
-            LifeShareSheet(ui = readyState.ui, onDismiss = { shareOpen = false })
+            LifeShareSheet(ui = readyState.ui, onDismiss = onDismissShare)
         }
     }
 
     if (confirmDelete) {
         AppDialog(
-            onDismissRequest = { confirmDelete = false },
+            onDismissRequest = onDismissDelete,
             title = { Text(stringResource(R.string.life_detail_delete_title), fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.life_detail_delete_message)) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    viewModel.delete(onBack)
-                }) {
+                TextButton(onClick = onConfirmDelete) {
                     Text(
                         stringResource(R.string.life_detail_delete_confirm),
                         color = MaterialTheme.colorScheme.error,
@@ -178,7 +204,7 @@ fun LifeDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
+                TextButton(onClick = onDismissDelete) {
                     Text(stringResource(R.string.settings_cancel))
                 }
             }
@@ -214,18 +240,28 @@ private fun DetailHeaderLeadingActions(accent: Color?, onShare: (() -> Unit)?) {
     }
 }
 
+/** 详情页顶栏动作包：分享/编辑记录/编辑模板/删除（粉稿与通用顶栏共用一份）。 */
+private data class DetailHeaderActions(
+    val onShare: (() -> Unit)? = null,
+    val onEditTemplate: (() -> Unit)? = null,
+    val onEditRecord: (() -> Unit)? = null,
+    val onDelete: () -> Unit = {}
+)
+
 @Composable
 private fun DetailHeader(
+    pink: Boolean,
     title: String,
     accent: Color?,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
     onBack: () -> Unit,
-    onShare: (() -> Unit)?,
-    onEditTemplate: (() -> Unit)?,
-    onEditRecord: (() -> Unit)?,
-    onDelete: () -> Unit
+    actions: DetailHeaderActions
 ) {
+    if (pink) {
+        PinkDetailHeader(title, menuOpen, onMenuOpenChange, onBack, actions)
+        return
+    }
     // 与完整列表/分类页同一套二级页头（排版统一）
     SecondaryTopAppBar(
         title = title,
@@ -239,8 +275,8 @@ private fun DetailHeader(
             }
         },
         actions = {
-            // 身份色圆点 + 分享（「⋮」菜单留在本函数里：它要读写 menuOpen）
-            DetailHeaderLeadingActions(accent = accent, onShare = onShare)
+            // 身份色圆点 + 分享（菜单本体在 DetailHeaderMenu：它要读写 menuOpen）
+            DetailHeaderLeadingActions(accent = accent, onShare = actions.onShare)
             Box {
                 IconButton(onClick = { onMenuOpenChange(true) }) {
                     Icon(
@@ -249,35 +285,164 @@ private fun DetailHeader(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) }) {
-                    if (onEditRecord != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.life_record_edit_title)) },
-                            onClick = {
-                                onMenuOpenChange(false)
-                                onEditRecord()
-                            }
-                        )
-                    }
-                    if (onEditTemplate != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.life_template_edit)) },
-                            onClick = {
-                                onMenuOpenChange(false)
-                                onEditTemplate()
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.life_detail_delete_confirm)) },
-                        onClick = {
-                            onMenuOpenChange(false)
-                            onDelete()
-                        }
-                    )
-                }
+                DetailHeaderMenu(menuOpen = menuOpen, onMenuOpenChange = onMenuOpenChange, actions = actions)
             }
         }
+    )
+}
+
+/** 生日粉稿顶栏（对稿）：标题**居中** + 右侧 ⋮ 收纳分享/编辑/删除；容器透明叠在渐变上。 */
+@Composable
+private fun PinkDetailHeader(
+    title: String,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    actions: DetailHeaderActions
+) {
+    CenterAlignedTopAppBar(
+        title = {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.settings_navigate_back),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = { onMenuOpenChange(true) }) {
+                Icon(
+                    Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.life_detail_more),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            DetailHeaderMenu(menuOpen = menuOpen, onMenuOpenChange = onMenuOpenChange, actions = actions, includeShare = true)
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+    )
+}
+
+/** ⋮ 菜单本体（编辑记录/编辑模板/删除；粉稿额外有分享），两种顶栏共用同一份条目。 */
+@Composable
+private fun DetailHeaderMenu(
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    actions: DetailHeaderActions,
+    includeShare: Boolean = false
+) {
+    DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) }) {
+        if (includeShare && actions.onShare != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.life_share_action)) },
+                onClick = {
+                    onMenuOpenChange(false)
+                    actions.onShare?.invoke()
+                }
+            )
+        }
+        if (actions.onEditRecord != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.life_record_edit_title)) },
+                onClick = {
+                    onMenuOpenChange(false)
+                    actions.onEditRecord?.invoke()
+                }
+            )
+        }
+        if (actions.onEditTemplate != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.life_template_edit)) },
+                onClick = {
+                    onMenuOpenChange(false)
+                    actions.onEditTemplate?.invoke()
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.life_detail_delete_confirm)) },
+            onClick = {
+                onMenuOpenChange(false)
+                actions.onDelete()
+            }
+        )
+    }
+}
+
+/** 非就绪态的占位（加载圈 / 未找到 / 数据流失败），从主 when 里拆出来控复杂度。 */
+/** ③ 结构区：每组一张卡，组间 14；清单组传就地勾选（展开后可用）。 */
+@Composable
+private fun StructureGroups(ui: DetailUi, ctx: DetailCtx, actions: DetailRowActions) {
+    ui.groups.forEach { group ->
+        Spacer(Modifier.height(14.dp))
+        // key/config/原始表单值**按行取**（组内是多字段合并进一张卡，组级单值表达不了）。
+        StructureGroupBlock(
+            group = group,
+            ctx = ctx,
+            accent = ctx.accent,
+            actions = actions,
+            // 只有一组时不显示标题：泛化的手名（「数值」）在单组时是纯噪音
+            showTitle = ui.groups.size > 1
+        )
+    }
+}
+
+/** 非就绪态的占位（加载圈 / 未找到 / 数据流失败），从主 when 里拆出来控复杂度。 */
+@Composable
+private fun DetailStateFallback(state: DetailUiState) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        when (state) {
+            DetailUiState.Loading -> CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            // 数据流失败：此前没有这个分支，上游一抛异常页面就永远停在转圈上。
+            DetailUiState.Error -> Text(
+                stringResource(R.string.life_data_load_error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            else -> Text(
+                stringResource(R.string.life_detail_not_found),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** 就绪态正文：就地编辑动作在此绑定 viewModel（计时归属判定也在这条记录上做）。 */
+@Composable
+private fun DetailReadySection(s: DetailUiState.Ready, viewModel: LifeDetailViewModel) {
+    DetailBody(
+        ui = s.ui,
+        actions = DetailRowActions(
+            onToggleChecklist = { key, index -> viewModel.toggleChecklist(key, index) },
+            onAddChecklistItem = { key, text -> viewModel.addChecklistItem(key, text) },
+            onRemoveChecklistItem = { key, index -> viewModel.removeChecklistItem(key, index) },
+            onSetProgress = { key, value -> viewModel.setProgress(key, value) },
+            onNudgeProgress = { key, delta, min, max -> viewModel.nudgeProgress(key, delta, min, max) },
+            onToggleCell = { key, row, col -> viewModel.toggleTableCell(key, row, col) },
+            onEditField = { key, raw -> viewModel.setFieldValue(key, raw) }
+        ),
+        onToggleCheckIn = { viewModel.toggleCheckIn() },
+        onFocusSessionSaved = { viewModel.saveFocusSession(it) },
+        // 计时归属：全局只有一份计时态，只在这条记录上显示；别的记录看到的是空态，
+        // 否则 A 记录开始计时、B 记录停止就会把时长记错账。
+        focusTimer = viewModel.focusTimerState.collectAsStateWithLifecycle()
+            .value
+            .takeIf { it.itemId == s.ui.ctx.item.id } ?: LifeDetailViewModel.FocusTimerState(),
+        onFocusStart = viewModel::startFocusTimer,
+        onFocusResume = viewModel::resumeFocusTimer,
+        onFocusPause = viewModel::pauseFocusTimer
     )
 }
 
@@ -300,14 +465,20 @@ private fun DetailBody(
             .padding(horizontal = 14.dp)
     ) {
         Spacer(Modifier.height(Spacing.xs))
-        // ① 英雄区（卡圆角 16，§14.12(2)）
-        Surface(
-            modifier = Modifier
+        // ① 英雄区：白卡（浮底）或粉稿直绘（生日，卡去壳直接画在渐变上，§14.12(2) 的粉稿例外）
+        val heroOnPink = isPinkTemplate(ctx.template.icon)
+        val heroModifier = if (heroOnPink) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier
                 .fillMaxWidth()
                 .shadow(3.dp, BigCardShape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.10f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), BigCardShape),
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), BigCardShape)
+        }
+        Surface(
+            modifier = heroModifier,
             shape = BigCardShape,
-            color = MaterialTheme.colorScheme.surface,
+            color = if (heroOnPink) Color.Transparent else MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp
         ) {
             LifeHero(
@@ -323,6 +494,9 @@ private fun DetailBody(
             )
         }
 
+        // 生日 v2：提醒 / 提前量 / 农历收拢成一行设置小字（字段 showInDetail=false 退出结构区）
+        BirthdayReminderSlot(ctx)
+
         // ①→② 间距 12；② 只在英雄区不是指标型时出现
         if (ui.metrics.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.sm))
@@ -330,26 +504,9 @@ private fun DetailBody(
         }
 
         // 打卡模板：③ 结构区之前放「今日打卡」按钮（dtl_11 §14.12(5)）
-        if (ctx.template.getKind() == LifeTemplateKind.HABIT) {
-            Spacer(Modifier.height(Spacing.sm))
-            CheckInTodayButton(done = ui.checkInTodayDone, onClick = onToggleCheckIn, accent = ctx.accent)
-        }
+        HabitCheckInSlot(ctx, ui.checkInTodayDone, onToggleCheckIn)
 
-        // ③ 结构区：每组一张卡，组间 14；清单组传就地勾选（展开后可用）
-        ui.groups.forEach { group ->
-            Spacer(Modifier.height(14.dp))
-            // 就地编辑要的是**原始表单值**（行里的 value 是格式化后的显示串）
-            val cfg = ctx.configs.firstOrNull { it.key == group.fieldKey }
-            StructureGroupBlock(
-                group = group,
-                accent = ctx.accent,
-                actions = actions,
-                config = cfg,
-                rawValue = cfg?.let { decodeFieldValue(it, ctx.obj[it.key]) },
-                // 只有一组时不显示标题：泛化的手名（「数值」）在单组时是纯噪音
-                showTitle = ui.groups.size > 1
-            )
-        }
+        StructureGroups(ui, ctx, actions)
 
         // ④ 时间与关联
         Spacer(Modifier.height(20.dp))
@@ -360,6 +517,56 @@ private fun DetailBody(
         )
         Spacer(Modifier.height(Spacing.lg))
     }
+}
+
+/** 生日 v2：提醒 / 提前量 / 农历收拢成一行设置小字（字段 showInDetail=false 退出结构区，主视野让给内容）。 */
+@Composable
+private fun BirthdayReminderSlot(ctx: DetailCtx) {
+    if (ctx.template.getKind() != LifeTemplateKind.BIRTHDAY) return
+    Spacer(Modifier.height(Spacing.xs))
+    BirthdayReminderLine(ctx)
+}
+
+/** 打卡模板槽位：③ 结构区之前放「今日打卡」按钮（dtl_11 §14.12(5)），非打卡模板空操作。 */
+@Composable
+private fun HabitCheckInSlot(ctx: DetailCtx, done: Boolean, onToggle: () -> Unit) {
+    if (ctx.template.getKind() != LifeTemplateKind.HABIT) return
+    Spacer(Modifier.height(Spacing.sm))
+    CheckInTodayButton(done = done, onClick = onToggle, accent = ctx.accent)
+}
+
+@Composable
+private fun BirthdayReminderLine(ctx: DetailCtx) {
+    val reminderOn = ctx.raw("reminder")?.let {
+        runCatching {
+            (kotlinx.serialization.json.Json.parseToJsonElement(it)
+                as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrict()
+        }.getOrNull()
+    } ?: true
+    val advance = ctx.raw("advanceDays")?.let {
+        runCatching {
+            (kotlinx.serialization.json.Json.parseToJsonElement(it)
+                as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        }.getOrNull()
+    }?.toInt()?.takeIf { it >= 0 }
+    val lunar = parseLunarFlag(ctx.raw("lunar"))
+
+    val parts = buildList {
+        add(
+            stringResource(
+                if (reminderOn) R.string.life_detail_reminder_on else R.string.life_detail_reminder_off
+            )
+        )
+        advance?.let { add(stringResource(R.string.life_detail_advance_days, it)) }
+        if (lunar) add(stringResource(R.string.life_detail_lunar_repeat))
+    }
+    Text(
+        parts.joinToString(" · "),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+    )
 }
 
 /** 打卡「今日打卡」按钮（dtl_11）：今天已打 → 静态「今天已打卡 ✓」，不可再点。 */
@@ -402,7 +609,7 @@ private fun MilestoneCelebration(streak: Int) {
             spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
         )
     }
-    val wash = lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface, 0.88f)
+    val wash = lifeTint(MaterialTheme.colorScheme.primary)
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             modifier = Modifier

@@ -242,9 +242,19 @@ private fun BillSearchItem(bill: Bill, onClick: () -> Unit) {
                 )
             }
             Text(
-                CurrencyUtils.formatCurrency(androidx.compose.ui.platform.LocalContext.current, bill.amount.toMoney()),
+                CurrencyUtils.formatCurrency(
+                    androidx.compose.ui.platform.LocalContext.current,
+                    bill.amount,
+                    bill.currency
+                ),
                 fontWeight = FontWeight.Bold,
-                color = if (bill.type == BillType.EXPENSE) AccentOrange else MaterialTheme.colorScheme.primary
+                color = if (!bill.currency.equals(com.palmnote.domain.util.CurrencyUtils.baseCurrency, true)) {
+                    DopamineAmber
+                } else if (bill.type == BillType.EXPENSE) {
+                    AccentOrange
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
             )
         }
     }

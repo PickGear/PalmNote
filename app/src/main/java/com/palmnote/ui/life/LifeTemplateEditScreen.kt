@@ -121,9 +121,12 @@ fun LifeTemplateEditScreen(
     val newTemplateLabel = stringResource(R.string.life_template_new)
     val copySuffixLabel = stringResource(R.string.life_template_copy_suffix)
 
-    // 字段库全屏页返回后消费暂存的字段类型
+    // 字段库全屏页返回后消费暂存的字段类型 / 预设字段
     LaunchedEffect(s.pendingAddType) {
         if (s.pendingAddType != null) viewModel.consumePendingAddField()
+    }
+    LaunchedEffect(s.pendingAddConfig) {
+        if (s.pendingAddConfig != null) viewModel.consumePendingPresetField()
     }
 
     // 返回拦截：动过草稿且未保存 → 弹「放弃更改」
@@ -245,7 +248,9 @@ fun LifeTemplateEditScreen(
                     iconKey = s.icon,
                     accent = accent,
                     isBuiltin = s.isBuiltin && s.existingId != null,
-                    onClick = { showIcon = true }
+                    // 内置模板图标/配色是身份键（seeder 按 icon 匹配），VM 层已只读；
+                    // 入口也必须不可点，否则用户点选后面板关闭而图标不变＝静默失败。
+                    onClick = if (s.isBuiltin && s.existingId != null) null else { { showIcon = true } }
                 )
             }
 
@@ -394,6 +399,10 @@ fun LifeTemplateEditScreen(
                     viewModel.disableField(idx)
                     editIndex = null
                 },
+                onEnable = {
+                    viewModel.enableField(idx)
+                    editIndex = null
+                },
                 onDelete = {
                     viewModel.deleteField(idx)
                     editIndex = null
@@ -506,12 +515,14 @@ private fun IdentityCard(
     iconKey: String,
     accent: Color,
     isBuiltin: Boolean,
-    onClick: () -> Unit
+    /** null = 不可编辑（内置模板的 icon/color 是身份键，见 setIcon 的守卫）。 */
+    onClick: (() -> Unit)? = null
 ) {
     GroupCard(contentPadding = PaddingValues(14.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable(onClick = onClick)
+            // 不可点时连调色板图标一起隐去，不留「看着能点、点了没反应」的假入口。
+            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
         ) {
             IconTile(icon = iconFor(iconKey), tint = accent, size = 48.dp, iconSize = 26.dp)
             Spacer(Modifier.width(12.dp))
@@ -542,12 +553,14 @@ private fun IdentityCard(
                     }
                 }
             }
-            Icon(
-                Icons.Filled.Palette,
-                null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
+            if (onClick != null) {
+                Icon(
+                    Icons.Filled.Palette,
+                    null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -1414,6 +1427,7 @@ private fun reminderKindLabel(kind: ReminderSpec.Kind): String = stringResource(
         ReminderSpec.Kind.BIRTHDAY -> R.string.life_reminder_kind_birthday
         ReminderSpec.Kind.ANNIVERSARY -> R.string.life_reminder_kind_anniversary
         ReminderSpec.Kind.SUBSCRIPTION -> R.string.life_reminder_kind_subscription
+        ReminderSpec.Kind.UPKEEP -> R.string.life_reminder_kind_upkeep
     }
 )
 
@@ -1425,5 +1439,6 @@ private fun reminderKindHint(kind: ReminderSpec.Kind): String = stringResource(
         ReminderSpec.Kind.BIRTHDAY -> R.string.life_reminder_kind_birthday_hint
         ReminderSpec.Kind.ANNIVERSARY -> R.string.life_reminder_kind_anniversary_hint
         ReminderSpec.Kind.SUBSCRIPTION -> R.string.life_reminder_kind_subscription_hint
+        ReminderSpec.Kind.UPKEEP -> R.string.life_reminder_kind_upkeep_hint
     }
 )

@@ -1,5 +1,6 @@
 package com.palmnote.ui.asset
 
+import android.content.Context
 import androidx.compose.foundation.background
 import com.palmnote.domain.model.AssetStatus
 import androidx.activity.compose.BackHandler
@@ -45,7 +46,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -77,14 +77,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import kotlin.math.roundToInt
-import coil3.compose.AsyncImage
 import com.palmnote.app.R
 import com.palmnote.data.datastore.PreferencesManager
 import com.palmnote.data.db.entity.Asset
-import com.palmnote.data.db.entity.getWarrantyStatusText
-import com.palmnote.data.db.entity.getShelfLifeStatusText
-import com.palmnote.data.db.entity.getNearestExpiryText
-import com.palmnote.data.db.entity.nearestExpiryDate
 import com.palmnote.domain.model.toMoney
 import com.palmnote.domain.util.CurrencyUtils
 import com.palmnote.domain.util.DateUtils
@@ -162,18 +157,27 @@ fun getStatusText(status: AssetStatus): String = when (status) {
 @Composable
 fun getAcquisitionText(type: String): String = when (type) {
     "PURCHASE" -> stringResource(R.string.acquisition_purchase)
+    "SELF_MADE" -> stringResource(R.string.acquisition_self_made)
+    "EXCHANGE" -> stringResource(R.string.acquisition_exchange)
     "GIFT" -> stringResource(R.string.acquisition_gift)
+    "RENT_SHARE" -> stringResource(R.string.acquisition_rent_share)
+    "REWARD" -> stringResource(R.string.acquisition_reward)
     "LOTTERY" -> stringResource(R.string.acquisition_lottery)
     "PRIZE" -> stringResource(R.string.acquisition_prize)
     "INHERITANCE" -> stringResource(R.string.acquisition_inheritance)
     "OTHER" -> stringResource(R.string.acquisition_other)
+    "CUSTOM" -> stringResource(R.string.acquisition_custom)
     else -> type
 }
 
 @Composable
 fun getAcquisitionColor(type: String): Color = when (type) {
     "PURCHASE" -> AccentOrange
+    "SELF_MADE" -> Brown
+    "EXCHANGE" -> Purple
     "GIFT" -> Purple
+    "RENT_SHARE" -> ModuleSettings
+    "REWARD" -> Amber
     "LOTTERY" -> DeepOrange
     "PRIZE" -> Amber
     "INHERITANCE" -> Brown
@@ -258,8 +262,9 @@ fun AssetScreen(
         }
     ) { padding ->
         val isGridView = state.isGridView
-        // 网格卡片样式（小图 / 大图）由设置页统一切换，切换即生效；列表视图不跟它走
+        // 网格五档 / 列表两档样式由设置页切换、切换即生效，两者互不影响
         val gridCardStyle by viewModel.gridCardStyle.collectAsStateWithLifecycle()
+        val listCardStyle by viewModel.listCardStyle.collectAsStateWithLifecycle()
         // 用**错落网格**的状态（瀑布流）而不是 LazyListState：见下方列表处的说明。
         val listState = rememberLazyStaggeredGridState()
         var showScrollToTop by remember { mutableStateOf(false) }
@@ -354,6 +359,8 @@ fun AssetScreen(
             val panelScrollConnection = remember {
                 object : NestedScrollConnection {
                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        // 搜索态面板彻底隐藏、也不接受滑动展开：滚动量原样交给网格
+                        if (showSearch) return Offset.Zero
                         // 上滑：面板跟手 1:1 收合，收完前的滚动量被面板消费（不让网格滚）
                         if (available.y < 0f && panelFraction > 0f) {
                             // 手指接住面板 = 收回动画控制权（settleJob 在飞时就地取消）
@@ -389,16 +396,19 @@ fun AssetScreen(
                     }
                 }
             }
-            // 搜索时面板收起；退出搜索**回到搜索前的状态**（持久化里存的就是它——
-            // 搜索收合从不写持久化），而不是无条件展开：先收起了面板再搜索的用户，
-            // 关掉搜索后应该还在收起态。首次不动画（面板已按持久化状态初始化）。
+            // 搜索时面板直接隐藏（不参与渲染、不接受滑动）；退出搜索**回到搜索前的状态**
+            // （持久化里存的就是它——搜索收合从不写持久化），而不是无条件展开：先收起了
+            // 面板再搜索的用户，关掉搜索后应该还在收起态。首次不动画（面板已按持久化状态初始化）。
             var searchApplied by remember { mutableStateOf(false) }
             LaunchedEffect(showSearch) {
                 if (!searchApplied) { searchApplied = true; return@LaunchedEffect }
-                settlePanel(
-                    if (showSearch) 0f else if (panelExpanded) 1f else 0f,
-                    persist = false
-                )
+                if (showSearch) {
+                    // 搜索期间抽屉固定收起：取消在飞的吸附动画、直接把比例清零
+                    settleJob.value?.cancel()
+                    panelFraction = 0f
+                } else {
+                    settlePanel(if (panelExpanded) 1f else 0f, persist = false)
+                }
             }
             // 松手必收档：面板静止时永远停在展开(1)/收起(0)两档之一，不停半路。
             // 方向由 [panelSnapTarget] 定——快甩看方向、慢放看 0.8 分界（收 20% 即收，
@@ -709,8 +719,10 @@ fun AssetScreen(
                 // 筛选行「压」上去，弹簧回弹让切档带一次 Q 弹。
                 // 无障碍：滚动手势/拖卡片之外，再给 TalkBack 补 stateDescription 与
                 // 自定义「展开/收起」动作（零视觉变化），面板操作不依赖手势。
+                // 搜索态强制按 0 渲染：两张汇总卡不出现，也不给下拉留任何抽屉高度
+                val effectivePanelFraction = if (showSearch) 0f else panelFraction
                 val panelStateText = stringResource(
-                    if (panelFraction > 0.5f) R.string.asset_panel_expanded else R.string.asset_panel_collapsed
+                    if (effectivePanelFraction > 0.5f) R.string.asset_panel_expanded else R.string.asset_panel_collapsed
                 )
                 val panelExpandActionLabel = stringResource(R.string.asset_panel_action_expand)
                 val panelCollapseActionLabel = stringResource(R.string.asset_panel_action_collapse)
@@ -721,7 +733,7 @@ fun AssetScreen(
                             val placeable = measurable.measure(constraints)
                             // 回弹过冲会低于 0（收起方向）或高于内容高（展开方向），展开方向
                             // 的过冲保留为 Q 弹，收起方向钳到 0 防负尺寸崩溃
-                            val height = ((panelHeightPx + 8.dp.toPx()) * panelFraction)
+                            val height = ((panelHeightPx + 8.dp.toPx()) * effectivePanelFraction)
                                 .coerceAtLeast(0f).roundToInt()
                             layout(constraints.maxWidth, height) {
                                 placeable.place(0, 0)
@@ -777,7 +789,7 @@ fun AssetScreen(
                             // 画到筛选行后面（Compose 特性），如今淡到全透明后自然不再可见。
                             // 只在 lambda 里读 fraction，拖动期间只更新图层不重组。
                             .graphicsLayer {
-                                alpha = ((panelFraction - 0.15f) / 0.5f).coerceIn(0f, 1f)
+                                alpha = ((effectivePanelFraction - 0.15f) / 0.5f).coerceIn(0f, 1f)
                             }
                             .padding(horizontal = 16.dp)
                             .onGloballyPositioned { panelHeightPx = it.size.height },
@@ -896,17 +908,38 @@ fun AssetScreen(
                         restartKey = isGridView
                     ) {
                         if (isGridView) {
-                            // 样式是全局的（设置里一个开关），不按卡片逐个记：同一批卡片要么全小图要么全大图
-                            if (gridCardStyle == PreferencesManager.ASSET_GRID_STYLE_LARGE) {
-                                LargeGridAssetCard(
+                            // 样式是全局的（设置里一个开关），不按卡片逐个记：同一批卡片同一种样式
+                            when (gridCardStyle) {
+                                PreferencesManager.ASSET_GRID_STYLE_LARGE -> LargeGridAssetCard(
                                     modifier = Modifier.fillMaxWidth(),
                                     asset = asset,
                                     onClick = { onNavigateToDetail(asset.id) },
                                     presetOverrides = assetPresetOverrides,
                                     customItems = assetCustomItems
                                 )
-                            } else {
-                                GridAssetCard(
+                                PreferencesManager.ASSET_GRID_STYLE_LARGE_ADAPTIVE -> AdaptiveGridAssetCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    asset = asset,
+                                    onClick = { onNavigateToDetail(asset.id) },
+                                    presetOverrides = assetPresetOverrides,
+                                    customItems = assetCustomItems
+                                )
+                                PreferencesManager.ASSET_GRID_STYLE_LARGE_IMMERSIVE -> ImmersiveGridAssetCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    asset = asset,
+                                    onClick = { onNavigateToDetail(asset.id) },
+                                    presetOverrides = assetPresetOverrides,
+                                    customItems = assetCustomItems
+                                )
+                                PreferencesManager.ASSET_GRID_STYLE_SMALL_LINE -> GridAssetCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    asset = asset,
+                                    onClick = { onNavigateToDetail(asset.id) },
+                                    presetOverrides = assetPresetOverrides,
+                                    customItems = assetCustomItems,
+                                    showValuePanel = false
+                                )
+                                else -> GridAssetCard(
                                     modifier = Modifier.fillMaxWidth(),
                                     asset = asset,
                                     onClick = { onNavigateToDetail(asset.id) },
@@ -915,12 +948,21 @@ fun AssetScreen(
                                 )
                             }
                         } else {
-                            EnhancedAssetCard(
-                                asset = asset,
-                                onClick = { onNavigateToDetail(asset.id) },
-                                presetOverrides = assetPresetOverrides,
-                                customItems = assetCustomItems
-                            )
+                            if (listCardStyle == PreferencesManager.ASSET_LIST_STYLE_LARGE) {
+                                LargeListAssetCard(
+                                    asset = asset,
+                                    onClick = { onNavigateToDetail(asset.id) },
+                                    presetOverrides = assetPresetOverrides,
+                                    customItems = assetCustomItems
+                                )
+                            } else {
+                                EnhancedAssetCard(
+                                    asset = asset,
+                                    onClick = { onNavigateToDetail(asset.id) },
+                                    presetOverrides = assetPresetOverrides,
+                                    customItems = assetCustomItems
+                                )
+                            }
                         }
                     }
                 }
@@ -959,620 +1001,6 @@ fun AssetScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun EnhancedAssetCard(
-    asset: Asset,
-    onClick: () -> Unit,
-    presetOverrides: Map<String, String>? = null,
-    customItems: List<CategoryItem>? = null
-) {
-    val context = LocalContext.current
-    val statusColor = getStatusColor(asset.status)
-    val statusText = getStatusText(asset.status)
-    val acquisitionText = getAcquisitionText(asset.acquisitionType)
-
-    val acquisitionColor = getAcquisitionColor(asset.acquisitionType)
-    val catInfo = remember(asset.category, presetOverrides, customItems) { getCategoryIcon(asset.category, customItems) }
-    val daysOwned = DateUtils.getDaysSince(asset.effectiveDate).coerceAtLeast(1)
-
-    ModuleCard(
-        tint = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Thumbnail / Category Icon + Quantity badge
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(catInfo.color.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val firstImage = asset.images.toImageList().coverImagePath()
-                    if (firstImage != null) {
-                        AsyncImage(
-                            model = firstImage,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = catInfo.icon,
-                            contentDescription = null,
-                            tint = catInfo.color,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-                if (asset.quantity > 1) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = AccentOrange.copy(alpha = 0.12f)
-                    ) {
-                        Text(
-                            text = "×${asset.quantity}",
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AccentOrange,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            // Content
-            Column(modifier = Modifier.weight(1f)) {
-                // Row 1: Name —— **独占整行**且允许两行。
-                // 原先名称与「保修/持有中」两个标签挤在同一行，两列网格下名称只剩三四个字，
-                // 长名全被截成「罗技 G9…」「宜家 MA…」；标签移到下一行后名称有整行可用。
-                Text(
-                    text = asset.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // 状态徽标固定排第一（与网格卡、详情页同一口径）：它是「这件东西现在
-                    // 还在不在手上」的一级信息，不能让有无质保把它挤到后面去
-                    StatusChip(text = statusText, color = statusColor)
-                    if (asset.warrantyExpireDate != null) {
-                        StatusChip(
-                            text = asset.getWarrantyStatusText(context),
-                            color = expiryAccentColor(asset.warrantyExpireDate!!)
-                        )
-                    }
-                    if (asset.shelfLifeExpireDate != null) {
-                        StatusChip(
-                            text = asset.getShelfLifeStatusText(context),
-                            color = expiryAccentColor(asset.shelfLifeExpireDate!!)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Row 2: Acquisition type + Category + Days Used
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = acquisitionColor.copy(alpha = 0.12f)
-                    ) {
-                        Text(
-                            text = acquisitionText,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = acquisitionColor,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Text(
-                        text = getCategoryDisplayName(asset.category, context, presetOverrides),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = pluralStringResource(R.plurals.asset_days_used, daysOwned, daysOwned),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Row 3: Cost info
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val costText = getCostText(asset.costMode, asset.purchasePrice, asset.useCount, daysOwned)
-
-                    Text(
-                        text = costText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AccentOrange,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    Text(
-                        text = CurrencyUtils.formatCurrency(LocalContext.current, asset.purchasePrice.toMoney()),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                // Row 4: Location + Date
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (asset.location.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.LocationOn,
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = asset.location,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-
-                    Text(
-text = DateUtils.formatDisplayYearDate(context, asset.effectiveDate),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun GridAssetCard(
-    modifier: Modifier = Modifier,
-    asset: Asset,
-    onClick: () -> Unit,
-    presetOverrides: Map<String, String>? = null,
-    customItems: List<CategoryItem>? = null
-) {
-    val context = LocalContext.current
-    val statusColor = getStatusColor(asset.status)
-    val statusText = getStatusText(asset.status)
-    val catInfo = remember(asset.category, presetOverrides, customItems) { getCategoryIcon(asset.category, customItems) }
-    val daysOwned = DateUtils.getDaysSince(asset.effectiveDate).coerceAtLeast(1)
-    val costText = getCostText(asset.costMode, asset.purchasePrice, asset.useCount, daysOwned)
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Column {
-            Row(
-                modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Image/Avatar
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(catInfo.color.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val firstImage = asset.images.toImageList().coverImagePath()
-                    if (firstImage != null) {
-                        AsyncImage(
-                            model = firstImage,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = catInfo.icon,
-                            contentDescription = null,
-                            tint = catInfo.color,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-
-                // Content
-                Column(modifier = Modifier.weight(1f)) {
-                    // 与列表卡同一处理：名称独占整行、允许两行。两列网格下名称只剩半宽，
-                    // 一行放不下长名，全被截成「IKEA MA…」「Logitech…」（真机截图 15-09-04）。
-                    //
-                    // 不加 minLines：瀑布流里各卡独立按内容堆叠，短名占一行天经地义；
-                    // 强制两行只会给「机械键盘」这类一行名平白添一行空白
-                    // （2026-10-11 等宽网格实验的残留曾导致「和之前不一样」，已撤）。
-                    Text(
-                        text = asset.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    // 数量与已使用天数**左对齐**挂在名称下当副标题：原先右对齐是为了
-                    // 与右侧的徽标行打对角，徽标行移到全宽后右锚点消失，孤悬一格很怪
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (asset.quantity > 1) {
-                            Text(
-                                text = "×${asset.quantity}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AccentOrange,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(
-                            text = pluralStringResource(R.plurals.asset_used_days, daysOwned, daysOwned),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            // 徽标行升到**卡片全宽**：原先挤在图片右侧内容列（约 66dp）里，英文
-            // "Under warranty" / "%d days to expiry" 都被 Clip 成 "Under" / "2 days to"。
-            // 全宽后单行放得下；仍保留省略号兜底。
-            //
-            // 与上方标题行之间留 4dp：Header 的 Row 只有 top/start/end 内边距、没有 bottom，
-            // 图片或文字一贴底，徽标胶囊就直接压在缩略图下沿上（真机截图 19-45-17）。
-            // 取 4dp 而不是大图卡的 6dp：小图卡本就紧凑，6dp 在小屏上显得空（用户 19:53 反馈）。
-            Spacer(modifier = Modifier.height(4.dp))
-            AssetCardBadgeRow(
-                asset = asset,
-                statusColor = statusColor,
-                statusText = statusText,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp)
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f, fill = false),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 网格卡不放「购买/赠与」那枚 chip：两列宽度下
-                    // 「Purchase + Furniture + Daily ¥2.1」在英文里必然有一个被截
-                    // （真机截图里是「Furni…」）。取舍标准是信息量——示例物品 10 件里 9 件都是
-                    // 「购买」，而分类各不相同，所以留分类、把获得方式让给列表卡与详情页。
-                    Text(
-                        text = getCategoryDisplayName(asset.category, context, presetOverrides),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = costText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AccentOrange,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = DateUtils.formatDisplayYearDate(context, asset.effectiveDate),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = CurrencyUtils.formatCurrency(LocalContext.current, asset.purchasePrice.toMoney()),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-/**
- * 网格卡共用的徽标行：**状态徽标（持有中 / 暂离中 / 已清出）固定排在第一位**，到期徽标其后。
- *
- * 状态是这件物品「是什么」的一级信息，到期是二级提醒——若到期排在前面，同一件物品
- * 在不同卡片上的首枚徽标会随着有没有质保而变，扫读时抓不住「这堆里哪些已经清出了」。
- * 详情页本来就是状态在前，这里对齐后三处顺序一致。
- *
- * 抽出来是因为小图卡与大图卡要**同一套配色与文案**：两处各写一遍时改一处忘另一处，
- * 同一件物品在两种样式下会显示成两种颜色。左右边距由调用方给（小图卡贴卡片边、
- * 大图卡贴内容区内边），这里只管内容排布。
- */
-@Composable
-internal fun AssetCardBadgeRow(
-    asset: Asset,
-    statusColor: Color,
-    statusText: String,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        // 第一位永远是状态：顺序写死在这里，不随「有没有到期日」漂移
-        Surface(shape = MaterialTheme.shapes.medium, color = statusColor.copy(alpha = 0.12f)) {
-            Text(
-                text = statusText,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = statusColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        val deadline = asset.nearestExpiryDate
-        if (deadline != null) {
-            val deadlineColor = expiryAccentColor(deadline)
-            Surface(shape = MaterialTheme.shapes.medium, color = deadlineColor.copy(alpha = 0.12f)) {
-                Text(
-                    text = asset.getNearestExpiryText(context),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = deadlineColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-/**
- * 网格大图卡：**[GridAssetCard] 的另一种排版**，不是另一套信息。
- *
- * 名称、数量、已使用天数、到期/状态徽标、分类、日均成本、取得日期、价格——与小图卡逐项相同，
- * 差别只在图片从 56dp 缩略图变成整幅 120dp，信息列从图片右侧挪到图片下方。
- * 因此两张卡不会因为切换样式而「少显示点什么东西」，也不存在字段级开关。
- *
- * 样式由设置页的「网格卡片样式」全局切换（`PreferencesManager.assetGridCardStyle`），
- * 同一屏里不会混排两种卡：混排会让瀑布流失去对齐的节奏，而收益只有「突出某一件」。
- */
-@Composable
-fun LargeGridAssetCard(
-    modifier: Modifier = Modifier,
-    asset: Asset,
-    onClick: () -> Unit,
-    presetOverrides: Map<String, String>? = null,
-    customItems: List<CategoryItem>? = null
-) {
-    val context = LocalContext.current
-    val statusColor = getStatusColor(asset.status)
-    val catInfo = remember(asset.category, presetOverrides, customItems) { getCategoryIcon(asset.category, customItems) }
-    val daysOwned = DateUtils.getDaysSince(asset.effectiveDate).coerceAtLeast(1)
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Column {
-            // Surface 会把子内容裁到自身形状，图片贴顶不需要再单独 clip 圆角
-            LargeCardImageBlock(asset = asset, catInfo = catInfo)
-            Column(modifier = Modifier.padding(12.dp)) {
-                LargeCardTitle(asset = asset, daysOwned = daysOwned)
-                Spacer(modifier = Modifier.height(6.dp))
-                AssetCardBadgeRow(
-                    asset = asset,
-                    statusColor = statusColor,
-                    statusText = getStatusText(asset.status)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                LargeCardFooter(
-                    categoryText = getCategoryDisplayName(asset.category, context, presetOverrides),
-                    costText = getCostText(asset.costMode, asset.purchasePrice, asset.useCount, daysOwned),
-                    dateText = DateUtils.formatDisplayYearDate(context, asset.effectiveDate),
-                    priceText = CurrencyUtils.formatCurrency(context, asset.purchasePrice.toMoney())
-                )
-            }
-        }
-    }
-}
-
-/** 大图卡的图片块：整幅 120dp；无图时回落分类色底 + 分类图标（与小图卡的缩略图同源）。 */
-@Composable
-private fun LargeCardImageBlock(asset: Asset, catInfo: CategoryItem) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(120.dp)
-            .background(catInfo.color.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center
-    ) {
-        val firstImage = asset.images.toImageList().coverImagePath()
-        if (firstImage != null) {
-            AsyncImage(
-                model = firstImage,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            Icon(
-                imageVector = catInfo.icon,
-                contentDescription = null,
-                tint = catInfo.color,
-                modifier = Modifier.size(34.dp)
-            )
-        }
-    }
-}
-
-/** 大图卡标题块：名称最多两行 + 「×数量 / 已使用 N 天」副行，左对齐挂在名称下（同小图卡的 2026-10-31 定稿）。 */
-@Composable
-private fun LargeCardTitle(asset: Asset, daysOwned: Int) {
-    Column {
-        Text(
-            text = asset.name,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (asset.quantity > 1) {
-                Text(
-                    text = "×${asset.quantity}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AccentOrange,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Text(
-                text = pluralStringResource(R.plurals.asset_used_days, daysOwned, daysOwned),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-/** 大图卡页脚：分类 / 日均成本一行，取得日期 / 价格现值一行——与小图卡同一组数据同样的位置关系。 */
-@Composable
-private fun LargeCardFooter(
-    categoryText: String,
-    costText: String,
-    dateText: String,
-    priceText: String
-) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = categoryText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = costText,
-                style = MaterialTheme.typography.labelSmall,
-                color = AccentOrange,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = dateText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = priceText,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

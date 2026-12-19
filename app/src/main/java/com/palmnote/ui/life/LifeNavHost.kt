@@ -58,7 +58,7 @@ fun LifeNavHost(
     LaunchedEffect(pendingListMode) {
         val mode = pendingListMode?.let { LifeFullListMode.fromRouteValue(it) }
         if (mode != null) {
-            navController.navigate(LifeFullList(mode = mode.routeValue, dateEpochDay = 0L))
+            navController.navigate(LifeFullList(mode = mode.routeValue, dateEpochDay = null))
         }
         if (pendingListMode != null) onPendingListConsumed()
     }
@@ -95,15 +95,8 @@ fun LifeNavHost(
             val visibleTemplates by calendarVm.visibleTemplates.collectAsStateWithLifecycle()
             val scheduledItems by calendarVm.scheduledItems.collectAsStateWithLifecycle()
             val overdueItems by calendarVm.overdueItems.collectAsStateWithLifecycle()
-            val unscheduledItems by calendarVm.unscheduledItems.collectAsStateWithLifecycle()
-            val categoryCounts by calendarVm.categoryCounts.collectAsStateWithLifecycle()
             val selectedDate by calendarVm.selectedDate.collectAsStateWithLifecycle()
-            val calendarWeekMode by calendarVm.weekMode.collectAsStateWithLifecycle()
             val lastTemplateId by calendarVm.lastTemplateId.collectAsStateWithLifecycle()
-            val onThisDayItems by calendarVm.onThisDayItems.collectAsStateWithLifecycle()
-            val quickAddOutcome by calendarVm.quickAddOutcome.collectAsStateWithLifecycle()
-            val categoryCompact by calendarVm.categoryCompact.collectAsStateWithLifecycle()
-            val swipeTipVisible by calendarVm.swipeTipVisible.collectAsStateWithLifecycle()
             LifeScreen(
                 onOpenDetail = { itemId -> navController.navigate(LifeDetail(itemId = itemId)) },
                 onOpenStats = { navController.navigate(LifeStats) },
@@ -115,11 +108,6 @@ fun LifeNavHost(
                 onCreateRecord = { templateId -> navController.navigate(LifeCreateRecord(templateId = templateId)) },
                 lastTemplateId = lastTemplateId,
                 onRememberTemplate = calendarVm::rememberLastTemplateId,
-                onThisDayItems = onThisDayItems,
-                onQuickAdd = { calendarVm.quickAdd(it) },
-                quickAddOutcome = quickAddOutcome,
-                onQuickAddOutcomeShown = calendarVm::consumeQuickAddOutcome,
-                onDisableDemoMode = calendarVm::disableDemoMode,
                 allTemplatesClosed = allTemplatesClosed,
                 boardLoading = boardLoading,
                 searchSnippets = searchSnippets,
@@ -127,15 +115,11 @@ fun LifeNavHost(
                 calendarDayMap = calendarDayMap,
                 scheduledItems = scheduledItems,
                 overdueItems = overdueItems,
-                unscheduledItems = unscheduledItems,
-                categoryCounts = categoryCounts,
                 templates = visibleTemplates,
                 selectedDate = selectedDate,
                 onSelectDate = { calendarVm.setSelectedDate(it) },
-                onOpenDayRead = { date -> navController.navigate(LifeDayRead(dateKey = date.toString())) },
-                calendarWeekMode = calendarWeekMode,
-                onCalendarWeekModeChange = { calendarVm.setWeekMode(it) },
-                // completed = null ⇒ 点击勾圈，翻转；非 null ⇒ 滑动确认，按对话框承诺的方向显式设置
+                // v10 首屏只有一条路径：点时间轴圆点 → completed = null → 直接翻转完成态。
+                // 非 null 分支保留给「显式置位」的调用方（详情页 / 后续滑动交互）。
                 onSetItemStatus = { id, completed ->
                     if (completed == null) {
                         calendarVm.toggleItemStatus(id)
@@ -143,13 +127,6 @@ fun LifeNavHost(
                         calendarVm.setItemCompleted(id, completed)
                     }
                 },
-                onReschedule = { calendarVm.rescheduleToToday(it) },
-                onRescheduleAllOverdue = { ids -> calendarVm.rescheduleAllToToday(ids) },
-                onScheduleItem = { id, date -> calendarVm.scheduleItem(id, date) },
-                onDeleteItem = { calendarVm.deleteItem(it) },
-                categoryCompact = categoryCompact,
-                swipeTipVisible = swipeTipVisible,
-                onDismissSwipeTip = calendarVm::dismissSwipeTip
             )
         }
 
@@ -182,6 +159,10 @@ fun LifeNavHost(
                 onBack = { navController.popBackStack() },
                 onPick = { type ->
                     editVm.stageAddField(type)
+                    navController.popBackStack()
+                },
+                onPickPreset = { cfg ->
+                    editVm.stageAddPresetField(cfg)
                     navController.popBackStack()
                 }
             )
@@ -218,17 +199,10 @@ fun LifeNavHost(
                     dateEpochDay = r.dateEpochDay,
                     calendarVm = lifeCalendarViewModel,
                     onBack = { navController.popBackStack() },
-                    onOpenDetail = { itemId -> navController.navigate(LifeDetail(itemId = itemId)) }
+                    onOpenDetail = { itemId -> navController.navigate(LifeDetail(itemId = itemId)) },
+                    onOpenMode = { m, day -> navController.navigate(LifeFullList(mode = m.routeValue, dateEpochDay = day)) }
                 )
             }
-        }
-
-        composable<LifeDayRead> { entry ->
-            val r = entry.toRoute<LifeDayRead>()
-            LifeDayReadScreen(
-                dateKey = r.dateKey,
-                onBack = { navController.popBackStack() }
-            )
         }
 
         composable<LifeStats> {

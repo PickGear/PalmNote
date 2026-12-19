@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.DateRange
@@ -78,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,8 +111,11 @@ import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.ChecklistRow
 import com.palmnote.domain.model.FieldType
 import com.palmnote.domain.model.encodeChecklist
+import com.palmnote.domain.model.encodeMapModel
 import com.palmnote.domain.model.parseChecklist
+import com.palmnote.domain.model.parseMap
 import com.palmnote.ui.theme.TypeScale
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -1183,6 +1188,8 @@ internal fun ChecklistField(value: String, onValueChange: (String) -> Unit) {
  */
 @Composable
 private fun ImageSection(cfg: FieldConfig, state: CreateRecordUiState, host: FieldFormHost) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val photos = parsePhotos(state.values[cfg.key])
     val maxPhotos = 9
     val commit: (List<LifePhoto>) -> Unit = { host.updateValue(cfg.key, serializePhotos(it)) }
@@ -1191,13 +1198,16 @@ private fun ImageSection(cfg: FieldConfig, state: CreateRecordUiState, host: Fie
         ActivityResultContracts.PickMultipleVisualMedia(maxPhotos)
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        // 追加不覆盖；容量截断到上限。content:// 原样存（展示端直接可用）
-        val existing = photos.take(maxPhotos)
-        val additions = uris.map { it.toString() }
-            .filterNot { uri -> existing.any { it.path == uri } }
-            .take((maxPhotos - existing.size).coerceAtLeast(0))
-            .map { LifePhoto(it) }
-        commit(existing + additions)
+        // 追加不覆盖；容量截断到上限。URI **先复制进 filesDir/images 再落库**：
+        // content:// 是一次性授权，进程重启后图片会整体失效（数据还在、图没了）。
+        scope.launch {
+            val existing = photos.take(maxPhotos)
+            val additions = uris.mapNotNull { uri -> persistUriToImages(context, uri) }
+                .filterNot { path -> existing.any { it.path == path } }
+                .take((maxPhotos - existing.size).coerceAtLeast(0))
+                .map { LifePhoto(it) }
+            if (additions.isNotEmpty()) commit(existing + additions)
+        }
     }
     val launch = {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1413,15 +1423,59 @@ private fun ChecklistSection(cfg: FieldConfig, state: CreateRecordUiState, host:
 @Composable
 private fun MapSection(cfg: FieldConfig, state: CreateRecordUiState, host: FieldFormHost, context: android.content.Context) {
     val value = state.values[cfg.key].orEmpty()
-    if (value.isBlank()) {
-        DashedArea {
-            MapImportField(
-                value = value,
-                importing = state.importingTrack && state.trackImportFieldKey == cfg.key,
-                onImport = { uri, name -> host.importTrack(context, uri, name ?: cfg.key) }
-            )
+    val model = parseMap(value)
+    val scope = rememberCoroutineScope()
+    val underlayPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        // 底图 = 用户自带图片；与 IMAGE 字段同机制**先复制进 filesDir 再落库**
+        //（content:// 一次性授权，重启后底图会失效且钉点坐标随图全废）。换图不丢钉点。
+        if (uri != null) {
+            scope.launch {
+                persistUriToImages(context, uri)?.let { path ->
+                    host.updateValue(cfg.key, encodeMapModel(model.copy(underlay = path)))
+                }
+            }
         }
-    } else {
+    }
+    val pickUnderlay = {
+        underlayPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        if (model.underlay.isNullOrBlank()) {
+            DashedArea {
+                OutlinedButton(onClick = pickUnderlay, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(
+                        stringResource(R.string.life_map_underlay_add),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        } else {
+            MapPinEditor(
+                model = model,
+                accent = MaterialTheme.colorScheme.primary,
+                onModelChange = { updated -> host.updateValue(cfg.key, encodeMapModel(updated)) }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                OutlinedButton(onClick = pickUnderlay, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(stringResource(R.string.life_map_underlay_replace), style = MaterialTheme.typography.bodyMedium)
+                }
+                OutlinedButton(
+                    onClick = {
+                        // 移除底图连带清钉点（坐标只对这张图有意义，留着是脏数据）
+                        host.updateValue(cfg.key, encodeMapModel(model.copy(underlay = null, pins = emptyList())))
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(stringResource(R.string.life_map_underlay_remove), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         MapImportField(
             value = value,
             importing = state.importingTrack && state.trackImportFieldKey == cfg.key,

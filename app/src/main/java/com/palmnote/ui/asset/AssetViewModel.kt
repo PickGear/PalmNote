@@ -116,6 +116,7 @@ data class AddAssetFormState(
     val images: String = "",
     val status: AssetStatus = AssetStatus.HELD,
     val condition: String = "GOOD",
+    val conditionTouched: Boolean = false,
     val serialNumber: String = "",
     val isFavorite: Boolean = false,
     val depreciationRate: String = "",
@@ -143,6 +144,64 @@ data class AddAssetFormState(
     val saveError: String? = null
 )
 
+/** 附图（首图以外的「更多图片」）最多 3 张：首图 1 + 附图 3 = 总计 4 张。 */
+private const val MAX_EXTRA_IMAGES = 3
+
+/** 表单固定的 6 种获取方式；旧值编辑时尽量映射，无法映射的保留原值。 */
+private val FORM_ACQUISITION_TYPES = setOf(
+    "PURCHASE", "SELF_MADE", "EXCHANGE", "GIFT", "RENT_SHARE", "REWARD"
+)
+
+/**
+ * 旧版固定代码 / 旧版界面文案 → 新的 6 类。
+ * 只做精确匹配，不对用户自定义文本做关键词猜测：自定义值如「朋友代购」「自制香薰」
+ * 必须原样留在自定义里，不能因为含「购」「自制」被误判成购买或自制。
+ */
+private val LEGACY_ACQUISITION_ALIASES = mapOf(
+    "LOTTERY" to "REWARD",
+    "PRIZE" to "REWARD",
+    "OTHER" to "REWARD",
+    "INHERITANCE" to "GIFT",
+    "抽奖" to "REWARD",
+    "奖品" to "REWARD",
+    "其他" to "REWARD",
+    "奖励" to "REWARD",
+    "兑换" to "REWARD",
+    "继承" to "GIFT",
+    "赠送" to "GIFT",
+    "自制" to "SELF_MADE",
+    "交换" to "EXCHANGE",
+    "租借" to "RENT_SHARE",
+    "共享" to "RENT_SHARE",
+    "购买" to "PURCHASE"
+)
+
+/** 旧获取方式 → 新的 6 类；无法合理映射返回 null（原值保留，不强行归类）。 */
+internal fun nearestAcquisitionType(assetType: String): String? {
+    val normalized = assetType.trim().uppercase()
+    if (normalized in FORM_ACQUISITION_TYPES) return normalized
+    return LEGACY_ACQUISITION_ALIASES[normalized]
+}
+
+/** 编辑态初始化：可映射的旧值显示到新类别并记录原值；无法映射的归入自定义并带出原值。 */
+internal fun acquisitionEditFields(assetType: String): Pair<String, String> {
+    val trimmed = assetType.trim()
+    if (trimmed in FORM_ACQUISITION_TYPES) return trimmed to ""
+    if (trimmed.isBlank()) return "PURCHASE" to ""
+    // 空自定义保存过的占位值不能当成自定义文案回填
+    if (trimmed == "CUSTOM") return "CUSTOM" to ""
+    val mapped = nearestAcquisitionType(trimmed)
+    return if (mapped != null) mapped to trimmed else "CUSTOM" to trimmed
+}
+
+/** 保存时：用户未重新选择类别则保留原值，主动选择类别后保存新值。 */
+internal fun resolveAcquisitionSaveValue(acquisitionType: String, preservedOriginal: String): String =
+    preservedOriginal.trim().ifBlank { acquisitionType }
+
+/** 只有「购买」才把购买价格写入资产并参与成本计算；其他获取方式一律按 0 处理。 */
+internal fun resolvePurchasePriceCents(acquisitionType: String, purchasePrice: String): Long =
+    if (acquisitionType == "PURCHASE") Money.parse(purchasePrice)?.cents ?: 0L else 0L
+
 @HiltViewModel
 class AssetViewModel @Inject constructor(
     @ApplicationContext private val application: Context,
@@ -165,7 +224,7 @@ class AssetViewModel @Inject constructor(
 
     val customCategories: StateFlow<List<com.palmnote.ui.components.CategoryItem>> = cachedCategoryConfigs
         .map { configs -> configs.filter { it.type == "ASSET" && it.isEnabled }
-            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) } }
+            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val presetCategoryOverrides: StateFlow<Map<String, String>> =
@@ -199,6 +258,14 @@ class AssetViewModel @Inject constructor(
             viewModelScope,
             SharingStarted.Eagerly,
             preferencesManager.assetGridCardStyleInitial
+        )
+
+    /** 列表视图卡片样式（横向小图 / 左大图），同样全局一套、首帧取同步快照。 */
+    val listCardStyle: StateFlow<String> = preferencesManager.assetListCardStyle
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            preferencesManager.assetListCardStyleInitial
         )
 
     enum class DialogType { AWAY, CLEAR, DELETE }
@@ -470,23 +537,23 @@ class AssetViewModel @Inject constructor(
         }
     }
 
-    fun retireAsset(id: Long, reason: String) {
+    fun retireAsset(id: Long, reason: String, date: Long) {
         viewModelScope.launch {
-            assetRepository.retireAsset(id, reason)
+            assetRepository.retireAsset(id, reason, date)
             hideDialog()
         }
     }
 
-    fun markAssetLost(id: Long, reason: String) {
+    fun markAssetLost(id: Long, reason: String, date: Long) {
         viewModelScope.launch {
-            assetRepository.markAssetLost(id, reason)
+            assetRepository.markAssetLost(id, reason, date)
             hideDialog()
         }
     }
 
-    fun sellAsset(id: Long, price: Long, channel: String) {
+    fun sellAsset(id: Long, price: Long, channel: String, date: Long) {
         viewModelScope.launch {
-            assetRepository.sellAsset(id, price, channel, "")
+            assetRepository.sellAsset(id, price, channel, "", date)
             hideDialog()
         }
     }
@@ -520,6 +587,7 @@ class AssetViewModel @Inject constructor(
         viewModelScope.launch {
             pendingNewFiles.clear()
             val asset = assetRepository.getAssetById(assetId) ?: return@launch
+            val (acquisitionType, customAcquisitionLabel) = acquisitionFormFields(asset.acquisitionType)
             _formState.value = AddAssetFormState(
                 id = asset.id,
                 name = asset.name,
@@ -527,8 +595,8 @@ class AssetViewModel @Inject constructor(
                 subCategory = asset.subCategory,
                 brand = asset.brand,
                 model = asset.model,
-                acquisitionType = if (asset.acquisitionType !in listOf("PURCHASE", "GIFT", "LOTTERY", "PRIZE", "INHERITANCE", "OTHER")) "CUSTOM" else asset.acquisitionType,
-                customAcquisitionLabel = if (asset.acquisitionType !in listOf("PURCHASE", "GIFT", "LOTTERY", "PRIZE", "INHERITANCE", "OTHER")) asset.acquisitionType else "",
+                acquisitionType = acquisitionType,
+                customAcquisitionLabel = customAcquisitionLabel,
                 quantity = if (asset.quantity > 0) asset.quantity.toString() else "1",
                 purchasePrice = if (asset.purchasePrice > 0) asset.purchasePrice.toYuanString() else "",
                 acquisitionDate = asset.acquisitionDate,
@@ -550,6 +618,7 @@ class AssetViewModel @Inject constructor(
                 images = asset.images,
                 status = asset.status,
                 condition = asset.condition,
+                conditionTouched = asset.condition != "GOOD",
                 serialNumber = asset.serialNumber,
                 isFavorite = asset.isFavorite,
                 depreciationRate = if (asset.depreciationRate > 0) asset.depreciationRate.toString() else "",
@@ -572,6 +641,8 @@ class AssetViewModel @Inject constructor(
             )
         }
     }
+
+    private fun acquisitionFormFields(assetType: String): Pair<String, String> = acquisitionEditFields(assetType)
 
     fun resetForm() {
         pendingNewFiles.clear()
@@ -604,7 +675,7 @@ class AssetViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-            val price = Money.parse(form.purchasePrice)?.cents ?: 0L
+            val price = resolvePurchasePriceCents(form.acquisitionType, form.purchasePrice)
             val now = System.currentTimeMillis()
 
             // 保质期两种录法 → 落库的四列，规则见 resolveShelfLife（有单测）
@@ -619,7 +690,7 @@ class AssetViewModel @Inject constructor(
                 model = form.model.trim(),
                 quantity = form.quantity.toIntOrNull()?.coerceAtLeast(1) ?: 1,
                 purchasePrice = price,
-                acquisitionType = if (form.acquisitionType == "CUSTOM") form.customAcquisitionLabel else form.acquisitionType,
+                acquisitionType = resolveAcquisitionSaveValue(form.acquisitionType, form.customAcquisitionLabel),
                 acquisitionDate = form.acquisitionDate,
                 status = form.status,
                 condition = form.condition,
@@ -686,13 +757,25 @@ class AssetViewModel @Inject constructor(
      */
     fun addImage(path: String, slot: Int) {
         if (path.isBlank()) return
-        pendingNewFiles.add(path)
         val (cover, extras) = splitImages(_formState.value.images)
         if (slot <= 0) {
+            pendingNewFiles.add(path)
             storeImages(path, extras)
-        } else {
-            extras.add((slot - 1).coerceIn(0, extras.size), path)
-            storeImages(cover, extras)
+            return
+        }
+        val index = (slot - 1).coerceAtLeast(0)
+        when {
+            // 点已有图 = 替换该格，不能插入把后面的图往后顶（3 张满格时会挤出第 4 张隐藏图）
+            index < extras.size -> {
+                pendingNewFiles.add(path)
+                extras[index] = path
+                storeImages(cover, extras)
+            }
+            extras.size < MAX_EXTRA_IMAGES -> {
+                pendingNewFiles.add(path)
+                extras.add(index.coerceAtMost(extras.size), path)
+                storeImages(cover, extras)
+            }
         }
     }
 
@@ -711,7 +794,8 @@ class AssetViewModel @Inject constructor(
         val value = if (cover == null && extras.isEmpty()) {
             ""
         } else {
-            (listOf(cover ?: EMPTY_IMAGE_SLOT) + extras).toImageJson()
+            // 首图 1 张 + 附图最多 3 张，存储层再兜一道上限，防止任何调用方写出第 5 张
+            (listOf(cover ?: EMPTY_IMAGE_SLOT) + extras.take(MAX_EXTRA_IMAGES)).toImageJson()
         }
         _formState.value = _formState.value.copy(images = value)
     }

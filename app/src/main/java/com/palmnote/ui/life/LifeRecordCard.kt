@@ -3,6 +3,7 @@ package com.palmnote.ui.life
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -279,9 +280,15 @@ private fun cardFieldText(f: CardFieldValue): String = when {
  *
  * @param iconKey 模板 `icon`
  * @param colorHex 模板 `color`（`#RRGGBB`；解析失败回落到模块主题色，与全 app 行为一致）
- * @param progress 有进度字段时给分母（0..1），卡面底部画一条 4dp 细条；null 不画
- * @param done 已完成：标题变灰 + 删除线（与首页「看已完成」开关的语义一致）
+ * @param extras 状态性参数包：progress 卡底 4dp 细条（0..1）；badge 右上角倒计时胶囊；done 完成态
  */
+/** 卡片的「状态性」参数包：进度 / 倒计时徽标 / 完成态（与身份性参数分开，压参数个数）。 */
+internal data class RecordCardExtras(
+    val progress: Float? = null,
+    val badge: String? = null,
+    val done: Boolean = false
+)
+
 @Composable
 internal fun LifeRecordCard(
     iconKey: String,
@@ -289,18 +296,23 @@ internal fun LifeRecordCard(
     title: String,
     subtitle: String? = null,
     fields: List<CardFieldValue> = emptyList(),
-    progress: Float? = null,
+    extras: RecordCardExtras = RecordCardExtras(),
     modifier: Modifier = Modifier,
-    done: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val accent = identityColor(colorHex)
     val shape = MaterialTheme.shapes.large
     val base = modifier.fillMaxWidth().clip(shape)
+    // 生日粉稿（v2）：卡片容器带一层淡粉（其余模板维持白卡+描边）——列表里一眼认出「生日一家」
+    val isPink = isPinkTemplate(iconKey)
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (isPink) accent.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface,
+        border = if (isPink) {
+            BorderStroke(1.dp, accent.copy(alpha = 0.18f))
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
         modifier = if (onClick != null) base.clickable { onClick() } else base
     ) {
         Row(modifier = Modifier.padding(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -308,7 +320,8 @@ internal fun LifeRecordCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.12f)),
+                    // 粉卡容器上图标盒换 surface 芯片（同色系叠加会糊成一片，层次出不来）
+                    .background(if (isPink) MaterialTheme.colorScheme.surface else accent.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(iconFor(iconKey), contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
@@ -319,9 +332,9 @@ internal fun LifeRecordCard(
                     title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (extras.done) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                    textDecoration = if (extras.done) TextDecoration.LineThrough else null,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -338,11 +351,38 @@ internal fun LifeRecordCard(
                     Spacer(Modifier.height(4.dp))
                     CardFieldsLine(fields)
                 }
-                if (progress != null) {
+                extras.progress?.let { fraction ->
                     Spacer(Modifier.height(6.dp))
-                    LifeTrackBar(fraction = progress, color = accent, height = 4.dp)
+                    LifeTrackBar(fraction = fraction, color = accent, height = 4.dp)
                 }
             }
+            extras.badge?.let { CountdownBadgeChip(it, accent) }
         }
     }
+}
+
+/**
+ * 倒计时胶囊文案：0 天说「今天」，其余「N 天后」（英文按复数变化）。
+ * 首页卡 / 列表卡 / 分享卡三处共用，避免各自拼「天」「后」拼出不同口径。
+ */
+@Composable
+internal fun yearlyCountdownLabel(days: Long): String =
+    if (days == 0L) {
+        stringResource(R.string.life_yearly_today)
+    } else {
+        pluralStringResource(R.plurals.life_yearly_in_days, days.toInt(), days)
+    }
+
+/** 倒计时徽标（每年重复模板）：右上角「N 天 / 今天」，accent 底半透明胶囊。 */
+@Composable
+private fun CountdownBadgeChip(text: String, accent: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = accent,
+        modifier = Modifier
+            .background(accent.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
 }

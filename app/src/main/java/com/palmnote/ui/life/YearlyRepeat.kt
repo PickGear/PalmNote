@@ -48,3 +48,51 @@ internal fun fieldsDataLunarFlag(fieldsData: String): Boolean = runCatching {
         .let { it as? kotlinx.serialization.json.JsonObject }
     parseLunarFlag((obj?.get("lunar") as? kotlinx.serialization.json.JsonPrimitive)?.content)
 }.getOrDefault(false)
+
+/**
+ * 从 fieldsConfig 的第一个 DATE 字段读出原始生日日期。
+ * 倒计时徽标与「日期副行」共用这一步，避免两处各解析一遍 JSON。
+ */
+private fun yearlyBirthDate(fieldsConfig: String, fieldsData: String): LocalDate? = runCatching {
+    val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    val configs = json.decodeFromString<List<com.palmnote.domain.model.FieldConfig>>(fieldsConfig)
+    val dateKey = configs.firstOrNull { it.type == com.palmnote.domain.model.FieldType.DATE }?.key
+        ?: return null
+    val obj = json.decodeFromString<kotlinx.serialization.json.JsonObject>(fieldsData)
+    val raw = (obj[dateKey] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return null
+    val date = com.palmnote.domain.util.DateUtils.parseDateValueOrNull(raw) ?: return null
+    java.time.Instant.ofEpochMilli(date)
+        .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+}.getOrNull()
+
+/**
+ * 「每年重复」卡片的**下次发生日期**（用于卡片副行「12月20日 周六」）。
+ * 与倒计时徽标同源：同一个生日、同一个农历开关、同一个 nextYearlyOccurrence。
+ */
+internal fun yearlyNextDate(
+    fieldsConfig: String,
+    fieldsData: String,
+    today: LocalDate
+): LocalDate? = runCatching {
+    yearlyBirthDate(fieldsConfig, fieldsData)?.let { birth ->
+        nextYearlyOccurrence(birth, today, fieldsDataLunarFlag(fieldsData))
+    }
+}.getOrNull()
+
+/**
+ * 「每年重复」卡片的**倒计时天数**（0 = 就是今天）：
+ * 从 fieldsConfig 找第一个 DATE 字段读值，按农历开关滚到下一次周年。
+ * 无日期字段 / 解析不出 → null（不画徽标）。
+ *
+ * 这里只给天数、不给文案：文案必须由 UI 走 `stringResource`（见 `life_yearly_today` /
+ * `life_yearly_in_days`）。此前返回硬编码中文「今天」「80 天」，英文界面会整块显示中文；
+ * 首页还要靠 `if (badge == "今天")` 这种「拿文案当哨兵」的写法判断要不要补「后」——
+ * 一旦文案本地化，那个比较就静默失效，变成「Today 后」。
+ */
+internal fun yearlyCountdownDays(
+    fieldsConfig: String,
+    fieldsData: String,
+    today: LocalDate
+): Long? = yearlyNextDate(fieldsConfig, fieldsData, today)?.let { next ->
+    java.time.temporal.ChronoUnit.DAYS.between(today, next)
+}

@@ -84,6 +84,7 @@ import com.palmnote.data.db.entity.getDisplayName
 import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.FieldType
 import com.palmnote.domain.model.parseChecklist
+import com.palmnote.domain.util.AppLogger
 import com.palmnote.domain.repository.LifeItemRepository
 import com.palmnote.domain.repository.LifeTemplateRepository
 import com.palmnote.domain.util.BuiltinTemplates
@@ -102,6 +103,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -127,11 +129,18 @@ data class CategoryDetailUiState(
     val category: String = "",
     val templates: List<LifeTemplate> = emptyList(),
     val itemsByTemplate: Map<Long, List<LifeItem>> = emptyMap(),
+    /** 查询触到每模板 200 条上限的模板（分区头部给「仅显示最近 200 条」提示，不再静默截断）。 */
+    val truncatedTemplates: Set<Long> = emptySet(),
     val weekNew: Int = 0,
     val dueTodayCount: Int = 0,
     val overdueCount: Int = 0,
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    /** 非空 = 数据流失败（此前 isLoading 永远停在 true，页面永久转圈且无自愈入口）。 */
+    val error: Boolean = false
 )
+
+/** 分类详情每模板的拉取上限（排序最新优先，触顶即截断并提示，audit-1110 定口径）。 */
+private const val CATEGORY_ITEM_LIMIT = 200
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -145,6 +154,11 @@ class CategoryDetailViewModel @Inject constructor(
     val uiState: StateFlow<CategoryDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+
+    private fun markLoadError(e: Throwable) {
+        AppLogger.e("CategoryDetail", "load failed", e)
+        _uiState.update { it.copy(isLoading = false, error = true) }
+    }
 
     fun load(category: String) {
         // 重新进入页面 / 切换分类会再调一次 load：不取消上一条链就有两条 collector 并存，
@@ -160,19 +174,21 @@ class CategoryDetailViewModel @Inject constructor(
             .flatMapLatest { templates ->
                 val inCategory = templates.filter { it.category == category }
                 if (inCategory.isEmpty()) {
-                    flowOf(CategoryLoad(inCategory, emptyMap(), 0, 0, 0))
+                    flowOf(CategoryLoad(inCategory, emptyMap(), emptySet(), 0, 0, 0))
                 } else {
                     val flows: List<Flow<Pair<Long, List<LifeItem>>>> = inCategory.map { tpl ->
-                        itemRepo.getActiveItemsByTemplate(tpl.id, 200).map { tpl.id to it }
+                        itemRepo.getActiveItemsByTemplate(tpl.id, CATEGORY_ITEM_LIMIT).map { tpl.id to it }
                     }
                     combine(flows) { arrays ->
                         val merged = mutableMapOf<Long, List<LifeItem>>()
                         var newCount = 0
                         var dueToday = 0
                         var overdue = 0
+                        val truncated = mutableSetOf<Long>()
                         arrays.forEach { (id, items) ->
                             val template = inCategory.firstOrNull { it.id == id }
                             merged[id] = sortForFirstDisplay(items, template)
+                            if (items.size >= CATEGORY_ITEM_LIMIT) truncated += id
                             newCount += items.count { it.createdAt >= weekStart }
                             // 头部统计 badge：口径与排序的 actionBucket 一致（firstActionEpoch）
                             items.forEach { item ->
@@ -184,7 +200,7 @@ class CategoryDetailViewModel @Inject constructor(
                                 }
                             }
                         }
-                        CategoryLoad(inCategory, merged, newCount, dueToday, overdue)
+                        CategoryLoad(inCategory, merged, truncated, newCount, dueToday, overdue)
                     }
                 }
             }
@@ -194,6 +210,7 @@ class CategoryDetailViewModel @Inject constructor(
                         category = category,
                         templates = loaded.templates,
                         itemsByTemplate = loaded.items,
+                        truncatedTemplates = loaded.truncated,
                         weekNew = loaded.weekNew,
                         dueTodayCount = loaded.dueToday,
                         overdueCount = loaded.overdue,
@@ -201,6 +218,9 @@ class CategoryDetailViewModel @Inject constructor(
                     )
                 }
             }
+            // 异常兜底：任一上游抛异常时 isLoading 会永远停在 true（launchIn 协程直接结束），
+            // 页面永久转圈。落 error 态给用户明确的失败信号，重进页面重建 VM 即重试。
+            .catch { markLoadError(it) }
             .launchIn(viewModelScope)
             .also { loadJob = it }
     }
@@ -238,6 +258,7 @@ class CategoryDetailViewModel @Inject constructor(
     private data class CategoryLoad(
         val templates: List<LifeTemplate>,
         val items: Map<Long, List<LifeItem>>,
+        val truncated: Set<Long>,
         val weekNew: Int,
         val dueToday: Int,
         val overdue: Int
@@ -296,6 +317,16 @@ fun CategoryDetailScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         when {
+            state.error -> Box(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    stringResource(R.string.life_data_load_error),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             state.isLoading -> Box(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center
@@ -435,6 +466,14 @@ private fun CategoryDetailContent(
                 onToggle = { collapsedSections = toggleId(collapsedSections, tpl.id) },
                 onEdit = { onEditTemplate(tpl.id) }
             )
+            if (tpl.id in state.truncatedTemplates) {
+                Text(
+                    stringResource(R.string.life_category_detail_truncated),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(start = 16.dp, top = 2.dp)
+                )
+            }
             if (collapsed) return@forEach
             CategoryTemplateSection(
                 tpl = tpl,

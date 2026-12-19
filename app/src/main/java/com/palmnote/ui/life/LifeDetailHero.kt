@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.palmnote.app.R
+import com.palmnote.data.db.entity.BuiltinFieldText
 import com.palmnote.data.db.entity.getDisplayName
 import com.palmnote.domain.model.ChecklistRow
 import com.palmnote.domain.model.FieldConfig
@@ -747,7 +748,8 @@ private fun HeroDays(ctx: DetailCtx, L: HeroLabels) {
     }
     val kind = ctx.template.getKind()
     // 纪念日专属补充（原来是 icon == "celebration"）——行为判据，走统一入口
-    val extra = if (kind == LifeTemplateKind.ANNIVERSARY) celebrationExtra(ctx, L) else ""
+    // 生日专属补充（v2）：将满年龄 + 生肖（生肖此前注释吹了牛，实际从未实现——audit-1111 落地）
+    val extra = heroExtraText(ctx, kind, L)
     // 生肖/农历只在生日下显示（原来是 icon == "cake"）
     val lunarAnchor = if (kind == LifeTemplateKind.BIRTHDAY && parseLunarFlag(ctx.raw("lunar"))) {
         ctx.date("date")?.let(::lunarMonthDayOf)
@@ -760,7 +762,7 @@ private fun HeroDays(ctx: DetailCtx, L: HeroLabels) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (person != null) {
-            AvatarCircle(name = person, accent = ctx.accent)
+            PersonHead(ctx, person, accent = ctx.accent, usePhoto = kind == LifeTemplateKind.BIRTHDAY)
             Spacer(Modifier.height(Spacing.xs))
         }
         Text(word, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -792,6 +794,55 @@ private fun HeroDays(ctx: DetailCtx, L: HeroLabels) {
         }
         Spacer(Modifier.height(10.dp))
         DaysAnchors(d, lunarAnchor)
+    }
+}
+
+/** 生日 v2 人物封面头：头像实拍图（无图回落首字圈）+ 人名 + 关系徽标。 */
+@Composable
+private fun PersonHead(ctx: DetailCtx, person: String, accent: Color, usePhoto: Boolean) {
+    val avatarPath = if (usePhoto) {
+        ctx.cfg("avatar")?.let { parsePhotos(ctx.raw(it.key)).firstOrNull()?.path }
+    } else {
+        null
+    }
+    // 相册字段存的是 content://（媒体选择器原样落库，与 IMAGE 字段同机制），File 校验只对实文件路径有意义。
+    // remember 包住 File.exists：hero 随打卡/勾选/计时状态流频繁重组，不能每次重组都 stat 磁盘。
+    val hasAvatar = remember(avatarPath) {
+        avatarPath != null &&
+            (avatarPath.startsWith("content://") || avatarPath.startsWith("file://") || File(avatarPath).exists())
+    }
+    if (hasAvatar && avatarPath != null) {
+        AsyncImage(
+            model = avatarPath,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+        )
+    } else {
+        AvatarCircle(name = person, accent = accent)
+    }
+    Spacer(Modifier.height(Spacing.xs))
+    // 人名 + 关系徽标进 hero（此前人名只在顶栏，关系埋在结构区——audit-1111 人物封面头）
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            person,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        ctx.str("relation")?.takeIf { it.isNotBlank() }?.let { relation ->
+            Spacer(Modifier.width(Spacing.xs))
+            Text(
+                BuiltinFieldText.localize(LocalContext.current, relation),
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                modifier = Modifier
+                    .background(accent.copy(alpha = 0.12f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
     }
 }
 
@@ -827,6 +878,16 @@ private fun anchorText(labelRes: Int, date: String, lunarDate: String? = null): 
     date.takeIf { it.isNotBlank() }
 ).joinToString(" ")
 
+/** hero 副行文案分发：纪念日 = 周年数，生日 = 年龄 + 生肖（v2），其余为空。 */
+@Composable
+private fun heroExtraText(ctx: DetailCtx, kind: LifeTemplateKind, L: HeroLabels): String = when (kind) {
+    LifeTemplateKind.ANNIVERSARY -> celebrationExtra(ctx, L)
+    LifeTemplateKind.BIRTHDAY -> ctx.date("date")?.let {
+        birthdayAgeLine(it, ctx.today, parseLunarFlag(ctx.raw("lunar")))
+    } ?: ""
+    else -> ""
+}
+
 /** 纪念日副行：「第 N 年 · 已经 M 天」（§14.11 #10：放副行，避免同屏两个竞争的大数字）。 */
 @Composable
 private fun celebrationExtra(ctx: DetailCtx, L: HeroLabels): String {
@@ -843,7 +904,16 @@ private fun celebrationExtra(ctx: DetailCtx, L: HeroLabels): String {
 private fun HeroRoute(ctx: DetailCtx) {
     val cfg = ctx.cfgByType(FieldType.MAP)
     val model = cfg?.let { parseMap(ctx.raw(it.key)) }
-    if (model == null || (model.route.size < 2 && model.track?.pts.orEmpty().size < 2)) {
+    if (model == null) {
+        PlainHero(ctx)
+        return
+    }
+    // 底图钉点模式（P6）：用户自带底图 + 图面相对坐标钉点——不走路线画板（界线红线见 §14.5）
+    if (model.underlay != null) {
+        MapPinBoard(model = model, accent = ctx.accent)
+        return
+    }
+    if (model.route.size < 2 && model.track?.pts.orEmpty().size < 2) {
         PlainHero(ctx)
         return
     }
@@ -881,7 +951,8 @@ private fun HeroCover(
         ) {
             if (cover != null && coverExists) {
                 AsyncImage(
-                    model = File(cover),
+                    // content:// 与文件路径 Coil 都能解析；包成 File 会让 content URI 必然加载失败。
+                    model = cover,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -1408,17 +1479,17 @@ private fun CheckDot(done: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 人物头像圆（§14.12(3)：身份色 35% 混合填充）。 */
+/** 人物头像圆（§14.12(3)：身份色 35% 混合填充 + 首字）。与实拍头像同尺寸 72dp——无图/有图不跳变。 */
 @Composable
-private fun AvatarCircle(name: String, accent: Color) {
+internal fun AvatarCircle(name: String, accent: Color) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(72.dp)
             .clip(CircleShape)
             .background(accent.copy(alpha = 0.35f)),
         contentAlignment = Alignment.Center
     ) {
-        Text(name.take(1), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(name.take(1), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

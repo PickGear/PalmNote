@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.palmnote.app.R
 import com.palmnote.data.datastore.PreferencesManager
+import com.palmnote.domain.util.AppLogger
 import com.palmnote.ui.widget.WidgetUpdateHelper
 import com.palmnote.data.db.dao.LIFE_DEMO_META
 import com.palmnote.data.db.dao.LifeItemDao
@@ -14,6 +15,7 @@ import com.palmnote.data.db.entity.BuiltinFieldText
 import com.palmnote.data.db.entity.LifeItem
 import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.data.db.entity.getDisplayName
+import com.palmnote.domain.model.ChecklistRow
 import com.palmnote.domain.model.EntityType
 import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.FieldType
@@ -25,11 +27,14 @@ import com.palmnote.domain.util.ConsistencyResult
 import com.palmnote.domain.util.DateUtils
 import com.palmnote.domain.util.LifeTemplateKind
 import com.palmnote.domain.util.StreakEngine
+import com.palmnote.domain.util.cycleMonthsOf
 import com.palmnote.domain.util.getKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -160,7 +165,9 @@ class LifeDetailViewModel @Inject constructor(
      * 进度写入锁：`setProgress`（绝对值，来自就地编辑）与 `nudgeProgress`（增量，来自 ±）
      * 必须**排序**执行，否则后写的会用旧值覆盖前一笔。
      */
-    private val progressWriteLock = Mutex()
+    /** fieldsData 全部读-改-写变更（进度/清单/表格）的串行锁：快速连续操作时防互相覆盖。 */
+    private val fieldsDataWriteLock = Mutex()
+
 
     val state: StateFlow<DetailUiState> = itemDao.getItemByIdFlow(itemId)
         .flatMapLatest { item ->
@@ -175,7 +182,7 @@ class LifeDetailViewModel @Inject constructor(
                     } else {
                         // 语义身份只读一次（收敛入口，行为与逐处 icon 比较等价）
                         val kind = template.getKind()
-                        val dayRowsFlow = preferences.lifeDemoMode.flatMapLatest { demo ->
+                        val dayRowsFlow = preferences.demoMode.flatMapLatest { demo ->
                             val (start, end) = monthWindow()
                             itemDao.getTemplateDayRowsDemoAware(
                                 templateId = item.templateId,
@@ -188,14 +195,14 @@ class LifeDetailViewModel @Inject constructor(
                         val daysFlow = if (kind != LifeTemplateKind.HABIT) {
                             flowOf(emptyList())
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 itemDao.getDistinctCheckInDays(item.templateId, demo, LIFE_DEMO_META)
                             }
                         }
                         val checkInMonthCountFlow = if (kind != LifeTemplateKind.HABIT) {
                             flowOf(0)
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 val (start, end) = monthWindow()
                                 itemDao.getTemplateRecordCount(item.templateId, start, end, demo, LIFE_DEMO_META)
                             }
@@ -203,7 +210,7 @@ class LifeDetailViewModel @Inject constructor(
                         val checkInTotalFlow = if (kind != LifeTemplateKind.HABIT) {
                             flowOf(0)
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 itemDao.getTemplateRecordCount(
                                     templateId = item.templateId,
                                     start = 0L,
@@ -216,14 +223,14 @@ class LifeDetailViewModel @Inject constructor(
                         val bookDaysFlow = if (kind != LifeTemplateKind.JOURNAL) {
                             flowOf(emptyList())
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 itemDao.getDistinctRecordDays(item.templateId, demo, LIFE_DEMO_META)
                             }
                         }
                         val focusSessionsFlow = if (kind != LifeTemplateKind.FOCUS) {
                             flowOf(emptyList())
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 val weekStart = LocalDate.now().with(DayOfWeek.MONDAY)
                                 val weekEnd = weekStart.plusWeeks(1)
                                 itemDao.getFocusSessionsDemoAware(
@@ -243,14 +250,14 @@ class LifeDetailViewModel @Inject constructor(
                         val schoolFieldsFlow = if (kind != LifeTemplateKind.STUDY) {
                             flowOf(emptyList())
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 itemDao.getFieldsDataBetween(item.templateId, 0L, Long.MAX_VALUE, demo, LIFE_DEMO_META)
                             }
                         }
                         val moodFieldsFlow = if (kind != LifeTemplateKind.MOOD) {
                             flowOf(emptyList())
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 val (start, end) = monthWindow()
                                 itemDao.getFieldsDataBetween(item.templateId, start, end, demo, LIFE_DEMO_META)
                             }
@@ -258,7 +265,7 @@ class LifeDetailViewModel @Inject constructor(
                         val moodDaysFlow = if (kind != LifeTemplateKind.MOOD) {
                             flowOf(emptyList())
                         } else {
-                            preferences.lifeDemoMode.flatMapLatest { demo ->
+                            preferences.demoMode.flatMapLatest { demo ->
                                 itemDao.getDistinctRecordDays(item.templateId, demo, LIFE_DEMO_META)
                             }
                         }
@@ -365,19 +372,58 @@ class LifeDetailViewModel @Inject constructor(
 
     /** 待办清单就地勾选（就地操作之一，另见 [toggleTableCell] / [setProgress]）。 */
     fun toggleChecklist(fieldKey: String, index: Int) {
-        viewModelScope.launch {
-            val item = itemDao.getItemById(itemId) ?: return@launch
-            val obj = runCatching { Json.decodeFromString<JsonObject>(item.fieldsData) }.getOrNull() ?: return@launch
-            val raw = compoundRawOf(obj[fieldKey]) ?: return@launch
-            val rows = parseChecklist(raw).toMutableList()
-            val row = rows.getOrNull(index) ?: return@launch
-            rows[index] = row.copy(done = !row.done)
-            val updated = JsonObject(obj.toMutableMap().apply { put(fieldKey, JsonPrimitive(encodeChecklist(rows))) })
-            // 与 [toggleTableCell] 同一条仓储路径：勾选可能就是进度分子（CHECKLIST 字段），
-            // 绕过双写会让统计副本与主表分叉，也会漏掉存钱达标事件。
-            repository.updateFieldsData(itemId, updated.toString())
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
+        launchSafely(viewModelScope, "toggleChecklist") {
+            fieldsDataWriteLock.withLock {
+                val item = itemDao.getItemById(itemId) ?: return@withLock
+                val obj = runCatching { Json.decodeFromString<JsonObject>(item.fieldsData) }.getOrNull() ?: return@withLock
+                val raw = compoundRawOf(obj[fieldKey]) ?: return@withLock
+                val rows = parseChecklist(raw).toMutableList()
+                val row = rows.getOrNull(index) ?: return@withLock
+                rows[index] = row.copy(done = !row.done)
+                val updated = JsonObject(obj.toMutableMap().apply { put(fieldKey, JsonPrimitive(encodeChecklist(rows))) })
+                // 与 [toggleTableCell] 同一条仓储路径：勾选可能就是进度分子（CHECKLIST 字段），
+                // 绕过双写会让统计副本与主表分叉，也会漏掉存钱达标事件。
+                // 小组件刷新已下沉到 LifeItemRepositoryImpl.updateFieldsData 咽喉。
+                repository.updateFieldsData(itemId, updated.toString())
+            }
+        }
+    }
+
+    /**
+     * 清单**就地追加**（详情页礼物清单等）：文本非空才写入，走与 [toggleChecklist]
+     * 同一条仓储路径（双写 + 小组件刷新）。
+     */
+    fun addChecklistItem(fieldKey: String, text: String) {
+        val t = text.trim()
+        if (t.isBlank()) return
+        launchSafely(viewModelScope, "addChecklistItem") {
+            fieldsDataWriteLock.withLock {
+                val item = itemDao.getItemById(itemId) ?: return@withLock
+                val obj = runCatching { Json.decodeFromString<JsonObject>(item.fieldsData) }.getOrNull() ?: return@withLock
+                val raw = compoundRawOf(obj[fieldKey]) ?: "{}"
+                val rows = parseChecklist(raw).toMutableList()
+                rows += ChecklistRow(t, false)
+                val updated = JsonObject(obj.toMutableMap().apply { put(fieldKey, JsonPrimitive(encodeChecklist(rows))) })
+                // 小组件刷新已下沉到 LifeItemRepositoryImpl.updateFieldsData 咽喉。
+                repository.updateFieldsData(itemId, updated.toString())
+            }
+        }
+    }
+
+    /** 清单**就地删除**（详情页礼物清单等）：按索引移除，走与追加同一条仓储路径。 */
+    fun removeChecklistItem(fieldKey: String, index: Int) {
+        launchSafely(viewModelScope, "removeChecklistItem") {
+            fieldsDataWriteLock.withLock {
+                val item = itemDao.getItemById(itemId) ?: return@withLock
+                val obj = runCatching { Json.decodeFromString<JsonObject>(item.fieldsData) }.getOrNull() ?: return@withLock
+                val raw = compoundRawOf(obj[fieldKey]) ?: return@withLock
+                val rows = parseChecklist(raw).toMutableList()
+                if (index !in rows.indices) return@withLock
+                rows.removeAt(index)
+                val updated = JsonObject(obj.toMutableMap().apply { put(fieldKey, JsonPrimitive(encodeChecklist(rows))) })
+                // 小组件刷新已下沉到 LifeItemRepositoryImpl.updateFieldsData 咽喉。
+                repository.updateFieldsData(itemId, updated.toString())
+            }
         }
     }
 
@@ -391,8 +437,8 @@ class LifeDetailViewModel @Inject constructor(
      * 写入必须**排序**，否则后写的会用旧值覆盖前一笔。
      */
     fun setProgress(fieldKey: String, value: Double) {
-        viewModelScope.launch {
-            progressWriteLock.withLock {
+        launchSafely(viewModelScope, "setProgress") {
+            fieldsDataWriteLock.withLock {
                 val item = itemDao.getItemById(itemId) ?: return@withLock
                 repository.updateFieldsData(itemId, setNumericField(item.fieldsData, fieldKey, value))
             }
@@ -407,8 +453,8 @@ class LifeDetailViewModel @Inject constructor(
      * 边界钳制交给 [setNumericField]（单一真源）。
      */
     fun nudgeProgress(fieldKey: String, delta: Double, min: Double?, max: Double?) {
-        viewModelScope.launch {
-            progressWriteLock.withLock {
+        launchSafely(viewModelScope, "nudgeProgress") {
+            fieldsDataWriteLock.withLock {
                 val item = itemDao.getItemById(itemId) ?: return@withLock
                 val current = numericFieldOf(item.fieldsData, fieldKey)
                 // 按步长取整：页 / 节 / 天这类**计数**不该被加出小数（真机反馈的 164.5 页 / 9.2 节），
@@ -429,13 +475,19 @@ class LifeDetailViewModel @Inject constructor(
      * 所以就地改一个日期与进编辑页改一个日期，落库形态逐字节一致。
      */
     fun setFieldValue(fieldKey: String, raw: String) {
-        viewModelScope.launch {
-            val item = itemDao.getItemById(itemId) ?: return@launch
-            val template = templateDao.getTemplateById(item.templateId) ?: return@launch
+        launchSafely(viewModelScope, "setFieldValue") {
+            val item = itemDao.getItemById(itemId) ?: return@launchSafely
+            val template = templateDao.getTemplateById(item.templateId) ?: return@launchSafely
             val cfg = runCatching { Json.decodeFromString<List<FieldConfig>>(template.fieldsConfig) }
                 .getOrDefault(emptyList())
-                .firstOrNull { it.key == fieldKey } ?: return@launch
-            repository.updateFieldsData(itemId, applyFieldValue(item.fieldsData, cfg, raw))
+                .firstOrNull { it.key == fieldKey } ?: return@launchSafely
+            // null = 非法输入或 fieldsData 损坏被放弃：保持原值不动，绝不静默覆盖。
+            val next = applyFieldValue(item.fieldsData, cfg, raw)
+            if (next == null) {
+                AppLogger.w(TAG, "setFieldValue abandoned for $fieldKey (invalid input or corrupt fieldsData)")
+                return@launchSafely
+            }
+            repository.updateFieldsData(itemId, next)
         }
     }
 
@@ -446,20 +498,18 @@ class LifeDetailViewModel @Inject constructor(
      * 与「已买 N / M」指标共用 —— 否则「勾选框写的值」与「统计读的值」会再次分叉。
      */
     fun toggleTableCell(fieldKey: String, rowIndex: Int, colIndex: Int) {
-        viewModelScope.launch {
-            val item = itemDao.getItemById(itemId) ?: return@launch
-            val next = toggleTableCellValue(item.fieldsData, fieldKey, rowIndex, colIndex) ?: return@launch
+        launchSafely(viewModelScope, "toggleTableCell") {
+            val item = itemDao.getItemById(itemId) ?: return@launchSafely
+            val next = toggleTableCellValue(item.fieldsData, fieldKey, rowIndex, colIndex) ?: return@launchSafely
             repository.updateFieldsData(itemId, next)
         }
     }
 
     /** 删除这条记录（「⋯」菜单里唯一动作；调用方负责二次确认与返回）。走仓储快照入回收站。 */
     fun delete(onDeleted: () -> Unit) {
-        viewModelScope.launch {
+        // 小组件刷新已下沉到 LifeItemRepositoryImpl.delete（含此前漏掉的 habit）。
+        launchSafely(viewModelScope, "delete") {
             repository.delete(itemId)
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
-            WidgetUpdateHelper.refreshCounterWidgets()
             onDeleted()
         }
     }
@@ -469,54 +519,59 @@ class LifeDetailViewModel @Inject constructor(
      * 与格子卡 [CheckInRing] 同一套语义（§7.2），写的是「今天有没有这条」而非某个字段。
      */
     fun toggleCheckIn() {
-        viewModelScope.launch {
-            val item = itemDao.getItemById(itemId) ?: return@launch
-            val template = templateDao.getTemplateById(item.templateId) ?: return@launch
-            val demo = preferences.lifeDemoMode.first()
-            val today = LocalDate.now().toString()
-            val existing = itemDao.getDayItemsOfTemplate(item.templateId, today, demo, LIFE_DEMO_META)
-            val rows = existing.mapNotNull { itemDao.getItemById(it.itemId) }
-            val active = rows.filter { it.status != "ARCHIVED" }
-            if (active.isNotEmpty()) {
-                // 撤销 = 归档今天的打卡行（软撤销）：当天填过的字段数据保留，
-                // 再点一次「今日打卡」即原样恢复 —— 不再 deleteItemCascade 连带删数据。
-                active.forEach { itemDao.updateStatus(it.id, "ARCHIVED") }
-                WidgetUpdateHelper.refreshTodoWidgets()
-                WidgetUpdateHelper.refreshSubscriptionWidgets()
-                WidgetUpdateHelper.refreshCounterWidgets()
-                WidgetUpdateHelper.refreshHabitWidgets()
-            } else {
-                val archived = rows.filter { it.status == "ARCHIVED" }
-                if (archived.isNotEmpty()) {
-                    // 今天已有被撤销过的行 → 复活（保留原字段数据），不重复插行
-                    archived.forEach { itemDao.updateStatus(it.id, "ACTIVE") }
+        launchSafely(viewModelScope, "toggleCheckIn") {
+            // 全程持 fieldsDataWriteLock 并在锁内重读：打卡是本模块最高频动作，
+            // 此前「读 → 判断 → 写」无锁，连点两次会在竞态窗口内重复插行
+            // 或把刚插的行立刻归档（点了两次结果「没打卡」）。
+            fieldsDataWriteLock.withLock {
+                val item = itemDao.getItemById(itemId) ?: return@withLock
+                val template = templateDao.getTemplateById(item.templateId) ?: return@withLock
+                val demo = preferences.demoMode.first()
+                val today = LocalDate.now().toString()
+                val existing = itemDao.getDayItemsOfTemplate(item.templateId, today, demo, LIFE_DEMO_META)
+                val rows = existing.mapNotNull { itemDao.getItemById(it.itemId) }
+                val active = rows.filter { it.status != "ARCHIVED" }
+                if (active.isNotEmpty()) {
+                    // 撤销 = 归档今天的打卡行（软撤销）：当天填过的字段数据保留，
+                    // 再点一次「今日打卡」即原样恢复 —— 不再 deleteItemCascade 连带删数据。
+                    active.forEach { itemDao.updateStatus(it.id, "ARCHIVED") }
                     WidgetUpdateHelper.refreshTodoWidgets()
                     WidgetUpdateHelper.refreshSubscriptionWidgets()
                     WidgetUpdateHelper.refreshCounterWidgets()
                     WidgetUpdateHelper.refreshHabitWidgets()
                 } else {
-                    val now = System.currentTimeMillis()
-                    // 打卡行也走仓储插入：与所有写路径同规（事务 + field_values 双写），
-                    // 直连 DAO 会留下「主表有行、统计副本没有」的快照。
-                    repository.insertItem(
-                        LifeItem(
-                            templateId = item.templateId,
-                            // 新建记录的标题取自模板名：内置模板要走 getDisplayName，
-                            // 否则英文界面下新建出来的记录标题是中文。
-                            title = template.getDisplayName(appContext),
-                            fieldsData = "{}",
-                            status = "ACTIVE",
-                            createdAt = now,
-                            updatedAt = now,
-                            dueDate = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                            meta = if (demo) LIFE_DEMO_META else null
+                    val archived = rows.filter { it.status == "ARCHIVED" }
+                    if (archived.isNotEmpty()) {
+                        // 今天已有被撤销过的行 → 复活（保留原字段数据），不重复插行
+                        archived.forEach { itemDao.updateStatus(it.id, "ACTIVE") }
+                        WidgetUpdateHelper.refreshTodoWidgets()
+                        WidgetUpdateHelper.refreshSubscriptionWidgets()
+                        WidgetUpdateHelper.refreshCounterWidgets()
+                        WidgetUpdateHelper.refreshHabitWidgets()
+                    } else {
+                        val now = System.currentTimeMillis()
+                        // 打卡行也走仓储插入：与所有写路径同规（事务 + field_values 双写），
+                        // 直连 DAO 会留下「主表有行、统计副本没有」的快照。
+                        repository.insertItem(
+                            LifeItem(
+                                templateId = item.templateId,
+                                // 新建记录的标题取自模板名：内置模板要走 getDisplayName，
+                                // 否则英文界面下新建出来的记录标题是中文。
+                                title = template.getDisplayName(appContext),
+                                fieldsData = "{}",
+                                status = "ACTIVE",
+                                createdAt = now,
+                                updatedAt = now,
+                                dueDate = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                                meta = if (demo) LIFE_DEMO_META else null
+                            )
                         )
-                    )
-                    WidgetUpdateHelper.refreshTodoWidgets()
-                    WidgetUpdateHelper.refreshSubscriptionWidgets()
-                    WidgetUpdateHelper.refreshCounterWidgets()
-                    WidgetUpdateHelper.refreshHabitWidgets()
-                    celebrateMilestoneIfReached(item.templateId, demo)
+                        WidgetUpdateHelper.refreshTodoWidgets()
+                        WidgetUpdateHelper.refreshSubscriptionWidgets()
+                        WidgetUpdateHelper.refreshCounterWidgets()
+                        WidgetUpdateHelper.refreshHabitWidgets()
+                        celebrateMilestoneIfReached(item.templateId, demo)
+                    }
                 }
             }
         }
@@ -574,18 +629,18 @@ class LifeDetailViewModel @Inject constructor(
 
     /** 从零起跑（计时归属 = 当前详情页这条记录）。 */
     fun startFocusTimer() {
-        viewModelScope.launch {
+        launchSafely(viewModelScope, "startFocusTimer") {
             // 别的条目正在计时/暂停时不抢占：此处静默落空（saveFocusSession 同款兜底），
             // 否则 A 的 startAt/accumMs 会被整体重写、已走时长丢失
             val owner = preferences.lifeFocusTimerItemId.first()
-            if (owner != 0L && owner != itemId) return@launch
+            if (owner != 0L && owner != itemId) return@launchSafely
             preferences.setFocusTimer(startAt = System.currentTimeMillis(), accumMs = 0L, itemId = itemId)
         }
     }
 
     /** 暂停后继续（累计时长保留）。 */
     fun resumeFocusTimer() {
-        viewModelScope.launch {
+        launchSafely(viewModelScope, "resumeFocusTimer") {
             // 直接读持久层（stateIn 无人订阅时 first() 只拿得到初始默认值，不新鲜）
             preferences.setFocusTimer(
                 startAt = System.currentTimeMillis(),
@@ -597,7 +652,7 @@ class LifeDetailViewModel @Inject constructor(
 
     /** 暂停：把当前一段并入累计、清 startAt。 */
     fun pauseFocusTimer() {
-        viewModelScope.launch {
+        launchSafely(viewModelScope, "pauseFocusTimer") {
             val startAt = preferences.lifeFocusTimerStartAt.first()
             if (startAt > 0L) {
                 preferences.setFocusTimer(
@@ -611,18 +666,16 @@ class LifeDetailViewModel @Inject constructor(
 
     fun saveFocusSession(durationMs: Long) {
         if (durationMs <= 0) return
-        viewModelScope.launch {
+        launchSafely(viewModelScope, "saveFocusSession") {
             if (preferences.lifeFocusTimerItemId.first() != itemId) {
                 // 计时挂的是别的条目（UI 已按归属隐藏按钮，这里是兜底）：
                 // 归属无法确认就不落库——宁可不记，也不能把时长记错账。清掉残留状态。
                 preferences.setFocusTimer(startAt = 0L, accumMs = 0L, itemId = 0L)
-                return@launch
+                return@launchSafely
             }
-            // 落会话即归零计时器（持久层：防离屏后残留 startAt）
-            preferences.setFocusTimer(startAt = 0L, accumMs = 0L, itemId = 0L)
-            val item = itemDao.getItemById(itemId) ?: return@launch
-            val template = templateDao.getTemplateById(item.templateId) ?: return@launch
-            val demo = preferences.lifeDemoMode.first()
+            val item = itemDao.getItemById(itemId) ?: return@launchSafely
+            val template = templateDao.getTemplateById(item.templateId) ?: return@launchSafely
+            val demo = preferences.demoMode.first()
             val now = System.currentTimeMillis()
             // 会话行走仓储插入：duration 进 field_values 统计副本，与主表同事务。
             repository.insertItem(
@@ -637,6 +690,9 @@ class LifeDetailViewModel @Inject constructor(
                     meta = if (demo) LIFE_DEMO_META else null
                 )
             )
+            // 归零计时器必须在 insertItem **成功之后**：此前先清零再落库，
+            // 记录被并发删除或落库失败时，累计时长已清零且永不回滚——凭空消失。
+            preferences.setFocusTimer(startAt = 0L, accumMs = 0L, itemId = 0L)
         }
     }
 
@@ -665,12 +721,9 @@ internal fun relationCountsOf(links: List<com.palmnote.data.db.entity.CrossLink>
 }
 
 
-/** 订阅费用统一折算：月支出把季付 ÷3、年付 ÷12，未知周期沿用月付。 */
-internal fun subscriptionMonthlyCost(price: Double, cycle: String?): Double = price * when (cycle) {
-    "quarterly" -> 1.0 / 3.0
-    "yearly" -> 1.0 / 12.0
-    else -> 1.0
-}
+/** 订阅费用统一折算：月支出把季付 ÷3、年付 ÷12，未知周期沿用月付（换算口 = cycleMonthsOf）。 */
+internal fun subscriptionMonthlyCost(price: Double, cycle: String?): Double =
+    price / cycleMonthsOf(cycle ?: "")
 
 /** 订阅费用统一折算：年支出把月付 ×12、季付 ×4，未知周期沿用月付。 */
 internal fun subscriptionYearlyCost(price: Double, cycle: String?): Double = price * when (cycle) {
@@ -854,7 +907,7 @@ object DetailAssembler {
         val metricKeys = metrics.map { it.key }.toSet()
         val visible = configs
             .sortedBy { it.sortOrder }
-            .filter { it.key !in consumed && it.key !in metricKeys }
+            .filter { it.key !in consumed && it.key !in metricKeys && it.showInDetail }
         // ③ **按字段的「手」分组**（§14.2）：同一种手进同一张卡，组标题是手名（`life_detail_group_*`）。
         //
         // 此前是"一字段一张卡 + 组标题 = 字段名"（依据设计稿 dtl_01–16 的卡内小标题），
@@ -888,16 +941,29 @@ object DetailAssembler {
             return visible
                 .groupBy { handOf(it) }
                 .mapNotNull { (hand, cfgs) ->
-                    val rows = cfgs.flatMap { buildRows(ctx, it) }
-                    if (rows.isEmpty()) null else DetailGroup(rows = rows, title = "", titleRes = hand.titleRes)
+                    // (row, key) 对齐携带：就地编辑按行取 key——组级单值 key 表达不了多字段卡。
+                    val rowsAndKeys = cfgs.flatMap { cfg -> buildRows(ctx, cfg).map { it to cfg.key } }
+                    if (rowsAndKeys.isEmpty()) null else DetailGroup(
+                        rows = rowsAndKeys.map { it.first },
+                        title = "",
+                        titleRes = hand.titleRes,
+                        rowFieldKeys = rowsAndKeys.map { it.second }
+                    )
                 }
         }
         // dtl_04 只画这三组；其余可见字段（如「返程日期」）设计稿里没有，
         // 但它是**真实字段**，不属于展示白名单就整条不出现 —— 不伪造、也不多画。
         val byKey = visible.filter { it.key in FLIGHT_DETAIL_KEYS }.associateBy { it.key }
         fun groupOf(titleRes: Int, vararg keys: String): DetailGroup? {
-            val rows = keys.flatMap { key -> byKey[key]?.let { buildRows(ctx, it) }.orEmpty() }
-            return if (rows.isEmpty()) null else DetailGroup(rows = rows, title = "", titleRes = titleRes)
+            val rowsAndKeys = keys.flatMap { key ->
+                byKey[key]?.let { buildRows(ctx, it).map { row -> row to key } }.orEmpty()
+            }
+            return if (rowsAndKeys.isEmpty()) null else DetailGroup(
+                rows = rowsAndKeys.map { it.first },
+                title = "",
+                titleRes = titleRes,
+                rowFieldKeys = rowsAndKeys.map { it.second }
+            )
         }
         return listOfNotNull(
             groupOf(R.string.life_detail_group_itinerary, "itinerary"),
@@ -1187,3 +1253,20 @@ object DetailAssembler {
             .filter { !it.disabled }
     }
 }
+
+
+private const val TAG = "LifeDetailViewModel"
+
+/**
+ * 写路径统一兜底（与 LifeCalendarViewModel 的 safely 同语义）：磁盘满 / 库锁 / 迁移失败
+ * 不能把勾选、±、删除这类**高频操作**变成应用崩溃——此前全部裸调用，异常直达全局处理器。
+ * 失败记日志，UI 保持原值；[LifeDetailViewModel.delete] 的 onDeleted 成功回调自然不会触发。
+ */
+private fun launchSafely(scope: CoroutineScope, tag: String, block: suspend () -> Unit): Job =
+    scope.launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "$tag failed", e)
+        }
+    }

@@ -118,7 +118,7 @@ class LifeMonthlyReviewViewModel @Inject constructor(
                 )
             }
         }
-        val demo = preferences.lifeDemoMode.first()
+        val demo = preferences.demoMode.first()
 
         val counts = itemDao.getTemplateCountsBetweenDemoAware(period.start, period.end, demo, LIFE_DEMO_META).first()
         val dayCounts = itemDao.getDayCountsBetweenDemoAware(period.start, period.end, demo, LIFE_DEMO_META).first()
@@ -148,7 +148,9 @@ class LifeMonthlyReviewViewModel @Inject constructor(
 
     /** 心情模板当月的 mood 取值计数（心情模板全模块唯一，按语义身份识别而非图标）。 */
     private suspend fun moodCountsOf(start: Long, end: Long, includeDemo: Boolean): List<Pair<String, Int>> {
-        val moodTemplate = templateDao.getAllTemplates().first()
+        // 必须 **可见** 模板：getAllTemplates 含隐藏项，而下游 getFieldsDataBetween 过滤
+        // lt.isHidden = 0——选中隐藏的心情模板会让整块心情分布静默消失（与统计页口径对齐）。
+        val moodTemplate = templateDao.getAllVisibleTemplates().first()
             .firstOrNull { it.getKind() == LifeTemplateKind.MOOD }
             ?: return emptyList()
         val fields = itemDao.getFieldsDataBetween(moodTemplate.id, start, end, includeDemo, LIFE_DEMO_META).first()

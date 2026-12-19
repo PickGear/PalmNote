@@ -3,16 +3,22 @@ package com.palmnote.ui.life
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.palmnote.data.datastore.PreferencesManager
+import com.palmnote.data.db.dao.FieldNumAggregate
+import com.palmnote.data.db.dao.FieldValueDao
 import com.palmnote.data.db.dao.LIFE_DEMO_META
 import com.palmnote.data.db.dao.LifeDayCategoryCount
 import com.palmnote.data.db.dao.LifeDayCount
 import com.palmnote.data.db.dao.LifeItemDao
 import com.palmnote.data.db.dao.LifeTemplateDao
+import com.palmnote.data.db.entity.LifeTemplate
+import com.palmnote.domain.model.FieldConfig
+import com.palmnote.domain.model.FieldType
 import com.palmnote.domain.util.LifeTemplateKind
 import com.palmnote.domain.util.getKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -58,12 +64,13 @@ private const val HEAT_WEEKS = 16
 class LifeStatsViewModel @Inject constructor(
     private val itemDao: LifeItemDao,
     private val templateDao: LifeTemplateDao,
+    private val fieldValueDao: FieldValueDao,
     private val preferences: PreferencesManager
 ) : ViewModel() {
 
     private val zone = ZoneId.systemDefault()
 
-    val state: StateFlow<LifeStatsUi> = preferences.lifeDemoMode
+    val state: StateFlow<LifeStatsUi> = preferences.demoMode
         .flatMapLatest { demo ->
             // 窗口在每次订阅时重算：挂着统计页跨天/跨周后重订阅会跟到新窗口。
             val today = LocalDate.now()
@@ -82,27 +89,37 @@ class LifeStatsViewModel @Inject constructor(
 
             templateDao.getAllVisibleTemplates().flatMapLatest { templates ->
                 // 语义身份走统一入口（原来是 icon 字面量比较，用户改图标就会漂移）
-                val timerT = templates.firstOrNull { it.getKind() == LifeTemplateKind.FOCUS }
-                val todoT = templates.firstOrNull { it.getKind() == LifeTemplateKind.TODO }
+                // 同类模板可能不止一个（用户可复制/自建第二个专注或待办模板）：
+                // 统计页的数字是全 App 口径，取 firstOrNull 会让第二个模板的数据凭空消失。
+                val focusTs = templates.filter { it.getKind() == LifeTemplateKind.FOCUS }
+                val todoTs = templates.filter { it.getKind() == LifeTemplateKind.TODO }
                 val checkinTs = templates.filter { it.getKind() == LifeTemplateKind.HABIT }
 
-                val focusFlow = if (timerT == null) {
+                val focusFlow = if (focusTs.isEmpty()) {
                     flowOf(0)
                 } else {
-                    itemDao.getFocusSessionFields(timerT.id, todayStart, todayEnd, demo, LIFE_DEMO_META)
-                        .map { sumFocusMinutes(it) }
+                    combine(
+                        focusTs.map { t ->
+                            itemDao.getFocusSessionFields(t.id, todayStart, todayEnd, demo, LIFE_DEMO_META)
+                                .map { sumFocusMinutes(it) }
+                        }
+                    ) { perTemplate -> perTemplate.sum() }
                 }
 
-                val todoFlow = if (todoT == null) {
+                val todoFlow = if (todoTs.isEmpty()) {
                     flowOf(0)
                 } else {
-                    itemDao.getUnfinishedCountByTemplate(
-                        todoT.id,
-                        todayStart,
-                        todayEnd,
-                        demo,
-                        LIFE_DEMO_META
-                    )
+                    combine(
+                        todoTs.map { t ->
+                            itemDao.getUnfinishedCountByTemplate(
+                                t.id,
+                                todayStart,
+                                todayEnd,
+                                demo,
+                                LIFE_DEMO_META
+                            )
+                        }
+                    ) { perTemplate -> perTemplate.sum() }
                 }
 
                 // 各打卡模板的打卡天集合（连击、本期与上期完成率**共用同一份源数据**）。
@@ -130,7 +147,10 @@ class LifeStatsViewModel @Inject constructor(
                     demoMeta = LIFE_DEMO_META
                 )
 
-                combine(
+                // 「字段统计」（P4 收口）：可见模板数值字段的 SUM/AVG 聚合，SQL 直出不进内存。
+                val fieldStatsFlow = fieldStatsFlowOf(numericFieldDefsOf(templates), demo)
+
+                val baseFlow = combine(
                     focusFlow,
                     todoFlow,
                     checkinFlow,
@@ -144,18 +164,24 @@ class LifeStatsViewModel @Inject constructor(
                         // 文案是「最长连胜」：必须取历史最长段，不能取当前连击（断卡后两者会分叉）
                         maxStreak = checkinDays.maxOfOrNull { computeCheckInLongest(it) } ?: 0,
                         todoToday = todo,
-                        habitRatePercent = weeklyHabitRate(checkinDays, weekDays, weekElapsedDays),
+                        habitRatePercent = weeklyHabitRate(checkinDays, weekDays, weekStart, weekElapsedDays),
                         // 上一周是完整周，分母恒为 7
-                        habitRatePrevPercent = weeklyHabitRate(checkinDays, prevWeekDays, prevWeekDays.size),
+                        habitRatePrevPercent = weeklyHabitRate(checkinDays, prevWeekDays, weekStart.minusWeeks(1), prevWeekDays.size),
                         recordsThisWeek = heat.lastOrNull()?.sum() ?: 0,
                         recordsPrevWeek = heat.getOrNull(HEAT_WEEKS - 2)?.sum() ?: 0,
                         categoryShare = buildCategoryShare(categories),
                         heatWeeks = heat
                     )
                 }
+
+                combine(baseFlow, fieldStatsFlow) { ui, fieldStats ->
+                    ui.copy(fieldStats = fieldStats)
+                }
             }
         }
-        .catchLife("stats.state", LifeStatsUi())
+        // 兜底态带 loaded=true + error：此前 fallback 的 loaded=false 会让页面**永久转圈**
+        //（catch 终止流、stateIn 停在初始值），用户没有任何自愈入口。
+        .catchLife("stats.state", LifeStatsUi(loaded = true, error = "stats"))
         // 这一条要做 16 周热力 + 连击 + 分类占比等聚合：放到 Default，别占主线程
         .flowOn(Dispatchers.Default)
         .stateIn(
@@ -168,6 +194,22 @@ class LifeStatsViewModel @Inject constructor(
     private fun weekDayKeys(weekStart: LocalDate): Set<String> = (0L until 7L).map { weekStart.plusDays(it).toString() }.toSet()
 
     /**
+     * 「字段统计」聚合流：逐字段 [FieldValueDao.numAggregateDemoAware] 合并。
+     * combine 的源顺序 = [numericFieldDefsOf] 的排序（模板 sortOrder → 字段 sortOrder），输出保持同序。
+     */
+    private fun fieldStatsFlowOf(
+        defs: List<NumericFieldDef>,
+        demo: Boolean
+    ): Flow<List<LifeFieldStatUi>> {
+        if (defs.isEmpty()) return flowOf(emptyList())
+        val perField = defs.map { def ->
+            fieldValueDao.numAggregateDemoAware(def.templateId, def.key, demo, LIFE_DEMO_META)
+                .map { agg -> def to agg }
+        }
+        return combine(perField) { pairs -> buildFieldStats(pairs.toList()) }
+    }
+
+    /**
      * 习惯完成率（%）：各打卡模板的打卡天数之和 ÷ (计分天数 × 打卡模板数)，四舍五入。
      *
      * 分母用**已过去的天数**而不是恒定的 7：本周才过两天时按 7 算，用户把这两天都打满
@@ -176,13 +218,18 @@ class LifeStatsViewModel @Inject constructor(
     private fun weeklyHabitRate(
         checkinDays: List<List<String>>,
         weekDays: Set<String>,
+        weekStart: LocalDate,
         daysElapsed: Int
     ): Int {
         if (checkinDays.isEmpty()) return 0
-        val done = checkinDays.sumOf { list -> list.count { it in weekDays } }
+        // 分子只数**已过去的天**（weekStart 起前 N 天，有序生成——Set 无序不能用 take）：
+        // 用户预填未来日期时分子会大于分母，出现「完成率 143%」这种不可能的读数。
+        val elapsed = (0L until daysElapsed.coerceIn(0, weekDays.size).toLong())
+            .map { weekStart.plusDays(it).toString() }.toSet()
+        val done = checkinDays.sumOf { list -> list.count { it in elapsed } }
         val total = daysElapsed.coerceIn(0, weekDays.size) * checkinDays.size
         if (total <= 0) return 0
-        return (done * 100.0 / total).roundToInt()
+        return (done * 100.0 / total).roundToInt().coerceAtMost(100)
     }
 
     /** 本周各分类条数 → 占比（降序）。无记录返回空表（**不画空占位条**）。 */
@@ -218,6 +265,8 @@ class LifeStatsViewModel @Inject constructor(
 data class LifeStatsUi(
     /** 首批真实数据已到（此前全 0 默认值会先闪一帧假「无数据」）。 */
     val loaded: Boolean = false,
+    /** 非空 = 数据流失败（UI 渲染错误态 + 提示重进，而不是永久转圈/假空态）。 */
+    val error: String? = null,
     /** 今日专注分钟（专注模板会话 duration 求和，毫秒 / 60000）。 */
     val focusMinutesToday: Int = 0,
     /** 最长连胜（各打卡模板真实连击取最大）。 */
@@ -234,6 +283,8 @@ data class LifeStatsUi(
     val recordsPrevWeek: Int = 0,
     /** 本周记录分布（按模板分类，降序）；空 = 本周无记录。 */
     val categoryShare: List<LifeCategoryShare> = emptyList(),
+    /** 「字段统计」：可见模板数值字段的聚合（已滤除无数据行）；空 = 无可展示字段。 */
+    val fieldStats: List<LifeFieldStatUi> = emptyList(),
     /** 近 16 周热力：外层 16 列（周，最右＝本周），内层 7 天（周一…周日）。 */
     val heatWeeks: List<List<Int>> = List(HEAT_WEEKS) { List(7) { 0 } }
 )
@@ -252,3 +303,98 @@ private fun sumFocusMinutes(fields: List<String>): Int {
     }
     return (ms / 60000).toInt()
 }
+
+/** 「字段统计」区块最多展示的字段数（按模板 sortOrder → 字段 sortOrder 取前 N，防查询数与 UI 失控）。 */
+private const val MAX_FIELD_BLOCKS = 6
+
+/**
+ * 「字段统计」的聚合候选：数值七类型，与 [com.palmnote.data.db.FieldValueExtractor] 的 numericTypes
+ * 必须保持同集 —— extractor 不写入 num 列的类型在这里查不到聚合值。
+ * 可累加三种（NUMBER/CURRENCY/DURATION）以累计为主读数；率值四种以均值为主（累计无意义）。
+ */
+private val NUMERIC_STAT_TYPES: Set<FieldType> = setOf(
+    FieldType.NUMBER, FieldType.CURRENCY, FieldType.DURATION,
+    FieldType.RATING, FieldType.SLIDER, FieldType.PERCENT, FieldType.PERCENTAGE
+)
+
+private val SUM_PRIMARY_TYPES: Set<FieldType> = setOf(
+    FieldType.NUMBER, FieldType.CURRENCY, FieldType.DURATION
+)
+
+/** 一个数值字段的聚合定位（模板 + 字段）。internal 仅为 [buildFieldStats] 的单测可见性。 */
+internal data class NumericFieldDef(
+    val templateId: Long,
+    val templateName: String,
+    val key: String,
+    val label: String,
+    val sumPrimary: Boolean,
+    val currency: Boolean
+)
+
+private val fieldConfigJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+private fun parseFieldConfigs(raw: String): List<FieldConfig> = runCatching {
+    fieldConfigJson.decodeFromString<List<FieldConfig>>(raw)
+}.getOrDefault(emptyList())
+
+/**
+ * 从可见模板挑出数值字段：模板按 [LifeTemplate.sortOrder]、字段按 [FieldConfig.sortOrder]，
+ * 截前 [MAX_FIELD_BLOCKS] 个。不挪用 showInCard / showInList 等渲染提示键 —— 它们的语义是
+ * 卡片/列表向的，统计展示不撑大其含义。
+ */
+private fun numericFieldDefsOf(templates: List<LifeTemplate>): List<NumericFieldDef> =
+    templates.asSequence()
+        .sortedBy { it.sortOrder }
+        .flatMap { t ->
+            parseFieldConfigs(t.fieldsConfig)
+                .filter { it.type in NUMERIC_STAT_TYPES }
+                .sortedBy { it.sortOrder }
+                .map { cfg ->
+                    NumericFieldDef(
+                        templateId = t.id,
+                        templateName = t.name,
+                        key = cfg.key,
+                        label = cfg.label,
+                        sumPrimary = cfg.type in SUM_PRIMARY_TYPES,
+                        // 历史种子把金额记成 NUMBER+unit=元（§15.3.6 禁改 type，展示层统一走 money 口径）
+                        currency = cfg.type == FieldType.CURRENCY || cfg.unit == "元"
+                    )
+                }
+        }
+        .take(MAX_FIELD_BLOCKS)
+        .toList()
+
+/** 「字段统计」一行：某模板某数值字段的真实聚合。数值原样携带，格式化在 UI 层（LifeNumFormat）。 */
+data class LifeFieldStatUi(
+    val templateName: String,
+    val fieldLabel: String,
+    /** true = 可累加类型，[primary] 是累计（SUM）；false = 率值类型，[primary] 是均值（AVG）。 */
+    val sumPrimary: Boolean,
+    /** true = 金额字段（CURRENCY），UI 按 money 口径展示。 */
+    val currency: Boolean,
+    val primary: Double,
+    /** 均值（两种主读数下都有；率值类型它就是主读数）。 */
+    val avg: Double?,
+    val count: Int
+)
+
+/**
+ * 聚合行 → 展示模型（纯函数，便于单测）：
+ * - 无数据（聚合 null / cnt 0 / 主读数 null）整行丢弃 —— 区块级「无数据自动隐藏」；
+ * - 源顺序即展示顺序。
+ */
+internal fun buildFieldStats(pairs: List<Pair<NumericFieldDef, FieldNumAggregate?>>): List<LifeFieldStatUi> =
+    pairs.mapNotNull { (def, agg) ->
+        val a = agg ?: return@mapNotNull null
+        if (a.cnt <= 0) return@mapNotNull null
+        val primary = if (def.sumPrimary) a.total else a.avg
+        LifeFieldStatUi(
+            templateName = def.templateName,
+            fieldLabel = def.label,
+            sumPrimary = def.sumPrimary,
+            currency = def.currency,
+            primary = primary ?: return@mapNotNull null,
+            avg = a.avg,
+            count = a.cnt
+        )
+    }

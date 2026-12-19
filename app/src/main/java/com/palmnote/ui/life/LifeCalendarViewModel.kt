@@ -8,32 +8,26 @@ import com.palmnote.ui.widget.WidgetUpdateHelper
 import com.palmnote.data.db.dao.LIFE_DEMO_META
 import com.palmnote.data.db.dao.LifeItemDao
 import com.palmnote.data.db.dao.LifeTemplateDao
-import com.palmnote.data.db.entity.LifeItem
 import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.domain.repository.LifeItemRepository
-import com.palmnote.domain.util.QuickEntryParser
-import com.palmnote.domain.util.BuiltinTemplates
+import com.palmnote.domain.util.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -61,19 +55,38 @@ class LifeCalendarViewModel @Inject constructor(
     private val demoSeeder: DemoDataSeeder
 ) : ViewModel() {
 
+    /**
+     * 今天的本地日期，跨零点自动再发射：逾期判定 / 「今日新增」都以此为准。
+     * 此前 `LocalDate.now()` 在 map 求值时固化，挂机过夜后这些读数全是昨天的。
+     */
+    private val todayFlow: Flow<LocalDate> = flow {
+        while (true) {
+            val today = LocalDate.now()
+            emit(today)
+            val nextMidnight = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            delay(nextMidnight - System.currentTimeMillis() + 1_000)
+        }
+    }
+
     init {
-        // 演示模式的示例数据生命周期（用户定案）：
-        // - **开启**：若尚未播种则重建一份 61 条示例行；
+        // 演示模式的示例数据生命周期：
+        // - **开启**：确保示例数据在位（财富侧播种示例账本/账单/物品；生活侧演示内容
+        //   暂空载，只清历史示例行——生活示例随渲染闭环后重建，见 LifeDemoSeeder）；
         // - **关闭**：**物理删除**示例行（不只是隐藏）——备份是整库拷贝，只隐藏的话
         //   示例仍会被打包进备份；用户要的是「关闭后等同没有数据、不出现在页面也不进备份」；
         // - **再开启**：重新播种 = **重置**（编辑过 / 删过的示例都复原）。
+        //
+        // `todayFlow` 也进组合：示例行的日期锚在**播种当天**，挂机跨零点后不重播的话
+        // 「今天」就没有任何示例行（三分类全 0、今日安排空）。跨零点重发时 ensureSeeded
+        // 会按日期判定并重播——一天最多一次，且只删 `isSeedSample` 行。
         viewModelScope.launch {
-            preferences.lifeDemoMode.collect { enabled ->
-                // 播种 / 清理的策略集中在 [LifeDemoSeeder]（应用启动走同一入口），此处只跟随开关。
-                // 关闭路径的清理由开关/引导的发起方负责（含「毕业询问」的归宿决定），
-                // 收集器只负责开启时的播种/重置——否则会按默认「保留」抢答用户的「删除」选择。
-                if (enabled) demoSeeder.ensureSeeded(preferences)
-            }
+            combine(preferences.demoMode, todayFlow) { enabled, _ -> enabled }
+                .collect { enabled ->
+                    // 播种 / 清理的策略集中在 [LifeDemoSeeder]（应用启动走同一入口），此处只跟随开关。
+                    // 关闭路径的清理由开关/引导的发起方负责（含「毕业询问」的归宿决定），
+                    // 收集器只负责开启时的播种/重置——否则会按默认「保留」抢答用户的「删除」选择。
+                    if (enabled) demoSeeder.ensureSeeded(preferences)
+                }
         }
     }
 
@@ -81,14 +94,19 @@ class LifeCalendarViewModel @Inject constructor(
      * 首页三卡 / 页内搜索的数据源：**条目 + 模板元数据**，演示感知（**互斥**）。
      * 卡片计数、逾期、待办补集、周历标记点都从这份全量行派生，避免多条重复 SQL。
      */
-    private val boardRowsSource = preferences.lifeDemoMode
+    private val boardRowsSource = preferences.demoMode
         .flatMapLatest { demo -> lifeItemDao.getBoardItemsDemoAware(demo, LIFE_DEMO_META) }
         // 首页所有派生数据（三卡计数 / 逾期 / 待安排 / 月历密度）都源自这一条流，
         // 兜底放在这里即可覆盖整棵派生树。
         .catchLife("calendar.boardRows", emptyList())
+        // shareIn：boardRows / boardLoading / searchSnippets 三条 StateFlow **共享同一条**上游订阅。
+        // 此前各自 stateIn 会开三条独立 Room 订阅（三套 invalidation observer），且首值时序
+        // 各自独立——boardLoading 可能先于 boardRows 变 false，冷启动仍会闪一帧空看板。
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    val boardRows: StateFlow<List<LifeItemDao.LifeBoardItemRow>> =
-        boardRowsSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // 显式 stateIn：shareIn 的返回类型在部分版本里推断为 SharedFlow，这里需要稳定的 StateFlow 口径。
+    val boardRows: StateFlow<List<LifeItemDao.LifeBoardItemRow>> = boardRowsSource
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
      * 首条看板数据尚未到达（冷启动 / 演示模式异步播种期间）。空看板与「还没加载完」
@@ -108,19 +126,6 @@ class LifeCalendarViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
-     * 今天的本地日期，跨零点自动再发射：逾期判定 / 「今日新增」/ 那年今天 都以此为准。
-     * 此前 `LocalDate.now()` 在 map 求值时固化，挂机过夜后这些读数全是昨天的。
-     */
-    private val todayFlow: Flow<LocalDate> = flow {
-        while (true) {
-            val today = LocalDate.now()
-            emit(today)
-            val nextMidnight = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            delay(nextMidnight - System.currentTimeMillis() + 1_000)
-        }
-    }
-
-    /**
      * **所有模板都被关闭**（§4.8(8)）：生活页显示轻量空态 + 「去模板管理」入口。
      * 允许全关（不设「至少留一个」）：那会让「只用记账」的用户关不掉最后一个，且零数据风险。
      */
@@ -128,23 +133,6 @@ class LifeCalendarViewModel @Inject constructor(
         .map { list -> list.isNotEmpty() && list.all { it.isHidden } }
         .catchLife("calendar.allTemplatesClosed", false)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    /**
-     * 那年今天：往年同月-日的非归档条目（最多 3 条，今日看板回忆条）。
-     * 固定锚定「今天」——回忆的价值在于每条记录满一年自动浮现，不随选中日漂移。
-     */
-    val onThisDayItems: StateFlow<List<LifeItemDao.OnThisDayRow>> =
-        combine(preferences.lifeDemoMode, todayFlow) { demo, today -> demo to today }
-            .flatMapLatest { (demo, today) ->
-                lifeItemDao.getOnThisDay(
-                    today.format(java.time.format.DateTimeFormatter.ofPattern("MM-dd")),
-                    today.year,
-                    demo,
-                    LIFE_DEMO_META
-                )
-            }
-            .catchLife("calendar.onThisDay", emptyList())
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 可见模板（FAB 创建面板按 category 分组展示）。 */
     val visibleTemplates: StateFlow<List<LifeTemplate>> = templateDao.getAllTemplates()
@@ -158,93 +146,12 @@ class LifeCalendarViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun rememberLastTemplateId(templateId: Long) {
-        viewModelScope.launch { preferences.setLifeLastTemplateId(templateId) }
-    }
-
-    /**
-     * 快捷添加的一次提交结果（UI 转成 snackbar：成功可撤销、失败有交代）。
-     * [seq] 区分两次内容相同的结果，UI 以它为 key 消费。
-     */
-    data class QuickAddOutcome(
-        val seq: Long,
-        /** 成功创建的条目 id（「撤销」删除用）；失败为 null。 */
-        val itemId: Long?,
-        val title: String,
-        val date: LocalDate,
-        val time: LocalTime?,
-        /** 没有可用的「待办」模板（被改名 / 全部隐藏）：静默成功是万万不能的。 */
-        val noTemplate: Boolean,
-        /** 演示模式开启中：条目不标示例 meta（用户真实输入永远不是示例数据），但演示视图看不到它。 */
-        val demoMode: Boolean
-    )
-
-    private val _quickAddOutcome = MutableStateFlow<QuickAddOutcome?>(null)
-    val quickAddOutcome: StateFlow<QuickAddOutcome?> = _quickAddOutcome
-
-    /** UI 展示完 snackbar 后消费掉，避免回进页面重复弹出。 */
-    fun consumeQuickAddOutcome() {
-        _quickAddOutcome.value = null
-    }
-
-    private var quickAddSeq = 0L
-
-    /**
-     * 快捷添加（一句话记录）：解析日期/时间 → 落到「待办」模板 →
-     * 走 [LifeItemRepository.insertItem] 让 deadline 字段镜像出执行列。
-     * 标题 = 去掉日期时间词后的剩余文本；解析不出日期就记今天。
-     *
-     * 结果一律经 [quickAddOutcome] 交给 UI 反馈（识别结果可见、
-     * 添加可撤销）。**不写示例 meta**：用户手输的内容不是示例数据，否则关闭演示模式时
-     * 会被一并物理删除；演示模式下该条暂不显示，由 snackbar 说明并提供「关闭演示」。
-     */
-    fun quickAdd(raw: String) {
-        val text = raw.trim()
-        if (text.isEmpty()) return
         viewModelScope.launch {
-            val parsed = QuickEntryParser.parse(text) ?: return@launch
-            val todo = templateDao.getAllTemplates().first()
-                .firstOrNull { it.name.contains(BuiltinTemplates.TODO_KEYWORD) && !it.isHidden }
-            if (todo == null) {
-                _quickAddOutcome.value = QuickAddOutcome(
-                    seq = ++quickAddSeq, itemId = null, title = parsed.title.ifBlank { text },
-                    date = parsed.date, time = parsed.time, noTemplate = true,
-                    demoMode = preferences.lifeDemoMode.first()
-                )
-                return@launch
-            }
-            val zone = ZoneId.systemDefault()
-            val deadlineMs = parsed.date.atStartOfDay(zone).toInstant().toEpochMilli()
-            // deadline 与表单同口径写数值毫秒（mirrorExecutionColumns 与统计口径一致）
-            val fieldsData = JsonObject(mapOf("deadline" to JsonPrimitive(deadlineMs))).toString()
-            val newId = itemRepository.insertItem(
-                LifeItem(
-                    templateId = todo.id,
-                    title = parsed.title.ifBlank { text },
-                    fieldsData = fieldsData,
-                    status = "ACTIVE",
-                    createdAt = System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis(),
-                    dueDate = deadlineMs,
-                    dueTime = parsed.time?.let { it.hour * 60 + it.minute }
-                )
-            )
-            _quickAddOutcome.value = QuickAddOutcome(
-                seq = ++quickAddSeq, itemId = newId, title = parsed.title.ifBlank { text },
-                date = parsed.date, time = parsed.time, noTemplate = false,
-                demoMode = preferences.lifeDemoMode.first()
-            )
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
-            WidgetUpdateHelper.refreshCounterWidgets()
+            safely("rememberLastTemplateId") { preferences.setLifeLastTemplateId(templateId) }
         }
     }
 
-    /** snackbar「关闭演示」动作：关演示触发 LifeDemoSeeder 清理示例行，用户真实条目随即可见。 */
-    fun disableDemoMode() {
-        viewModelScope.launch { preferences.setLifeDemoMode(false) }
-    }
-
-    // ───────── 看板选中日期 / 周历展开（持久化，回进页保持上次状态）─────────
+    // ───────── 看板选中日期（持久化，回进页保持上次状态）─────────
 
     /** 看板选中日期（周历点选 / 月历点选共用）。 */
     val selectedDate: StateFlow<LocalDate> = preferences.lifeCalendarSelectedDate
@@ -253,45 +160,11 @@ class LifeCalendarViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDate.now())
 
     fun setSelectedDate(date: LocalDate) {
-        viewModelScope.launch { preferences.setLifeCalendarSelectedDate(date.toEpochDay()) }
-    }
-
-    /** 看板日历视图模式（true = 周视图）：持久化，跨启动保持上次的周/月选择；首次默认周视图。 */
-    val weekMode: StateFlow<Boolean> = preferences.lifeCalendarWeekMode
-        .catchLife("calendar.weekMode", true)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    fun setWeekMode(week: Boolean) {
-        viewModelScope.launch { preferences.setLifeCalendarWeekMode(week) }
-    }
-
-    // ───────── 首页设置 ─────────
-
-    /**
-     * 一次性教学卡「右滑完成、左滑删除」是否可见。
-     *
-     * 统一框架里教学类提示的纪律：**只在该页出现、可永久关闭、学会即隐**。
-     * 关闭状态按消息 id 持久化（[PreferencesManager.dismissedBannerIds]）——
-     * 关掉下次又冒出来是用户眼里的骚扰。
-     */
-    val swipeTipVisible: StateFlow<Boolean> =
-        combine(preferences.dismissedBannerIds, boardRows) { dismissed, rows ->
-            SWIPE_TIP_ID !in dismissed && rows.isNotEmpty()
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    /** 关闭教学卡：用户点「不再提示」或已经用滑动手势操作过一次。 */
-    fun dismissSwipeTip() {
-        viewModelScope.launch { preferences.dismissBanner(SWIPE_TIP_ID) }
-    }
-
-
-    /** 分类卡形态：true（默认）= 紧凑胶囊行，false = 三张计数大卡（生活页设置弹层切换）。 */
-    val categoryCompact: StateFlow<Boolean> = preferences.lifeCategoryCompact
-        .catchLife("calendar.categoryCompact", true)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    fun setCategoryCompact(compact: Boolean) {
-        viewModelScope.launch { preferences.setLifeCategoryCompact(compact) }
+        viewModelScope.launch {
+            // DataStore 写失败不能让"选中的日期"静默跳回今天（读侧 catchLife 的兜底语义）——
+            // 至少要留下日志，排查才有入口。
+            safely("setSelectedDate") { preferences.setLifeCalendarSelectedDate(date.toEpochDay()) }
+        }
     }
 
     // ───────── 今日看板 ─────────
@@ -354,7 +227,14 @@ class LifeCalendarViewModel @Inject constructor(
      * 自然退出红区；否则周年一过就永久挂红，「推迟到今天」还会把锚点改写掉（见 LifeBoardRows.kt）。
      */
     val overdueItems: StateFlow<List<LifeItemDao.LifeBoardItemRow>> =
-        combine(boardRows, todayFlow) { rows, today -> rows.overdueOn(today) }
+        combine(selectedDate, boardRows, todayFlow) { date, rows, today ->
+            // 剔除已排入**选中日**的条目（与完整清单页同口径）：
+            // 选中过去日期 X 时，dueDate=X 的条目既在 scheduledOn(X) 又在逾期区，
+            // 不剔除的话同一条在首页出现两次、点「立即处理」进完整页又消失。
+            // selectedDate = today 时两集合天然不相交（一个=今天、一个<今天），剔除是 no-op。
+            val scheduledIds = rows.scheduledOn(date, today).mapTo(mutableSetOf()) { it.itemId }
+            rows.overdueOn(today).filter { it.itemId !in scheduledIds }
+        }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -370,42 +250,31 @@ class LifeCalendarViewModel @Inject constructor(
         }.sortedBy { it.createdAt }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // ───────── 分类卡 ─────────
+    // ───────── 就地操作 ─────────
 
     /**
-     * 分类卡计数：模板分类 → 总条数 + 今日件数。
-     * 「今日件数」口径 = COALESCE(dueDate, createdAt) 落在今天：计划/时间看「今天到期几件」，
-     * 记录类（dueDate 兜底为记录发生日）看「今天记了几条」——文案「今日 N 件」与口径严格一致。
-     * （曾叫「今日 +N」，暗示"今天新增"，与口径不符：今天创建、排期下周的计划不会计入。）
+     * 写路径统一兜底：磁盘满 / 库被锁 / 迁移失败等 DB/DataStore 异常不能把
+     * 勾选、推迟、删除、选日期这类**高频操作**变成应用崩溃（此前全部裸调用，
+     * viewModelScope 也没有 CoroutineExceptionHandler，异常直达全局处理器）。
+     * 读路径有 [catchLife]，写路径统一走这里——失败记日志，UI 保持原值。
      */
-    data class CategoryCount(val total: Int, val today: Int)
-
-    val categoryCounts: StateFlow<Map<String, CategoryCount>> =
-        combine(boardRows, todayFlow) { rows, today ->
-            val zone = ZoneId.systemDefault()
-            val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
-            val todayEnd = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-                rows.groupBy { it.category }.mapValues { (_, list) ->
-                    CategoryCount(
-                        total = list.size,
-                        today = list.count { r ->
-                            val ts = r.dueDate ?: r.createdAt
-                            ts >= todayStart && ts < todayEnd
-                        }
-                    )
-                }
-            // 整份看板行分组计数：放 Default，别在组合期占主线程（同 [calendarDayMap]）
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    // ───────── 就地操作 ─────────
+    private suspend fun safely(tag: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "$tag failed", e)
+        }
+    }
 
     /** 条目完成状态切换（看板 / 待安排卡的勾圈）：COMPLETED ⇄ ACTIVE。 */
     fun toggleItemStatus(itemId: Long) {
         viewModelScope.launch {
-            val item = lifeItemDao.getItemById(itemId) ?: return@launch
-            lifeItemDao.updateStatus(itemId, if (item.status == "COMPLETED") "ACTIVE" else "COMPLETED")
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
+            safely("toggleItemStatus") {
+                val item = lifeItemDao.getItemById(itemId) ?: return@safely
+                lifeItemDao.updateStatus(itemId, if (item.status == "COMPLETED") "ACTIVE" else "COMPLETED")
+                WidgetUpdateHelper.refreshTodoWidgets()
+                WidgetUpdateHelper.refreshSubscriptionWidgets()
+            }
         }
     }
 
@@ -419,9 +288,11 @@ class LifeCalendarViewModel @Inject constructor(
      */
     fun setItemCompleted(itemId: Long, completed: Boolean) {
         viewModelScope.launch {
-            lifeItemDao.updateStatus(itemId, if (completed) "COMPLETED" else "ACTIVE")
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
+            safely("setItemCompleted") {
+                lifeItemDao.updateStatus(itemId, if (completed) "COMPLETED" else "ACTIVE")
+                WidgetUpdateHelper.refreshTodoWidgets()
+                WidgetUpdateHelper.refreshSubscriptionWidgets()
+            }
         }
     }
 
@@ -434,13 +305,15 @@ class LifeCalendarViewModel @Inject constructor(
      */
     fun rescheduleToToday(itemId: Long) {
         viewModelScope.launch {
-            val item = lifeItemDao.getItemById(itemId) ?: return@launch
-            val template = templateDao.getTemplateById(item.templateId)
-            if (template?.repeatYearly == true) return@launch
-            val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            lifeItemDao.updateFieldsDataWithSchedule(itemId, item.fieldsData, todayStart, item.dueTime)
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
+            safely("rescheduleToToday") {
+                val item = lifeItemDao.getItemById(itemId) ?: return@safely
+                val template = templateDao.getTemplateById(item.templateId)
+                if (template?.repeatYearly == true) return@safely
+                val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                lifeItemDao.updateFieldsDataWithSchedule(itemId, item.fieldsData, todayStart, item.dueTime)
+                WidgetUpdateHelper.refreshTodoWidgets()
+                WidgetUpdateHelper.refreshSubscriptionWidgets()
+            }
         }
     }
 
@@ -450,15 +323,17 @@ class LifeCalendarViewModel @Inject constructor(
      */
     fun rescheduleAllToToday(itemIds: List<Long>) {
         viewModelScope.launch {
-            val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            itemIds.forEach { itemId ->
-                val item = lifeItemDao.getItemById(itemId) ?: return@forEach
-                val template = templateDao.getTemplateById(item.templateId)
-                if (template?.repeatYearly == true) return@forEach
-                lifeItemDao.updateFieldsDataWithSchedule(itemId, item.fieldsData, todayStart, item.dueTime)
+            safely("rescheduleAllToToday") {
+                val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                itemIds.forEach { itemId ->
+                    val item = lifeItemDao.getItemById(itemId) ?: return@forEach
+                    val template = templateDao.getTemplateById(item.templateId)
+                    if (template?.repeatYearly == true) return@forEach
+                    lifeItemDao.updateFieldsDataWithSchedule(itemId, item.fieldsData, todayStart, item.dueTime)
+                }
+                WidgetUpdateHelper.refreshTodoWidgets()
+                WidgetUpdateHelper.refreshSubscriptionWidgets()
             }
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
         }
     }
 
@@ -468,24 +343,23 @@ class LifeCalendarViewModel @Inject constructor(
      */
     fun scheduleItem(itemId: Long, date: LocalDate) {
         viewModelScope.launch {
-            val item = lifeItemDao.getItemById(itemId) ?: return@launch
-            val dayStart = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            lifeItemDao.updateFieldsDataWithSchedule(itemId, item.fieldsData, dayStart, item.dueTime)
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
+            safely("scheduleItem") {
+                val item = lifeItemDao.getItemById(itemId) ?: return@safely
+                val dayStart = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                lifeItemDao.updateFieldsDataWithSchedule(itemId, item.fieldsData, dayStart, item.dueTime)
+                WidgetUpdateHelper.refreshTodoWidgets()
+                WidgetUpdateHelper.refreshSubscriptionWidgets()
+            }
         }
     }
 
     /** 看板左滑删除（确认弹窗通过后才调用）；走仓储快照入回收站，可恢复。 */
     fun deleteItem(itemId: Long) {
+        // 小组件刷新已下沉到 LifeItemRepositoryImpl.delete（含此前漏掉的 habit）。
         viewModelScope.launch {
-            itemRepository.delete(itemId)
-            WidgetUpdateHelper.refreshTodoWidgets()
-            WidgetUpdateHelper.refreshSubscriptionWidgets()
+            safely("deleteItem") { itemRepository.delete(itemId) }
         }
     }
-    companion object {
-        /** 教学卡的消息 id（关闭状态按它持久化）。 */
-        private const val SWIPE_TIP_ID = "life_swipe_tip"
-    }
 }
+
+private const val TAG = "LifeCalendarViewModel"

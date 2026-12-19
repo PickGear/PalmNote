@@ -225,7 +225,7 @@ private fun OverviewCard(state: LifeMonthlyReviewViewModel.ReviewState) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = lerp(accent, surface, 0.90f)),
+        colors = CardDefaults.cardColors(containerColor = lifeTint(accent)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(Spacing.md)) {

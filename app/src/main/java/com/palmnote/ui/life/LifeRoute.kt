@@ -13,11 +13,6 @@ data class LifeDetail(
 )
 
 @Serializable
-data class LifeDayRead(
-    val dateKey: String
-)
-
-@Serializable
 data object LifeStats
 
 /**
@@ -42,7 +37,13 @@ data class LifeCategoryDetail(
 @Serializable
 data class LifeFullList(
     val mode: String,
-    val dateEpochDay: Long = 0L
+    /**
+     * 选中日（epochDay）。**null = 没有选定日期**（走「今天」）。
+     *
+     * 此前用 `0L` 当哨兵：它与 1970-01-01 是同一个值，任何真实落到该日的日期
+     * 都会被当成「未选」而跳到今天。可空类型把两种语义彻底分开。
+     */
+    val dateEpochDay: Long? = null
 )
 
 /** 模板管理页（设计稿 ed_10 / ed_11，§4.8）。 */

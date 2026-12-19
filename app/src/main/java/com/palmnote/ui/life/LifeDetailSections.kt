@@ -8,13 +8,16 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
@@ -134,10 +137,10 @@ fun MetricRow(metrics: List<DetailMetric>, modifier: Modifier = Modifier) {
 @Composable
 fun StructureGroupBlock(
     group: DetailGroup,
+    /** 按行解析 key/config/原始表单值需要完整 ctx（预览等只读场景可传 null → 全部退化为只读）。 */
+    ctx: DetailCtx? = null,
     accent: Color,
     actions: DetailRowActions = DetailRowActions(),
-    config: FieldConfig? = null,
-    rawValue: String? = null,
     /**
      * 是否显示组标题。**只有一组时不显示** —— 市面上的做法：不出现无信息的标签。
      * 多组时手名（「数值 / 文本 / 明细与清单」）才有分组的意义。
@@ -170,7 +173,24 @@ fun StructureGroupBlock(
                         modifier = Modifier.padding(horizontal = Spacing.sm)
                     )
                 }
-                DetailRowView(row, accent, group.fieldKey, actions, config, rawValue)
+                // **按行**取字段 key 与配置：就地编辑（点值即改 / 开关 / 清单勾选·增删 /
+                // 明细表勾圈）全靠行级 fieldKey——此前组级 key 从未赋值，这些入口整体失效。
+                val rowKey = group.rowFieldKeys.getOrNull(index) ?: group.fieldKey
+                // 显式判空：此前靠 `rowCfg?.let { … ctx.obj … }` 让 K2 从 rowCfg 非空
+                // 反推 ctx 非空（数据流 smart cast），结构一改就断——这里写成明确的空检查。
+                val rowCfg = ctx?.let { c -> c.configs.firstOrNull { it.key == rowKey } }
+                val rawValue = if (ctx != null && rowCfg != null) {
+                    decodeFieldValue(rowCfg, ctx.obj[rowCfg.key])
+                } else {
+                    null
+                }
+                DetailRowView(
+                    row, accent,
+                    groupFieldKey = rowKey,
+                    actions = actions,
+                    config = rowCfg,
+                    rawValue = rawValue
+                )
             }
         }
     }
@@ -239,6 +259,10 @@ private fun ReadOnlySwitch(checked: Boolean, accent: Color) {
  */
 data class DetailRowActions(
     val onToggleChecklist: ((String, Int) -> Unit)? = null,
+    /** 清单就地追加：`(fieldKey, 文本)`——礼物清单等在详情页直接添加，不回编辑页。 */
+    val onAddChecklistItem: ((String, String) -> Unit)? = null,
+    /** 清单就地删除：`(fieldKey, index)`——与追加同族，礼物清单等直接删行。 */
+    val onRemoveChecklistItem: ((String, Int) -> Unit)? = null,
     val onSetProgress: ((String, Double) -> Unit)? = null,
     /**
      * −/+ 的**增量**推进：`(fieldKey, delta, min, max)`。
@@ -470,6 +494,8 @@ fun DetailRowView(
         }
 
         is DetailRowModel.CheckList -> Column(modifier = Modifier.fillMaxWidth()) {
+            // 行配图预览：缩略图可点开**该行**的大图（与相册字段同一预览组件）；定位=(行索引, 图索引)
+            var photoPreviewTarget by remember(groupFieldKey) { mutableStateOf<Pair<Int, Int>?>(null) }
             if (row.rows.isEmpty()) {
                 RowShell(34.dp) {
                     Text(
@@ -486,7 +512,8 @@ fun DetailRowView(
                 var expanded by remember(groupFieldKey) { mutableStateOf(false) }
                 val visibleRows = if (expanded) row.rows else row.rows.take(6)
                 val haptics = LocalHapticFeedback.current
-                visibleRows.forEachIndexed { i, (text, done) ->
+                visibleRows.forEachIndexed { i, row ->
+                    val (text, done) = row.text to row.done
                     val canToggle = actions.onToggleChecklist != null && groupFieldKey != null
                     RowShell(34.dp, onClick = if (canToggle) ({
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -505,17 +532,105 @@ fun DetailRowView(
                             if (done) Text("✓", style = MaterialTheme.typography.labelSmall, color = Color.White)
                         }
                         Spacer(Modifier.width(10.dp))
+                        // 行配图（礼物照片等）：24dp 小缩略图，可点开大图预览；
+                        // 多张时「×N」计数——详情行装不下相册条，但不能只露首张装作只有一张
+                        row.photos.firstOrNull()?.let { p ->
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .clickable(
+                                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                        indication = null
+                                    ) { photoPreviewTarget = i to 0 }
+                            ) {
+                                AsyncImage(
+                                    model = p,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            if (row.photos.size > 1) {
+                                Spacer(Modifier.width(2.dp))
+                                Text(
+                                    "×${row.photos.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(
                             text,
                             style = MaterialTheme.typography.bodySmall,
                             color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        // 清单就地删除：与追加同族（礼物清单等直接删行，不回编辑页）
+                        actions.onRemoveChecklistItem?.let { onRemove ->
+                            groupFieldKey?.let { key ->
+                                androidx.compose.material3.IconButton(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onRemove(key, i)
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.life_record_delete_item),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 if (row.rows.size > 6) {
                     ExpandToggle(shown = 6, total = row.rows.size, expanded = expanded) { expanded = !expanded }
+                }
+            }
+            // 清单就地追加：礼物清单等在详情页直接补一条，不回编辑页。
+            // **空状态也渲染**（清单为空时此前只有一行占位，没有任何添加入口）。
+            if (actions.onAddChecklistItem != null && groupFieldKey != null) {
+                var addText by remember(groupFieldKey) { mutableStateOf("") }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 与行壳同水平缩进（行壳=Spacing.sm；DetailCard 零内边距，贴边很挤）
+                        .padding(horizontal = Spacing.sm, vertical = 6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = addText,
+                        onValueChange = { addText = it },
+                        placeholder = {
+                            Text(stringResource(R.string.life_record_add_item), fontSize = 13.sp)
+                        },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(onDone = {
+                            val t = addText.trim()
+                            if (t.isNotBlank()) {
+                                actions.onAddChecklistItem?.invoke(groupFieldKey, t)
+                                addText = ""
+                            }
+                        }),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            photoPreviewTarget?.let { (ri, pi) ->
+                val tapped = row.rows.getOrNull(ri)
+                if (tapped != null && tapped.photos.isNotEmpty()) {
+                    PhotoPreviewDialog(tapped.photos.map { LifePhoto(it) }, pi) { photoPreviewTarget = null }
                 }
             }
         }

@@ -132,7 +132,20 @@ private fun LifeShareCard(ui: DetailUi) {
             colorHex = ctx.template.color,
             title = ctx.item.title,
             fields = cardFieldValues(ctx.configs, ctx.obj, ctx.today),
-            progress = ctx.progressOf(progressCfg)?.fraction,
+            extras = RecordCardExtras(
+                progress = ctx.progressOf(progressCfg)?.fraction,
+                // 倒计时徽标：与首页卡同口径（每年重复的模板才有）——生日/纪念日分享卡带上「N 天后」。
+                // 只取天数、文案交给 yearlyCountdownLabel，避免这里再手拼一次中文。
+                badge = if (ctx.template.repeatYearly) {
+                    yearlyCountdownDays(
+                        fieldsConfig = ctx.template.fieldsConfig,
+                        fieldsData = ctx.obj.toString(),
+                        today = ctx.today
+                    )?.let { yearlyCountdownLabel(it) }
+                } else {
+                    null
+                }
+            ),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(Spacing.sm))

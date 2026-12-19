@@ -166,10 +166,17 @@ internal fun TableSection(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (columns.isEmpty()) {
             // 字段配置没给列定义（options 为空）时，画一张连列名都没有的表没有意义。
+            // 引导去字段设置补列定义：TABLE 的列契约存在 options（key:名目:TEXT 三段式），
+            // 此前只显示一句提示，用户不知道去哪里配置（自建模板的 TABLE 因此不可用）。
             Text(
                 stringResource(R.string.life_field_hint_table),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                stringResource(R.string.life_field_hint_table_where),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
             return@Column
         }
