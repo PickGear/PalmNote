@@ -8,8 +8,10 @@ import com.palmnote.app.R
 import com.palmnote.data.db.entity.Bill
 import com.palmnote.data.datastore.PreferencesManager
 import com.palmnote.domain.model.BillType
+import com.palmnote.domain.model.CurrencyMeta
 import com.palmnote.domain.repository.BillRepository
 import com.palmnote.domain.repository.ReimbursementAllocation
+import com.palmnote.domain.util.CurrencyConverter
 import com.palmnote.domain.util.DateUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -83,6 +85,25 @@ class ReimbursementViewModel @Inject constructor(
     }
 
     /**
+     * 报销收入的账户入账金额：报销金额 [amount] 以支出币种计，需按支出快照换算到钱包币种。
+     * 同币种直接等值；有 rateToWallet（1 支出币种 = x 钱包币种）走与 BillMoneyCalculator
+     * 相同的 convertMinor 口径（BigDecimal、HALF_UP、一次舍入）；老数据无快照时按
+     * 支出原币/钱包金额比例兜底，绝不默认 walletAmount = amount 导致跨币种错账。
+     */
+    private fun reimbursementWalletAmount(expense: Bill, amount: Long): Long {
+        val from = CurrencyMeta.ofOrNull(expense.currency)
+        val to = CurrencyMeta.ofOrNull(expense.walletCurrency)
+        val rate = CurrencyConverter.parseRate(expense.rateToWallet)
+        return when {
+            expense.walletCurrency.equals(expense.currency, true) -> amount
+            from == null || to == null -> amount
+            rate != null -> CurrencyConverter.convertMinor(amount, from, to, rate)
+            expense.amount > 0 -> expense.walletAmount * amount / expense.amount
+            else -> amount
+        }
+    }
+
+    /**
      * 标记一笔支出已报销 [amount]（分，本次金额）。
      *
      * [createIncome] 为 true 时同时补记一笔「报销」分类的收入并与之关联 —— 这是默认路径，
@@ -102,6 +123,9 @@ class ReimbursementViewModel @Inject constructor(
             try {
                 if (createIncome) {
                     val now = System.currentTimeMillis()
+                    // 报销收入是被报销支出的账面投影：币种与三层金额口径跟随支出。
+                    // 报销页只列本位币支出（DAO 按 currency 过滤），故 amount/baseAmount 已是本位币金额；
+                    // walletAmount 按支出快照汇率换算到钱包币种（可能与支出币种不同），不能直接用 amount。
                     val income = Bill(
                         amount = amount,
                         type = BillType.INCOME,
@@ -111,6 +135,15 @@ class ReimbursementViewModel @Inject constructor(
                         yearMonth = DateUtils.formatYearMonth(date),
                         accountBookId = expense.accountBookId,
                         walletId = expense.walletId,
+                        currency = expense.currency,
+                        walletCurrency = expense.walletCurrency,
+                        walletAmount = reimbursementWalletAmount(expense, amount),
+                        baseCurrency = expense.baseCurrency,
+                        baseAmount = amount,
+                        rateToWallet = expense.rateToWallet,
+                        rateWalletToBase = expense.rateWalletToBase,
+                        rateDate = expense.rateDate,
+                        rateSource = expense.rateSource,
                         createdAt = now,
                         updatedAt = now
                     )

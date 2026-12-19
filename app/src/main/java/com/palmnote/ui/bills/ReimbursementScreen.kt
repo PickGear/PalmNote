@@ -23,9 +23,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.palmnote.app.R
 import com.palmnote.data.db.entity.Bill
-import com.palmnote.domain.model.Money
+import com.palmnote.domain.model.CurrencyMeta
 import com.palmnote.domain.model.toMoney
-import com.palmnote.domain.model.toYuanString
 import com.palmnote.domain.util.CurrencyUtils
 import com.palmnote.domain.util.DateUtils
 import com.palmnote.ui.components.CapsuleSwitch
@@ -301,8 +300,8 @@ private fun ReimbursementListItem(
                     Text(
                         text = stringResource(
                             R.string.reimbursement_partial,
-                            CurrencyUtils.formatCurrency(context, bill.reimbursedAmount.toMoney()),
-                            CurrencyUtils.formatCurrency(context, bill.amount.toMoney())
+                            CurrencyUtils.formatCurrency(context, bill.reimbursedAmount, bill.currency),
+                            CurrencyUtils.formatCurrency(context, bill.amount, bill.currency)
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = AccentOrange
@@ -311,8 +310,9 @@ private fun ReimbursementListItem(
             }
 
             Column(horizontalAlignment = Alignment.End) {
+                // 报销列表已按本位币过滤（DAO currency = 本位币），不存在非本位币分支。
                 Text(
-                    text = "-" + CurrencyUtils.formatCurrency(context, bill.amount.toMoney()),
+                    text = "-" + CurrencyUtils.formatCurrency(context, bill.amount, bill.currency),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     color = ExpenseRed
@@ -321,7 +321,7 @@ private fun ReimbursementListItem(
                     Text(
                         text = stringResource(
                             R.string.reimbursement_remaining_short,
-                            CurrencyUtils.formatCurrency(context, remaining.toMoney())
+                            CurrencyUtils.formatCurrency(context, remaining, bill.currency)
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -379,19 +379,20 @@ fun ReimbursementMarkDialog(
     onConfirm: (amount: Long, date: Long, createIncome: Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val meta = CurrencyMeta.ofOrNull(expense.currency) ?: CurrencyMeta.CNY
     val remaining = (expense.amount - expense.reimbursedAmount).coerceAtLeast(0L)
-    var amountText by remember(expense.id) { mutableStateOf(remaining.toYuanString()) }
+    var amountText by remember(expense.id) { mutableStateOf(meta.toPlainString(remaining)) }
     var date by remember(expense.id) { mutableLongStateOf(System.currentTimeMillis()) }
     var createIncome by remember(expense.id) { mutableStateOf(true) }
 
-    val parsed = Money.parse(amountText)?.cents
+    val parsed = meta.parseMinor(amountText)
     val errorText: String? = when {
         amountText.isBlank() -> stringResource(R.string.reimbursement_error_amount)
         parsed == null -> stringResource(R.string.reimbursement_error_amount)
         parsed <= 0 -> stringResource(R.string.reimbursement_error_amount)
         parsed > remaining -> stringResource(
             R.string.reimbursement_error_exceed,
-            CurrencyUtils.formatCurrency(context, remaining.toMoney())
+            CurrencyUtils.formatCurrency(context, remaining, expense.currency)
         )
         else -> null
     }
@@ -409,13 +410,13 @@ fun ReimbursementMarkDialog(
                     Text(
                         text = stringResource(
                             R.string.reimbursement_remaining,
-                            CurrencyUtils.formatCurrency(context, remaining.toMoney())
+                            CurrencyUtils.formatCurrency(context, remaining, expense.currency)
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = CurrencyUtils.formatCurrency(context, expense.amount.toMoney()),
+                        text = CurrencyUtils.formatCurrency(context, expense.amount, expense.currency),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = ExpenseRed
@@ -472,7 +473,7 @@ fun ReimbursementMarkDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val cents = Money.parse(amountText)?.cents ?: return@TextButton
+                    val cents = meta.parseMinor(amountText) ?: return@TextButton
                     onConfirm(cents, date, createIncome)
                 },
                 enabled = !isSaving && errorText == null

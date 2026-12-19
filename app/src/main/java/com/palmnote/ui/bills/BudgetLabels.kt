@@ -1,6 +1,7 @@
 package com.palmnote.ui.bills
 
 import android.content.Context
+import androidx.annotation.StringRes
 import com.palmnote.app.R
 import com.palmnote.domain.model.BudgetPeriod
 import com.palmnote.domain.model.BudgetProgress
@@ -19,6 +20,38 @@ fun budgetPeriodLabel(context: Context, period: BudgetPeriod): String = context.
         BudgetPeriod.YEAR -> R.string.budget_period_year
     }
 )
+
+/**
+ * 规则视角的周期名（「每周 / 每月 / 每年」），只给**设置弹窗**用。
+ *
+ * 与 [budgetPeriodLabel]（「本周 / 本月 / 本年」）分开是刻意的：
+ * - 页签和卡片标题回答「看哪一期」，用「本周」；
+ * - 弹窗回答「这条规则多久生效一次」，用「每周」。
+ *
+ * 预算在库里是**长期规则**（没有年月字段，每期用同一个额度重算），
+ * 弹窗若还写「本周总预算」，会被读成「只对本周有效」——用户自然会问要不要每周重建。
+ */
+fun budgetRecurringPeriodLabel(context: Context, period: BudgetPeriod): String = context.getString(
+    when (period) {
+        BudgetPeriod.WEEK -> R.string.budget_period_each_week
+        BudgetPeriod.MONTH -> R.string.budget_period_each_month
+        BudgetPeriod.YEAR -> R.string.budget_period_each_year
+    }
+)
+
+/**
+ * 环比前缀的字符串资源（较上周同期 / 较上月同期 / 较去年同期），跟着预算自己的周期走。
+ *
+ * 环比比的是上一期**同期**：周预算对上周、月预算对上月、年预算对去年。前缀若写死「较上月」，
+ * 自动口径选中周预算时卡面就会出现「本周总预算」配「较上月 ↓ 12%」这种自相矛盾的两行。
+ * 「同期」两个字不能省：本期支出只算到今天，不写明的话会被读成「跟上期全额比」。
+ */
+@StringRes
+fun budgetTrendPrefixRes(period: BudgetPeriod): Int = when (period) {
+    BudgetPeriod.WEEK -> R.string.budget_card_trend_prefix_week
+    BudgetPeriod.MONTH -> R.string.budget_card_trend_prefix_month
+    BudgetPeriod.YEAR -> R.string.budget_card_trend_prefix_year
+}
 
 /**
  * 分类名的显示值：内置分类走既有本地化映射（`category_food` 等），

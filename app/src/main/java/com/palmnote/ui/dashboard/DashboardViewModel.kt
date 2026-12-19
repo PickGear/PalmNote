@@ -106,6 +106,17 @@ data class HabitTodayRow(
     val isCheckedToday: Boolean
 )
 
+/**
+ * 卡片管理里点一下开关**之后**的可见性。
+ *
+ * [reminderEnabled] 只有预算预警卡传：它的可见性有两个来源——卡片配置的 visible 与「预算提醒」
+ * 偏好，首页与面板开关都取两者的与。只翻转前者时，老用户留下的「配置开着、提醒关着」
+ * 状态要点两次才有反应（第一次把配置翻成关，开关依旧是关）。从「两者的与」起翻，
+ * 一次点击必有一次变化。其余卡片没有第二个来源，传 null。
+ */
+internal fun nextCardVisibility(visible: Boolean, reminderEnabled: Boolean? = null): Boolean =
+    !(visible && (reminderEnabled ?: true))
+
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 @Suppress("LongParameterList")
@@ -142,7 +153,7 @@ class DashboardViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardCardConfig.defaults.filter { it.visible })
 
     /** 演示模式开启中：净资产等「含示例」的数字需要标注，否则用户会把示例余额当成自己的。 */
-    val demoModeOn: StateFlow<Boolean> = preferencesManager.lifeDemoMode
+    val demoModeOn: StateFlow<Boolean> = preferencesManager.demoMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val presetCategoryOverrides: StateFlow<Map<String, String>> =
@@ -153,6 +164,19 @@ class DashboardViewModel @Inject constructor(
 
     private val _dashboardMessageMode = MutableStateFlow(preferencesManager.getDashboardMessageModeSync())
     val dashboardMessageMode: StateFlow<Boolean> = _dashboardMessageMode.asStateFlow()
+
+    /**
+     * 预算卡第三行显示什么：true = 较上期环比，false = 剩余 / 超出金额（默认）。
+     *
+     * 首帧取同步值，再收集 DataStore 的后续变更——否则切到别的页再回来，
+     * 会出现「先按默认渲染一帧、再跳成用户设置」的闪烁。
+     */
+    private val _budgetCardTrend = MutableStateFlow(preferencesManager.getBudgetCardTrendSync())
+    val budgetCardTrend: StateFlow<Boolean> = _budgetCardTrend.asStateFlow()
+
+    fun setBudgetCardTrend(showTrend: Boolean) {
+        viewModelScope.launch { preferencesManager.setBudgetCardTrend(showTrend) }
+    }
 
     /**
      * 净资产卡的金额隐私开关。
@@ -184,6 +208,9 @@ class DashboardViewModel @Inject constructor(
         loadCardConfigs()
         loadVaultData()
         loadDashboardMessageMode()
+        viewModelScope.launch {
+            preferencesManager.budgetCardTrend.collect { _budgetCardTrend.value = it }
+        }
     }
 
     private fun loadDashboardMessageMode() {
@@ -291,10 +318,25 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun toggleCard(type: CardType) {
+        // 预算预警卡的可见性还有第二个来源：`budgetReminderEnabled`（首页 filterVisible 与面板开关都取两者的与）。
+        // 早前这个开关只藏在设置页，卡片管理里点了没反应——两处必须一起写，否则又是「点了不动」。
+        val isBudgetCard = type == CardType.BUDGET_ALERT
+        val reminderEnabled = if (isBudgetCard) _state.value.budgetReminderEnabled else null
+        var nowVisible = false
         _cardConfigs.update { configs ->
-            configs.map { if (it.type == type) it.copy(visible = !it.visible) else it }
+            configs.map {
+                if (it.type == type) {
+                    nowVisible = nextCardVisibility(it.visible, reminderEnabled)
+                    it.copy(visible = nowVisible)
+                } else {
+                    it
+                }
+            }
         }
         saveConfigs()
+        if (isBudgetCard) {
+            viewModelScope.launch { preferencesManager.setBudgetReminderEnabled(nowVisible) }
+        }
     }
 
     fun toggleDashboardMessageMode() {
@@ -308,7 +350,7 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val template = lifeTemplateDao.getTemplateById(templateId) ?: return@launch
-                val includeDemo = preferencesManager.lifeDemoMode.first()
+                val includeDemo = preferencesManager.demoMode.first()
                 HabitCheckIn.toggle(
                     dao = lifeItemDao,
                     templateId = templateId,
@@ -364,7 +406,7 @@ class DashboardViewModel @Inject constructor(
 
     private fun buildHabitFlow(): Flow<HabitData> = combine(
         lifeTemplateDao.getAllVisibleTemplates(),
-        preferencesManager.lifeDemoMode,
+        preferencesManager.demoMode,
         todayFlow()
     ) { templates, includeDemo, day -> Triple(templates, includeDemo, day) }
         .flatMapLatest { (templates, includeDemo, day) ->
@@ -492,7 +534,7 @@ class DashboardViewModel @Inject constructor(
         // 纪念日数据源 = 生日/纪念日 LifeItem（生活页创建）∪ 旧版 anniversary 表（CSV 导入兼容）
         // 演示感知（**互斥**）：演示开启 = **只看示例**（用户自己的条目与旧版导入的纪念日都不参与）；
         // 关闭 = 只看用户自己的（示例行已在关闭时物理删除）。
-        val gaFlow = preferencesManager.lifeDemoMode
+        val gaFlow = preferencesManager.demoMode
             .flatMapLatest { includeDemo ->
                 lifeItemRepository.getAnniversaryLikeItems(includeDemo, LIFE_DEMO_META)
                     .combine(anniversaryRepository.getAllAnniversaries()) { items, legacy ->

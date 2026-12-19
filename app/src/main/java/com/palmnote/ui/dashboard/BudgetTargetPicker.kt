@@ -23,7 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.palmnote.app.R
@@ -31,6 +31,10 @@ import com.palmnote.domain.model.BudgetPeriod
 import com.palmnote.domain.model.BudgetProgress
 import com.palmnote.domain.model.BudgetScope
 import com.palmnote.ui.bills.budgetCategoryDisplayName
+import com.palmnote.ui.components.SlidingSegmentedLayout
+import com.palmnote.ui.components.SlidingSegmentedOption
+import com.palmnote.ui.components.SlidingSegmentedToggle
+import com.palmnote.ui.components.SlidingSegmentedTypography
 import com.palmnote.ui.theme.AccentOrange
 import com.palmnote.ui.theme.ErrorLight
 import com.palmnote.ui.theme.StatusActive
@@ -51,11 +55,14 @@ internal fun BudgetTargetPicker(
     bookNames: Map<Long, String>,
     /** 卡面当前展示的那条：没显式选过周期时，弹窗默认落在它的周期上，避免「弹窗显示本月、卡面是本周」。 */
     currentBudget: BudgetProgress?,
-    onSelect: (String?, String?, String?, Long?) -> Unit
+    onSelect: (String?, String?, String?, Long?) -> Unit,
+    /** 支出下方那一行显示什么：false = 剩余 / 超出（默认），true = 较上期。 */
+    showTrend: Boolean,
+    onShowTrendChange: (Boolean) -> Unit
 ) {
     val period = config.budgetPeriod ?: currentBudget?.budget?.period ?: BudgetPeriod.MONTH.name
     val inPeriod = choices.filter { it.budget.period == period }
-    val auto = inPeriod.firstOrNull { it.severity > 0 } ?: inPeriod.maxByOrNull { it.ratio }
+    val auto = autoPreviewOf(config, inPeriod, currentBudget)
 
     Column(
         modifier = Modifier
@@ -102,7 +109,69 @@ internal fun BudgetTargetPicker(
                 )
             }
         }
+        // 支出下方那一行显示什么，与「显示哪条预算」同属卡片外观，所以放在同一个面板里：
+        // 点卡片右上角的管理图标 → 这里既能换预算，也能换副行内容，不用再去设置页翻。
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.dashboard_budget_subline),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
+        BudgetSublineSegments(showTrend = showTrend, onSelect = onShowTrendChange)
     }
+}
+
+/**
+ * 「自动」那一行要预览的预算，必须与卡片实际显示的那条一致。
+ *
+ * 全自动（没指定周期）时卡片是在**所有周期**里挑最严重的，而面板的列表只装了一个周期；
+ * 若还按周期内重算，就会出现「面板写的自动是月预算 87%、卡片显示的却是周预算 60%」。
+ * 所以全自动直接用 [currentBudget]（它就是卡片当前那条），指定了周期才在周期内取。
+ */
+private fun autoPreviewOf(
+    config: DashboardCardConfig,
+    inPeriod: List<BudgetProgress>,
+    currentBudget: BudgetProgress?
+): BudgetProgress? = if (config.budgetPeriod == null) {
+    currentBudget
+} else {
+    inPeriod.firstOrNull { it.severity > 0 } ?: inPeriod.maxByOrNull { it.ratio }
+}
+
+/**
+ * 「支出下方显示」的两选一：剩余 / 超出，或较上期（环比，前缀在卡面上按预算周期给）。
+ *
+ * 与上面的周期分段同一套样式（选中态用底色表达、关水波纹），
+ * 避免面板里出现两种控件语言。
+ */
+@Composable
+private fun BudgetSublineSegments(showTrend: Boolean, onSelect: (Boolean) -> Unit) {
+    SlidingSegmentedToggle(
+        options = listOf(
+            SlidingSegmentedOption(
+                label = stringResource(R.string.dashboard_budget_subline_remaining),
+                selectedTextColor = MaterialTheme.colorScheme.primary
+            ),
+            SlidingSegmentedOption(
+                label = stringResource(R.string.dashboard_budget_subline_trend),
+                selectedTextColor = MaterialTheme.colorScheme.primary
+            )
+        ),
+        selectedIndex = if (showTrend) 1 else 0,
+        onSelect = { onSelect(it == 1) },
+        modifier = Modifier.fillMaxWidth(),
+        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        trackShape = RoundedCornerShape(9.dp),
+        itemShape = RoundedCornerShape(7.dp),
+        layout = SlidingSegmentedLayout(trackPadding = 2.dp, itemSpacing = 0.dp, itemPaddingVertical = 4.dp),
+        typography = SlidingSegmentedTypography(
+            textStyle = MaterialTheme.typography.labelMedium,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedFontWeight = FontWeight.Medium,
+            unselectedFontWeight = FontWeight.Medium
+        )
+    )
 }
 
 /** 这条预算是否就是卡片配置里显式选中的那条（BOOK 比 id、CATEGORY 比分类名）。 */
@@ -144,41 +213,33 @@ private fun compactBudgetLabel(progress: BudgetProgress, bookNames: Map<Long, St
 
 @Composable
 private fun BudgetPeriodSegments(selected: String, onSelect: (String) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            .padding(2.dp)
-    ) {
-        listOf(
-            BudgetPeriod.WEEK to R.string.budget_period_week,
-            BudgetPeriod.MONTH to R.string.budget_period_month,
-            BudgetPeriod.YEAR to R.string.budget_period_year
-        ).forEach { (period, labelRes) ->
-            val active = period.name == selected
-            Text(
-                text = stringResource(labelRes),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (active) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (active) MaterialTheme.colorScheme.surface else Color.Transparent)
-                    // 与预算页分段控件同口径：选中态用底色表达，关掉水波纹
-                    .clickable(
-                        interactionSource = remember(period) { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelect(period.name) }
-                    .padding(vertical = 4.dp)
+    val periods = listOf(
+        BudgetPeriod.WEEK to R.string.budget_period_week,
+        BudgetPeriod.MONTH to R.string.budget_period_month,
+        BudgetPeriod.YEAR to R.string.budget_period_year
+    )
+    val selectedIndex = periods.indexOfFirst { it.first.name == selected }.coerceAtLeast(0)
+    SlidingSegmentedToggle(
+        options = periods.map { (_, labelRes) ->
+            SlidingSegmentedOption(
+                label = stringResource(labelRes),
+                selectedTextColor = MaterialTheme.colorScheme.primary
             )
-        }
-    }
+        },
+        selectedIndex = selectedIndex,
+        onSelect = { onSelect(periods[it].first.name) },
+        modifier = Modifier.fillMaxWidth(),
+        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        trackShape = RoundedCornerShape(9.dp),
+        itemShape = RoundedCornerShape(7.dp),
+        layout = SlidingSegmentedLayout(trackPadding = 2.dp, itemSpacing = 0.dp, itemPaddingVertical = 4.dp),
+        typography = SlidingSegmentedTypography(
+            textStyle = MaterialTheme.typography.labelMedium,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedFontWeight = FontWeight.Medium,
+            unselectedFontWeight = FontWeight.Medium
+        )
+    )
 }
 
 @Composable

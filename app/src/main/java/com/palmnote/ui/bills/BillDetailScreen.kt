@@ -26,7 +26,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -62,11 +66,11 @@ fun BillDetailScreen(
         .collectAsStateWithLifecycle()
     val billCustomExpense = remember(billCustomCfg) {
         billCustomCfg.filter { it.type == "BILL_EXPENSE" }
-            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) }
+            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) }
     }
     val billCustomIncome = remember(billCustomCfg) {
         billCustomCfg.filter { it.type == "BILL_INCOME" }
-            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) }
+            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) }
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val linkedIncome by viewModel.linkedIncome.collectAsStateWithLifecycle()
@@ -131,13 +135,32 @@ fun BillDetailScreen(
                                     else IncomeGreen.copy(alpha = 0.1f)
                                 ).padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
+                                val heroPrefix = if (bill.type == BillType.EXPENSE) "-" else if (bill.type == BillType.TRANSFER) "" else "+"
+                                val heroAmount = heroPrefix + CurrencyUtils.formatCurrency(context, bill.amount, bill.currency)
+                                val heroSymbol = com.palmnote.domain.model.CurrencyMeta.ofOrNull(bill.currency)?.symbol.orEmpty()
+                                val isForeign = !bill.currency.equals(CurrencyUtils.baseCurrency, true)
                                 Text(
-                                    text = "${if (bill.type == BillType.EXPENSE) "-" else if (bill.type == BillType.TRANSFER) "" else "+"}${
-                                        CurrencyUtils.formatCurrency(context, bill.amount.toMoney())
-                                    }",
+                                    text = if (isForeign && heroSymbol.isNotEmpty() &&
+                                        heroAmount.startsWith(heroSymbol, heroPrefix.length)
+                                    ) {
+                                        buildAnnotatedString {
+                                            withStyle(SpanStyle(color = DopamineAmber)) { append(heroPrefix) }
+                                            withStyle(
+                                                SpanStyle(color = DopamineAmber, fontWeight = FontWeight.Bold)
+                                            ) { append(heroSymbol) }
+                                            withStyle(SpanStyle(color = DopamineAmber)) {
+                                                append(heroAmount.substring(heroPrefix.length + heroSymbol.length))
+                                            }
+                                        }
+                                    } else {
+                                        AnnotatedString(heroAmount)
+                                    },
                                     style = MaterialTheme.typography.displaySmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (bill.type == BillType.EXPENSE) ExpenseRed else if (bill.type == BillType.TRANSFER) InfoBlue else IncomeGreen
+                                    color = if (!bill.currency.equals(CurrencyUtils.baseCurrency, true)) DopamineAmber
+                                    else if (bill.type == BillType.EXPENSE) ExpenseRed
+                                    else if (bill.type == BillType.TRANSFER) InfoBlue
+                                    else IncomeGreen
                                 )
                             }
                     val catItem = remember(bill.category, bill.type, billCustomExpense, billCustomIncome) {
@@ -159,7 +182,11 @@ fun BillDetailScreen(
                         val displayName = getBillDisplayName(catItem.name)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(catItem.color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                                Icon(catItem.icon, null, tint = catItem.color, modifier = Modifier.size(20.dp))
+                                if (hasCustomIconImage(catItem.iconImage)) {
+                                    CustomIconImage(path = catItem.iconImage, modifier = Modifier.fillMaxSize())
+                                } else {
+                                    Icon(catItem.icon, null, tint = catItem.color, modifier = Modifier.size(20.dp))
+                                }
                             }
                             Text(displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                         }
@@ -169,9 +196,55 @@ fun BillDetailScreen(
                         DetailRow(stringResource(R.string.bill_date), DateUtils.formatBillDate(context, bill.date))
                         if (bill.type == BillType.TRANSFER) {
                             DetailRow(stringResource(R.string.bill_wallet), walletNames[bill.walletId].orEmpty())
+                            if (bill.walletCurrency != bill.currency) {
+                                DetailRow(
+                                    stringResource(R.string.bill_wallet_amount_detail),
+                                    CurrencyUtils.formatCurrency(context, bill.walletAmount, bill.walletCurrency)
+                                )
+                            }
                             DetailRow(stringResource(R.string.bill_transfer_to), walletNames[bill.toWalletId].orEmpty())
+                            val toAmount = bill.toWalletAmount
+                            val toCurrency = bill.toWalletCurrency
+                            if (toAmount != null && toCurrency != null && toCurrency != bill.walletCurrency) {
+                                DetailRow(
+                                    stringResource(R.string.bill_to_wallet_amount_detail),
+                                    CurrencyUtils.formatCurrency(context, toAmount, toCurrency)
+                                )
+                            }
                         } else {
                             bill.walletId?.let { DetailRow(stringResource(R.string.bill_wallet), walletNames[it].orEmpty()) }
+                            if (bill.currency != bill.walletCurrency) {
+                                DetailRow(
+                                    stringResource(R.string.bill_wallet_amount_detail),
+                                    CurrencyUtils.formatCurrency(context, bill.walletAmount, bill.walletCurrency)
+                                )
+                            }
+                            if (bill.currency != bill.baseCurrency || bill.walletCurrency != bill.baseCurrency) {
+                                DetailRow(
+                                    stringResource(R.string.bill_base_amount_detail),
+                                    CurrencyUtils.formatCurrency(context, bill.baseAmount, bill.baseCurrency)
+                                )
+                            }
+                        }
+                        if (bill.currency != bill.baseCurrency || bill.rateSource != "LEGACY") {
+                            val rateParts = mutableListOf<String>()
+                            if (bill.currency != bill.walletCurrency) {
+                                rateParts += "1 ${bill.currency} = ${bill.rateToWallet} ${bill.walletCurrency}"
+                            }
+                            if (bill.walletCurrency != bill.baseCurrency) {
+                                rateParts += "1 ${bill.walletCurrency} = ${bill.rateWalletToBase} ${bill.baseCurrency}"
+                            }
+                            if (rateParts.isNotEmpty()) {
+                                val dateText = bill.rateDate?.let {
+                                    java.time.LocalDate.ofEpochDay(it).toString()
+                                }
+                                DetailRow(
+                                    stringResource(R.string.bill_rate_snapshot),
+                                    rateParts.joinToString(" · ") +
+                                        (dateText?.let { " · $it" } ?: "") +
+                                        " · ${bill.rateSource}"
+                                )
+                            }
                         }
                         if (bill.type != BillType.TRANSFER && bill.merchant.isNotEmpty()) DetailRow(stringResource(R.string.bill_merchant), bill.merchant)
                         if (bill.paymentMethod != PaymentMethod.OTHER) DetailRow(stringResource(R.string.bill_payment_method), stringResource(getLocalizedPaymentMethod(bill.paymentMethod.value)))
@@ -331,12 +404,12 @@ private fun ReimbursementSection(
         bill.reimbursedAmount <= 0L -> stringResource(R.string.bill_pending_reimbursement)
         remaining > 0L -> stringResource(
             R.string.reimbursement_partial,
-            CurrencyUtils.formatCurrency(context, bill.reimbursedAmount.toMoney()),
-            CurrencyUtils.formatCurrency(context, bill.amount.toMoney())
+            CurrencyUtils.formatCurrency(context, bill.reimbursedAmount, bill.currency),
+            CurrencyUtils.formatCurrency(context, bill.amount, bill.currency)
         )
         else -> stringResource(
             R.string.reimbursement_done_amount,
-            CurrencyUtils.formatCurrency(context, bill.reimbursedAmount.toMoney())
+            CurrencyUtils.formatCurrency(context, bill.reimbursedAmount, bill.currency)
         )
     }
 
@@ -375,7 +448,7 @@ private fun ReimbursementSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "+" + CurrencyUtils.formatCurrency(context, income.amount.toMoney()),
+                        text = "+" + CurrencyUtils.formatCurrency(context, income.amount, income.currency),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = IncomeGreen
@@ -491,7 +564,8 @@ private fun ReimbursementCoveredSection(
                     Text(
                         text = "+" + CurrencyUtils.formatCurrency(
                             context,
-                            expense.reimbursedAmount.coerceAtMost(expense.amount).toMoney()
+                            expense.reimbursedAmount.coerceAtMost(expense.amount),
+                            expense.currency
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,

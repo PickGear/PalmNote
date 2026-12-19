@@ -15,16 +15,20 @@ import com.palmnote.data.db.entity.Bill
 import com.palmnote.data.db.entity.Budget
 import com.palmnote.domain.model.BudgetProgress
 import com.palmnote.data.db.entity.CategoryConfig
+import com.palmnote.data.db.entity.ExchangeRate
 import com.palmnote.data.db.entity.Wallet
 import com.palmnote.data.datastore.PreferencesManager
+import com.palmnote.data.repository.ExchangeRateRepository
 import com.palmnote.domain.model.Money
 import com.palmnote.domain.model.BillType
+import com.palmnote.domain.model.CurrencyMeta
 import com.palmnote.domain.model.PaymentMethod
 import com.palmnote.domain.model.toYuanString
 import com.palmnote.domain.repository.AccountBookRepository
 import com.palmnote.domain.repository.BillRepository
 import com.palmnote.domain.repository.BudgetRepository
 import com.palmnote.domain.repository.ReimbursementAllocation
+import com.palmnote.domain.util.BillMoneyCalculator
 import com.palmnote.domain.util.DateUtils
 import com.palmnote.ui.components.CategoryItem
 import com.palmnote.ui.components.toComposeColor
@@ -107,6 +111,18 @@ data class AddBillFormState(
     val linkedExpenseIds: List<Long> = emptyList(),
     val latitude: Double? = null,
     val longitude: Double? = null,
+    /** 多币种：消费币种（空 = 跟随所选钱包币种）、手填汇率与转账到账金额。 */
+    val currency: String = "",
+    val rateToWalletInput: String = "",
+    val toWalletAmountInput: String = "",
+    /** 转账手续费输入（空 = 免费；与转出账户同币种）。 */
+    val feeInput: String = "",
+    /** 新转账是否同时保存为周期转账规则（编辑已有账单时不展示）。 */
+    val recurringTransferEnabled: Boolean = false,
+    val recurringFrequency: com.palmnote.domain.model.RecurringFrequency =
+        com.palmnote.domain.model.RecurringFrequency.MONTHLY,
+    /** 记账页汇率编辑开关：默认关闭（灰色只读，防误触），打开后允许手动修改汇率。 */
+    val rateEditable: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val isEditing: Boolean = false,
     val isSaving: Boolean = false,
@@ -135,11 +151,62 @@ class BillViewModel @Inject constructor(
     private val budgetRepository: BudgetRepository,
     private val accountBookRepository: AccountBookRepository,
     private val budgetAlertNotifier: BudgetAlertNotifier,
-    private val preferencesManager: PreferencesManager
+    private val preferencesManager: PreferencesManager,
+    private val exchangeRateRepository: ExchangeRateRepository,
+    private val recurringTransferRepository: com.palmnote.domain.repository.RecurringTransferRepository
 ) : ViewModel() {
+
+    private fun computeMoney(
+        form: AddBillFormState,
+        wallets: List<Wallet>,
+        rates: List<ExchangeRate>,
+        base: String
+    ): BillMoneyCalculator.BillMoneyResult {
+        val wallet = wallets.find { it.id == form.walletId }
+        val toWallet = wallets.find { it.id == form.toWalletId }
+        val day = java.time.Instant.ofEpochMilli(form.date)
+            .atZone(java.time.ZoneId.systemDefault())
+            .toLocalDate()
+            .toEpochDay()
+        return BillMoneyCalculator.compute(
+            type = form.type,
+            amountRaw = form.amount,
+            formCurrency = form.currency,
+            walletCurrency = wallet?.currency ?: base,
+            baseCurrency = base,
+            toWalletCurrency = toWallet?.currency,
+            rateToWalletInput = form.rateToWalletInput,
+            toWalletAmountInput = form.toWalletAmountInput,
+            rates = rates,
+            day = day
+        )
+    }
 
     private val _formState = MutableStateFlow(AddBillFormState())
     val formState: StateFlow<AddBillFormState> = _formState.asStateFlow()
+
+    private val exchangeRates = MutableStateFlow<List<ExchangeRate>>(emptyList())
+    private val baseCurrency = MutableStateFlow(CurrencyMeta.DEFAULT_BASE_CURRENCY)
+    val baseCurrencyCode: StateFlow<String> = baseCurrency.asStateFlow()
+
+    /** 记账页金额三层预览：原币 / 账户入账 / 本位币 + 缺汇率提示（响应式随钱包、汇率、日期更新）。 */
+    val moneyPreview: StateFlow<BillMoneyCalculator.BillMoneyResult> =
+        combine(_formState, cachedWallets, exchangeRates, baseCurrency) { form, wallets, rates, base ->
+            computeMoney(form, wallets, rates, base)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            computeMoney(_formState.value, emptyList(), emptyList(), CurrencyMeta.DEFAULT_BASE_CURRENCY)
+        )
+
+    init {
+        viewModelScope.launch {
+            exchangeRateRepository.observeAll().collect { exchangeRates.value = it }
+        }
+        viewModelScope.launch {
+            preferencesManager.baseCurrency.collect { baseCurrency.value = it }
+        }
+    }
 
     // 本次会话新建的图片文件（保存成功后统一清理，避免取消编辑留下孤儿文件）
     private val pendingNewFiles = mutableSetOf<String>()
@@ -151,7 +218,7 @@ class BillViewModel @Inject constructor(
     init {
         // 演示模式：默认「全部账本」会把真实账单一起读出来，落到示例账本上才同口径
         viewModelScope.launch {
-            if (preferencesManager.lifeDemoMode.first()) {
+            if (preferencesManager.demoMode.first()) {
                 accountBookRepository.demoBookId()?.let { _selectedBookId.value = it }
             }
         }
@@ -188,24 +255,27 @@ class BillViewModel @Inject constructor(
     val receiptStyle: StateFlow<String> = preferencesManager.receiptStyle
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PreferencesManager.RECEIPT_STYLE_DETAIL)
 
+    val exchangeRateAutoUpdate: StateFlow<Boolean> = preferencesManager.exchangeRateAutoUpdate
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val customExpenseCategories: StateFlow<List<CategoryItem>> = cachedCategoryConfigs
         .map { configs -> configs.filter { it.type == "BILL_EXPENSE" && it.isEnabled }
-            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) } }
+            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val customIncomeCategories: StateFlow<List<CategoryItem>> = cachedCategoryConfigs
         .map { configs -> configs.filter { it.type == "BILL_INCOME" && it.isEnabled }
-            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) } }
+            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allCustomExpenseCategories: StateFlow<List<CategoryItem>> = cachedCategoryConfigs
         .map { configs -> configs.filter { it.type == "BILL_EXPENSE" }
-            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) } }
+            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allCustomIncomeCategories: StateFlow<List<CategoryItem>> = cachedCategoryConfigs
         .map { configs -> configs.filter { it.type == "BILL_INCOME" }
-            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) } }
+            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val categoryUsageCounts: StateFlow<Map<String, Int>> = combine(
@@ -236,7 +306,14 @@ class BillViewModel @Inject constructor(
         .map { it.associate { w -> w.id to com.palmnote.ui.components.getLocalizedWalletDisplayName(w, context) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    private val allAccountBooks: StateFlow<List<AccountBook>> = accountBookRepository
+    /**
+     * 账本列表（含隐藏）。
+     *
+     * 公开出来是给预算页用的：它只需要账本名字，**不该订阅整个 [state]**。
+     * [state] 依赖 [billData]（月账单 + 支出/收入/分类汇总 + 日汇总），
+     * 订阅它就等于进预算页时把当月账单全算一遍——实测首页点「管理」有 350ms 级掉帧。
+     */
+    val allAccountBooks: StateFlow<List<AccountBook>> = accountBookRepository
         .getAllBooksIncludingHidden()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -283,7 +360,7 @@ class BillViewModel @Inject constructor(
         combine(_selectedBookId, _currentYearMonth, _selectedDay) { a, b, c -> Triple(a, b, c) },
         combine(_searchQuery, _isSearching) { a, b -> Pair(a, b) },
         combine(_currentFilter, _showFilterSheet) { a, b -> Pair(a, b) },
-        combine(walletNames, cachedAccountBooks, allAccountBooks, preferencesManager.lifeDemoMode) { w, books, allBooks, demo ->
+        combine(walletNames, cachedAccountBooks, allAccountBooks, preferencesManager.demoMode) { w, books, allBooks, demo ->
             BillBookPart(w, books, allBooks, demo)
         },
         combine(billData, dailySummary, _searchResults) { a, b, c -> Triple(a, b, c) },
@@ -430,9 +507,19 @@ class BillViewModel @Inject constructor(
         _searchResults.value = emptyList()
     }
 
-    fun addAccountBook(name: String, icon: AppIcon, color: String, description: String = "", bookType: String = "CUSTOM") {
+    fun addAccountBook(
+        name: String,
+        icon: AppIcon,
+        color: String,
+        description: String = "",
+        bookType: String = "CUSTOM",
+        iconImage: String = ""
+    ) {
         viewModelScope.launch {
-            val book = AccountBook(name = name, icon = icon, color = color, description = description, bookType = bookType)
+            val book = AccountBook(
+                name = name, icon = icon, color = color,
+                description = description, bookType = bookType, iconImage = iconImage
+            )
             _selectedBookId.value = accountBookRepository.insertBook(book)
         }
     }
@@ -529,9 +616,11 @@ class BillViewModel @Inject constructor(
             pendingNewFiles.clear()
             val bill = billRepository.getBillById(billId) ?: return@launch
             _selectedBookId.value = bill.accountBookId
+            val billMeta = CurrencyMeta.ofOrNull(bill.currency) ?: CurrencyMeta.CNY
+            val toMeta = bill.toWalletCurrency?.let { CurrencyMeta.ofOrNull(it) }
             _formState.value = AddBillFormState(
                 id = bill.id,
-                amount = bill.amount.toYuanString(),
+                amount = billMeta.toPlainString(bill.amount),
                 type = bill.type,
                 category = bill.category,
                 subCategory = bill.subCategory,
@@ -548,13 +637,26 @@ class BillViewModel @Inject constructor(
                 isTaxDeductible = bill.isTaxDeductible,
                 latitude = bill.latitude,
                 longitude = bill.longitude,
+                currency = bill.currency,
+                // 编辑时保留原快照里的账户侧汇率，避免仅改备注也被最新汇率重算
+                rateToWalletInput = if (bill.currency != bill.walletCurrency) bill.rateToWallet else "",
+                toWalletAmountInput = bill.toWalletAmount?.let { toMeta?.toPlainString(it) ?: "" } ?: "",
+                feeInput = if (bill.type == BillType.TRANSFER && bill.feeAmount > 0) {
+                    billMeta.toPlainString(bill.feeAmount)
+                } else {
+                    ""
+                },
                 createdAt = bill.createdAt,
                 isEditing = true
             )
         }
     }
 
-    fun resetForm(selectedDate: Long? = null) {
+    /**
+     * @param initialWalletId 预选账户（账户详情「记一笔」传入）。只在账户仍存在且启用时生效，
+     *   否则回落到默认账户 / 第一个账户，避免表单挂在一个已停用/已删除的 id 上。
+     */
+    fun resetForm(selectedDate: Long? = null, initialWalletId: Long? = null) {
         pendingNewFiles.clear()
         // 消费来源账本：BillScreen FAB 传入用户当前选中的账本，避免新建 VM 时
         // selectedBookId 落回 ALL_BOOKS_ID 而被自动改成默认账本（issue#1 补充问题）
@@ -564,7 +666,10 @@ class BillViewModel @Inject constructor(
             _selectedBookId.value = pendingBook
         }
         val date = selectedDate ?: System.currentTimeMillis()
-        val walletId = cachedWallets.value.find { it.isDefault }?.id ?: cachedWallets.value.firstOrNull()?.id
+        val preselected = initialWalletId?.takeIf { id -> cachedWallets.value.any { it.id == id } }
+        val walletId = preselected
+            ?: cachedWallets.value.find { it.isDefault }?.id
+            ?: cachedWallets.value.firstOrNull()?.id
         _formState.value = AddBillFormState(date = date, type = BillType.from(defaultBillType), walletId = walletId)
     }
 
@@ -574,9 +679,14 @@ class BillViewModel @Inject constructor(
         _formState.update { update(it).copy(saveError = null) }
     }
 
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount")
     fun saveBill() {
         val form = _formState.value
-        if (form.amount.isBlank() || Money.parse(form.amount) == null) {
+        // 同帧双击/连点：上一次保存尚未完成或已成功后直接忽略，避免重复入账与重复建周期规则
+        if (form.isSaving || form.isSaved) return
+        val preview = computeMoney(form, cachedWallets.value, exchangeRates.value, baseCurrency.value)
+        val amount = preview.amountMinor
+        if (form.amount.isBlank() || amount == null) {
             _formState.value = form.copy(amountError = context.getString(R.string.bill_error_amount_required))
             return
         }
@@ -592,16 +702,46 @@ class BillViewModel @Inject constructor(
             _formState.value = form.copy(amountError = context.getString(R.string.transfer_to_required))
             return
         }
+        if (form.type == BillType.TRANSFER && form.walletId == form.toWalletId) {
+            _formState.value = form.copy(amountError = context.getString(R.string.bill_error_transfer_same_wallet))
+            return
+        }
+        val missingFrom = preview.missingRateFrom
+        if (missingFrom != null) {
+            val from = missingFrom
+            val to = preview.missingRateTo ?: preview.baseCurrency
+            val message = if (form.type == BillType.TRANSFER) {
+                context.getString(R.string.bill_missing_transfer_rate, from, to)
+            } else {
+                context.getString(R.string.bill_missing_rate, from, to)
+            }
+            _formState.value = form.copy(saveError = message)
+            return
+        }
+        if (form.type == BillType.TRANSFER && preview.toWalletAmountMinor == null) {
+            _formState.value = form.copy(saveError = context.getString(R.string.bill_error_transfer_to_amount))
+            return
+        }
+        val transferFeeMinor = if (form.type == BillType.TRANSFER && form.feeInput.isNotBlank()) {
+            val parsed = CurrencyMeta.of(preview.walletCurrency).parseMinor(form.feeInput)
+            if (parsed == null || parsed < 0) {
+                _formState.value = form.copy(saveError = context.getString(R.string.bill_fee_invalid))
+                return
+            }
+            parsed
+        } else {
+            0L
+        }
 
         _formState.value = form.copy(isSaving = true, saveError = null)
 
         viewModelScope.launch {
             try {
-                val amount = Money.parse(form.amount)?.cents ?: run {
-                    _formState.value = form.copy(isSaving = false, amountError = context.getString(R.string.bill_error_amount_required))
-                    return@launch
-                }
                 val now = System.currentTimeMillis()
+                // 编辑时把表单里没有的原始字段原样带回去：导入单号/关联物品/拆单组/报销状态/
+                // 演示与自动生成标记等，不能在「改个备注」时被默认值悄悄清掉。
+                val original = if (form.isEditing) form.id?.let { billRepository.getBillById(it) } else null
+                val sameType = original != null && original.type == form.type
                 val bill = Bill(
                     id = form.id ?: 0L,
                     amount = amount,
@@ -618,14 +758,37 @@ class BillViewModel @Inject constructor(
                     toWalletId = if (form.type == BillType.TRANSFER) form.toWalletId else null,
                     paymentMethod = form.paymentMethod,
                     merchant = form.merchant.trim(),
+                    transactionId = original?.transactionId ?: "",
                     location = form.location.trim(),
                     tags = form.tags,
                     images = form.images,
+                    linkedAssetId = original?.linkedAssetId,
+                    linkType = original?.linkType,
+                    splitGroupId = original?.splitGroupId ?: "",
                     // 兜底：收入/转账不该带报销标记（录入页已隐藏开关，防止旧表单状态带过去）
                     isReimbursable = form.type == BillType.EXPENSE && form.isReimbursable,
+                    isReimbursed = if (sameType) original?.isReimbursed ?: false else false,
+                    reimbursedDate = if (sameType) original?.reimbursedDate else null,
+                    reimbursedAmount = if (sameType) original?.reimbursedAmount ?: 0L else 0L,
+                    reimbursedByBillId = if (sameType) original?.reimbursedByBillId else null,
                     isTaxDeductible = form.isTaxDeductible,
                     latitude = form.latitude,
                     longitude = form.longitude,
+                    isAutoGenerated = original?.isAutoGenerated ?: false,
+                    isDemo = original?.isDemo ?: false,
+                    demoOrigin = original?.demoOrigin ?: com.palmnote.domain.model.DemoOrigin.NONE,
+                    currency = preview.billCurrency,
+                    walletCurrency = preview.walletCurrency,
+                    walletAmount = preview.walletAmountMinor ?: amount,
+                    toWalletAmount = if (form.type == BillType.TRANSFER) preview.toWalletAmountMinor else null,
+                    toWalletCurrency = if (form.type == BillType.TRANSFER) preview.toWalletCurrency else null,
+                    feeAmount = transferFeeMinor,
+                    baseCurrency = preview.baseCurrency,
+                    baseAmount = preview.baseAmountMinor ?: amount,
+                    rateToWallet = preview.rateToWallet ?: "1",
+                    rateWalletToBase = preview.rateWalletToBase ?: "1",
+                    rateDate = preview.rateDate,
+                    rateSource = preview.rateSource,
                     createdAt = if (form.isEditing) form.createdAt else now,
                     updatedAt = now
                 )
@@ -640,6 +803,42 @@ class BillViewModel @Inject constructor(
                     )
                 } else {
                     billRepository.createBillWithWalletAdjustment(bill)
+                }
+
+                val savedToAmount = preview.toWalletAmountMinor
+                if (!form.isEditing && form.type == BillType.TRANSFER &&
+                    form.recurringTransferEnabled && savedToAmount != null
+                ) {
+                    val frequency = form.recurringFrequency
+                    val anchorDay = com.palmnote.domain.util.RecurringTransferSchedule.anchorDay(form.date)
+                    val nextAt = com.palmnote.domain.util.RecurringTransferSchedule.firstAfter(
+                        from = com.palmnote.domain.util.RecurringTransferSchedule.nextOccurrence(
+                            from = form.date,
+                            frequency = frequency,
+                            anchorDay = anchorDay
+                        ),
+                        frequency = frequency,
+                        anchorDay = anchorDay,
+                        after = now
+                    )
+                    recurringTransferRepository.create(
+                        com.palmnote.data.db.entity.RecurringTransfer(
+                            fromWalletId = form.walletId ?: 0L,
+                            toWalletId = form.toWalletId ?: 0L,
+                            amount = preview.walletAmountMinor ?: amount,
+                            currency = preview.walletCurrency,
+                            toWalletAmount = savedToAmount,
+                            toWalletCurrency = preview.toWalletCurrency ?: preview.walletCurrency,
+                            feeAmount = transferFeeMinor,
+                            frequency = frequency,
+                            startAt = form.date,
+                            anchorDay = anchorDay,
+                            nextRunAt = nextAt,
+                            note = form.note.trim(),
+                            accountBookId = _selectedBookId.value,
+                            isActive = true
+                        )
+                    )
                 }
 
                 cleanupImagesAfterSave(form.images)

@@ -1,12 +1,17 @@
 package com.palmnote.ui.bills
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,14 +31,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -51,6 +64,7 @@ import com.palmnote.domain.util.CurrencyUtils
 import com.palmnote.domain.util.DateUtils
 import com.palmnote.ui.components.*
 import com.palmnote.ui.life.PillToggle
+import com.palmnote.ui.life.PillTint
 import com.palmnote.ui.theme.*
 import com.palmnote.ui.theme.ModuleBill
 import kotlin.math.roundToInt
@@ -65,10 +79,12 @@ fun BillScreen(
     onNavigateToImportCsv: () -> Unit = {},
     onNavigateToAccountBook: () -> Unit = {},
     onNavigateToReimbursement: () -> Unit = {},
+    onNavigateToRecurringTransfers: () -> Unit = {},
     viewModel: BillViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val baseCurrency by viewModel.baseCurrencyCode.collectAsStateWithLifecycle()
     // 每次进入本页补默认选中今天（见 ensureTodaySelected：VM 复用不重跑 init，
     // 本页取消过选中后切 tab 回来会停在「整月、无选中」）
     LaunchedEffect(Unit) { viewModel.ensureTodaySelected() }
@@ -220,7 +236,8 @@ fun BillScreen(
                                                         icon = book.icon,
                                                         colorHex = book.color,
                                                         size = 32.dp,
-                                                        iconSize = 16.dp
+                                                        iconSize = 16.dp,
+                                                        iconImage = book.iconImage
                                                     )
                                                     Spacer(Modifier.width(10.dp))
                                                     Column(modifier = Modifier.weight(1f)) {
@@ -334,6 +351,20 @@ fun BillScreen(
                                 onDismissRequest = { showOverflowMenu = false }
                             ) {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.recurring_transfer_title)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Outlined.Repeat,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onNavigateToRecurringTransfers()
+                                    }
+                                )
+                                DropdownMenuItem(
                                     // 与预算页标题同串（预算管理），菜单项和落地页永远同名
                                     text = { Text(stringResource(R.string.budget_title)) },
                                     leadingIcon = {
@@ -417,7 +448,7 @@ fun BillScreen(
                                     text = DateUtils.formatDisplayMonth(LocalContext.current, state.currentYearMonth),
                                     fontSize = TypeScale.metricValue,
                                     fontWeight = FontWeight.Medium,
-                                    // 与生活页月历标题（LifeMonthCalendar 的 displayMonth）同款：onSurface
+                                    // 与生活页月历标题同款：onSurface
                                     // 才是正文色。原先误用 onSurfaceVariant（#7A7570 次要灰）→ 15sp Medium
                                     // 的小字在白卡上对比度仅 4.6:1，看着「发虚」（用户 2026-10-10 截图指出）。
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -452,10 +483,9 @@ fun BillScreen(
                                         }
                                     )
                                 }
-                                // 右：周 / 月 —— 沿用生活页月历同款 PillToggle（胶囊轨道 + 选中侧圆片），
-                                // 与原来的「展开 / 收起」是同一个状态，只是换成了全 App 统一的分段控件。
-                                // 选中片传品牌橙：账单页从顶栏到「记一笔」都是橙色系，默认主色（蓝）
-                                // 的胶囊夹在日历卡里突兀（用户 2026-10-11 截图反馈改橙）。
+                                // 右：周 / 月 —— 沿用生活页月历同款 PillToggle，与原来的「展开 / 收起」
+                                // 是同一个状态，只是换成了全 App 统一的分段控件。
+                                // 皮用日历选中橙实心 + 白字：与选中日的圆底同色（AccentOrange）。
                                 PillToggle(
                                     options = listOf(
                                         stringResource(R.string.life_calendar_view_week),
@@ -463,7 +493,7 @@ fun BillScreen(
                                     ),
                                     selectedIndex = if (calendarExpanded) 1 else 0,
                                     onSelect = { calendarExpanded = it == 1 },
-                                    selectedColor = AccentOrange,
+                                    tint = PillTint(AccentOrange, Color.White),
                                     contentDescriptions = listOf(
                                         stringResource(R.string.life_calendar_toggle_week),
                                         stringResource(R.string.life_calendar_toggle_month)
@@ -490,108 +520,29 @@ fun BillScreen(
                 // Filter chips (fixed)
                 AnimatedCard(index = 2) {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        // 英文下四个 chip（All / Expense / Income / Transfer）比中文宽得多，
-                        // 挤在一行里会把末尾的 "Transfer" 拦腰折断成 "Tran/sfer"（真机截图 15-09-19）。
-                        // 改为：chip 行占满剩余宽度并**可横向滚动**——装得下就一行排开，
-                        // 装不下就滑，文案永远不折行。
-                        Row(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val interactionSource = remember { MutableInteractionSource() }
-                            Surface(
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = if (selectedFilter == "ALL") ModuleBill.copy(alpha = 0.85f) else Color.Transparent,
-                                modifier = Modifier.clickable(interactionSource = interactionSource, indication = null) { viewModel.setFilterType("ALL") }
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.bill_all),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    color = if (selectedFilter == "ALL") Color.White else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (selectedFilter == "ALL") FontWeight.Bold else FontWeight.Normal,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1
-                                )
-                            }
-                            val interactionSource2 = remember { MutableInteractionSource() }
-                            Surface(
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = if (selectedFilter == "EXPENSE") ExpenseRed.copy(alpha = 0.85f) else Color.Transparent,
-                                modifier = Modifier.clickable(interactionSource = interactionSource2, indication = null) { viewModel.setFilterType("EXPENSE") }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                    Icon(
-                                        Icons.AutoMirrored.Outlined.TrendingDown,
-                                        null,
-                                        Modifier.size(16.dp),
-                                        tint = if (selectedFilter == "EXPENSE") Color.White else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.bill_expense),
-                                        color = if (selectedFilter == "EXPENSE") Color.White else MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = if (selectedFilter == "EXPENSE") FontWeight.Bold else FontWeight.Normal,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            val interactionSource3 = remember { MutableInteractionSource() }
-                            Surface(
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = if (selectedFilter == "INCOME") StatusActive.copy(alpha = 0.85f) else Color.Transparent,
-                                modifier = Modifier.clickable(interactionSource = interactionSource3, indication = null) { viewModel.setFilterType("INCOME") }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                    Icon(
-                                        Icons.AutoMirrored.Outlined.TrendingUp,
-                                        null,
-                                        Modifier.size(16.dp),
-                                        tint = if (selectedFilter == "INCOME") Color.White else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.bill_income),
-                                        color = if (selectedFilter == "INCOME") Color.White else MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = if (selectedFilter == "INCOME") FontWeight.Bold else FontWeight.Normal,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            val interactionSource4 = remember { MutableInteractionSource() }
-                            Surface(
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = if (selectedFilter == "TRANSFER") InfoBlue.copy(alpha = 0.85f) else Color.Transparent,
-                                modifier = Modifier.clickable(
-                                    interactionSource = interactionSource4,
-                                    indication = null
-                                ) { viewModel.setFilterType("TRANSFER") }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                    Icon(
-                                        Icons.Outlined.SwapVert,
-                                        null,
-                                        Modifier.size(16.dp),
-                                        tint = if (selectedFilter == "TRANSFER") Color.White else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.bill_transfer),
-                                        color = if (selectedFilter == "TRANSFER") Color.White else MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = if (selectedFilter == "TRANSFER") FontWeight.Bold else FontWeight.Normal,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+                        BillTypeFilterTrack(
+                            selectedFilter = selectedFilter,
+                            onSelect = { viewModel.setFilterType(it) },
+                            modifier = Modifier.weight(1f)
+                        )
                         val hasAdvancedFilter = state.currentFilter.category != null ||
                             state.currentFilter.amountMin != null ||
                             state.currentFilter.amountMax != null
-                        IconButton(onClick = { viewModel.toggleFilterSheet() }) {
+                        // 漏斗保持裸图标（不套胶囊底），只和胶囊垂直居中对齐、视觉等高；
+                        // 点击区高 32dp = 胶囊高度（不能给 48dp，会把整行撑高、胶囊上下
+                        // 多出 8+8dp 留白）；宽 48dp，有进阶筛选时图标变橙。
+                        Box(
+                            modifier = Modifier
+                                .width(48.dp)
+                                .height(32.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClickLabel = stringResource(R.string.bill_filter),
+                                    onClick = { viewModel.toggleFilterSheet() }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 imageVector = if (hasAdvancedFilter) Icons.Filled.FilterList else Icons.Outlined.FilterList,
                                 contentDescription = stringResource(R.string.bill_filter),
@@ -623,7 +574,7 @@ fun BillScreen(
                                     remaining = pendingReimburseRemaining,
                                     // 列表 contentPadding 已给 16dp 页边距；不再加内边距，
                                     // 让卡片与上方日历卡左右对齐（列表行才缩进 12dp）。
-                                    modifier = Modifier.padding(top = 0.dp, bottom = 4.dp),
+                                    modifier = Modifier.padding(top = 0.dp, bottom = 8.dp),
                                     onClick = onNavigateToReimbursement
                                 )
                             }
@@ -631,7 +582,9 @@ fun BillScreen(
                     }
                     item {
                         AnimatedCard(index = 1, instant = billListState.isScrollInProgress, restartKey = calendarExpanded) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp, start = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            // 顶部不留额外间距：紧接筛选行时筛选行自带 8dp 下边距；紧接待报销卡时
+                            // 由那张卡的下边距出 8dp。两处都写死 8dp，结果一致。
+                            Row(modifier = Modifier.fillMaxWidth().padding(top = 0.dp, bottom = 4.dp, start = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = stringResource(R.string.bill_detail),
                                     style = MaterialTheme.typography.titleMedium,
@@ -747,6 +700,7 @@ fun BillScreen(
                                         BillListItem(
                                             bill = bill,
                                             wallets = state.wallets,
+                                            baseCurrency = baseCurrency,
                                             onDetail = { onNavigateToDetail(bill.id) },
                                             onDelete = { billToDelete = bill },
                                             customExpenseItems = allCustomExpenseCategories,
@@ -836,6 +790,227 @@ fun BillScreen(
 }
 
 /**
+ * 账单类型筛选分段（全部 / 支出 / 收入 / 转账），嵌在同一条 surfaceVariant 胶囊轨道里。
+ *
+ * 选中指示片与账户管理「视图切换」同款动画：滑动 `tween(220, FastOutSlowInEasing)`，
+ * 按下缩放 `spring(0.72, 560)`；指示片颜色随选中类型过渡。
+ * 轨道铺满剩余宽度，内部四段按文字宽度 SpaceBetween 均匀排；英文或大字号排不下时
+ * 收紧横向内边距并横向滚动，文案永远不折行。
+ */
+private data class BillTypeFilterSpec(
+    val filters: List<String>,
+    val labels: List<String>,
+    val colors: List<Color>,
+    val icons: List<ImageVector?>,
+    val textWidths: List<Dp>
+)
+
+private data class BillTypeFilterLayout(
+    val chipWidths: List<Dp>,
+    val chipGap: Dp,
+    val viewportWidth: Dp,
+    val selectedIndex: Int
+)
+
+private fun billTypeFilterLayout(
+    spec: BillTypeFilterSpec,
+    selectedFilter: String,
+    viewportWidth: Dp
+): BillTypeFilterLayout {
+    val iconAndGap = 20.dp // 16dp 图标 + 4dp 间距
+    fun chipWidthAt(index: Int, horizontalPadding: Dp): Dp =
+        spec.textWidths[index] + (if (spec.icons[index] == null) 0.dp else iconAndGap) + horizontalPadding * 2
+    val wideTotal = spec.labels.indices.fold(0.dp) { acc, index -> acc + chipWidthAt(index, 12.dp) }
+    // 中文默认宽松 12dp；英文（或大字号）四段排不下时收紧到 8dp
+    // （393dp 屏宽下 All/Expense/Income/Transfer 最宽组合从约 329dp 降到 297dp ≤ 309dp）。
+    val chipHorizontalPadding = if (wideTotal <= viewportWidth) 12.dp else 8.dp
+    val chipWidths = spec.labels.indices.map { chipWidthAt(it, chipHorizontalPadding) }
+    val totalChipWidth = chipWidths.fold(0.dp) { acc, width -> acc + width }
+    val chipGap = if (totalChipWidth < viewportWidth) {
+        (viewportWidth - totalChipWidth) / (spec.labels.size - 1)
+    } else {
+        0.dp
+    }
+    return BillTypeFilterLayout(
+        chipWidths = chipWidths,
+        chipGap = chipGap,
+        viewportWidth = viewportWidth,
+        selectedIndex = spec.filters.indexOf(selectedFilter).coerceAtLeast(0)
+    )
+}
+
+@Composable
+private fun BillTypeFilterTrack(
+    selectedFilter: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val labels = listOf(
+        stringResource(R.string.bill_all),
+        stringResource(R.string.bill_expense),
+        stringResource(R.string.bill_income),
+        stringResource(R.string.bill_transfer)
+    )
+    val spec = BillTypeFilterSpec(
+        filters = listOf("ALL", "EXPENSE", "INCOME", "TRANSFER"),
+        labels = labels,
+        colors = listOf(ModuleBill, ExpenseRed, StatusActive, InfoBlue),
+        icons = listOf(
+            null,
+            Icons.AutoMirrored.Outlined.TrendingDown,
+            Icons.AutoMirrored.Outlined.TrendingUp,
+            Icons.Outlined.SwapVert
+        ),
+        textWidths = labels.map { label ->
+            with(density) {
+                textMeasurer.measure(
+                    label,
+                    labelStyle.copy(fontWeight = FontWeight.Bold)
+                ).size.width.toDp()
+            }
+        }
+    )
+    BoxWithConstraints(modifier = modifier) {
+        val layout = billTypeFilterLayout(spec, selectedFilter, maxWidth - 4.dp) // 轨道左右各 2dp 内衬
+        BillTypeFilterTrackContent(spec = spec, layout = layout, onSelect = onSelect)
+    }
+}
+
+@Composable
+private fun BillTypeFilterTrackContent(
+    spec: BillTypeFilterSpec,
+    layout: BillTypeFilterLayout,
+    onSelect: (String) -> Unit
+) {
+    val indicatorOffset by animateDpAsState(
+        targetValue = layout.chipWidths.take(layout.selectedIndex).fold(0.dp) { acc, width -> acc + width } +
+            layout.chipGap * layout.selectedIndex,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "billTypeIndicatorOffset"
+    )
+    val indicatorWidth by animateDpAsState(
+        targetValue = layout.chipWidths[layout.selectedIndex],
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "billTypeIndicatorWidth"
+    )
+    val indicatorColor by animateColorAsState(
+        targetValue = spec.colors[layout.selectedIndex].copy(alpha = 0.85f),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "billTypeIndicatorColor"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .widthIn(min = layout.viewportWidth)
+        ) {
+            BillTypeSlidingIndicator(
+                offset = indicatorOffset,
+                width = indicatorWidth,
+                color = indicatorColor,
+                modifier = Modifier.matchParentSize()
+            )
+            Row(
+                modifier = Modifier.widthIn(min = layout.viewportWidth),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                spec.labels.forEachIndexed { index, label ->
+                    BillTypeChip(
+                        label = label,
+                        selected = index == layout.selectedIndex,
+                        width = layout.chipWidths[index],
+                        icon = spec.icons[index],
+                        onClick = { onSelect(spec.filters[index]) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BillTypeSlidingIndicator(
+    offset: Dp,
+    width: Dp,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = offset)
+                .width(width)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(color)
+        )
+    }
+}
+
+/** 分段控件单段：底色由 [BillTypeFilterTrack] 的滑动指示片统一绘制，选中 = 白字加粗。 */
+@Composable
+private fun BillTypeChip(
+    label: String,
+    selected: Boolean,
+    width: Dp,
+    onClick: () -> Unit,
+    icon: ImageVector? = null
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f),
+        label = "billTypeChipPress"
+    )
+    Box(
+        modifier = Modifier
+            .width(width)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 6.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    null,
+                    Modifier.size(16.dp),
+                    tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text = label,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
  * 账单列表首项的「待报销」提示卡，只在存在未报完的支出时渲染（调用方判空）。
  * 数字口径与报销页一致：笔数 = 待报销条数，金额 = 各笔「原额 − 已报额」之和。
  */
@@ -905,6 +1080,7 @@ private fun ReimbursementPendingCard(
 fun BillListItem(
     bill: Bill,
     wallets: Map<Long, String> = emptyMap(),
+    baseCurrency: String = "CNY",
     onDetail: () -> Unit,
     onDelete: () -> Unit,
     customExpenseItems: List<CategoryItem>? = null,
@@ -956,8 +1132,8 @@ fun BillListItem(
                 .clickable { if (offsetX == 0f) onDetail() else offsetX = 0f }
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).padding(start = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                BillItemLeadingColumn(bill, categoryItem, catColor, displayName, wallets)
-                BillItemTrailingColumn(bill, wallets)
+                BillItemLeadingColumn(bill, categoryItem, catColor, displayName, wallets, baseCurrency)
+                BillItemTrailingColumn(bill, wallets, baseCurrency)
             }
         }
         // 分隔线必须显式贴行底：它是外层 Box 的直接子节点，而 Box 的子节点重叠叠放，
@@ -994,13 +1170,15 @@ private fun BillItemDeleteBackdrop(onDelete: () -> Unit, modifier: Modifier = Mo
 }
 
 /** 左侧列：分类图标 + 标题/转账方向 + 商户·地点/转账钱包对等说明行。 */
+@Suppress("LongMethod")
 @Composable
 private fun RowScope.BillItemLeadingColumn(
     bill: Bill,
     categoryItem: CategoryItem?,
     catColor: Color,
     displayName: String,
-    wallets: Map<Long, String>
+    wallets: Map<Long, String>,
+    baseCurrency: String
 ) {
     Row(modifier = Modifier.weight(1f, false), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
@@ -1009,23 +1187,48 @@ private fun RowScope.BillItemLeadingColumn(
             ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                if (bill.type == BillType.TRANSFER) Icons.Outlined.SwapVert else categoryItem?.icon ?: Icons.Outlined.Cancel,
-                null,
-                tint = if (bill.type == BillType.TRANSFER) InfoBlue else catColor,
-                modifier = Modifier.size(20.dp)
-            )
+            val customIconImage = if (bill.type == BillType.TRANSFER) "" else categoryItem?.iconImage.orEmpty()
+            if (hasCustomIconImage(customIconImage)) {
+                CustomIconImage(path = customIconImage, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(
+                    if (bill.type == BillType.TRANSFER) Icons.Outlined.SwapVert else categoryItem?.icon ?: Icons.Outlined.Cancel,
+                    null,
+                    tint = if (bill.type == BillType.TRANSFER) InfoBlue else catColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Column {
-            Text(
-                if (bill.type == BillType.TRANSFER) {
-                    stringResource(R.string.bill_transfer)
-                } else {
-                    displayName
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    if (bill.type == BillType.TRANSFER) {
+                        stringResource(R.string.bill_transfer)
+                    } else {
+                        displayName
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                // 非本位币账单：标题后跟一个琥珀色币种胶囊（如 USD），和列表金额橙色呼应
+                if (!bill.currency.equals(baseCurrency, true)) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = DopamineAmber.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = bill.currency,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = DopamineAmber
+                        )
+                    }
+                }
+            }
             val merchantText = billMerchantText(bill)
             if (merchantText != null) {
                 Text(merchantText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
@@ -1060,8 +1263,9 @@ private fun billMerchantText(bill: Bill): String? = when {
 // 名字偏长的行按内容撑开，一行放得下就不再折行。
 // 注意两个子项都不再 `fillMaxWidth()` —— 列宽要按内容撑开，右对齐交给
 // Column 的 horizontalAlignment = End（带 fillMaxWidth 的子项会把列直接撑到行满宽）。
+@Suppress("LongMethod")
 @Composable
-private fun BillItemTrailingColumn(bill: Bill, wallets: Map<Long, String>) {
+private fun BillItemTrailingColumn(bill: Bill, wallets: Map<Long, String>, baseCurrency: String) {
     val context = LocalContext.current
     Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 100.dp, max = 180.dp)) {
         val prefix = if (bill.type == BillType.EXPENSE) {
@@ -1071,8 +1275,12 @@ private fun BillItemTrailingColumn(bill: Bill, wallets: Map<Long, String>) {
         } else {
             "+"
         }
-        val amountText = "$prefix${CurrencyUtils.formatCompact(context, bill.amount.toMoney())}"
-        val amountColor = if (bill.type == BillType.EXPENSE) {
+        val formattedAmount = CurrencyUtils.formatCompact(context, bill.amount, bill.currency)
+        val amountText = "$prefix$formattedAmount"
+        val isForeign = !bill.currency.equals(baseCurrency, true)
+        val amountColor = if (isForeign) {
+            DopamineAmber
+        } else if (bill.type == BillType.EXPENSE) {
             ExpenseRed
         } else if (bill.type == BillType.TRANSFER) {
             InfoBlue
@@ -1080,7 +1288,24 @@ private fun BillItemTrailingColumn(bill: Bill, wallets: Map<Long, String>) {
             StatusActive
         }
         Text(
-            text = amountText,
+            text = if (isForeign) {
+                val symbol = com.palmnote.domain.model.CurrencyMeta.ofOrNull(bill.currency)?.symbol.orEmpty()
+                buildAnnotatedString {
+                    if (symbol.isNotEmpty() && amountText.startsWith(symbol, prefix.length)) {
+                        withStyle(SpanStyle(color = DopamineAmber)) { append(prefix) }
+                        withStyle(SpanStyle(color = DopamineAmber, fontWeight = FontWeight.Bold)) {
+                            append(symbol)
+                        }
+                        withStyle(SpanStyle(color = DopamineAmber)) {
+                            append(amountText.substring(prefix.length + symbol.length))
+                        }
+                    } else {
+                        withStyle(SpanStyle(color = DopamineAmber)) { append(amountText) }
+                    }
+                }
+            } else {
+                AnnotatedString(amountText)
+            },
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = amountColor,

@@ -71,7 +71,7 @@ import kotlinx.coroutines.delay
 /** 编辑中的预算草稿（`BudgetDraft`）定义在 `BudgetScreen.kt`，弹窗与主页面共用。 */
 
 /**
- * 弹窗标题：主标题是预算主体（分类名 / 账本名 / 「本周总预算」），
+ * 弹窗标题：主标题是预算主体（分类名 / 账本名 / 「每周总预算」），
  * 副标题说明类型与周期（「分类预算 · 本周」）。总预算一行说得清，无副标题。
  *
  * 原来拼成一行「本周「餐饮」预算」，主体名埋在中间；重排后主体名是弹窗最大的字。
@@ -81,7 +81,8 @@ import kotlinx.coroutines.delay
 @Composable
 private fun budgetDialogTitles(draft: BudgetDraft): Pair<String, String?> {
     val context = LocalContext.current
-    val periodLabel = budgetPeriodLabel(context, draft.period)
+    // 弹窗描述的是「规则」，用「每周 / 每月 / 每年」；页签和卡片描述「哪一期」，仍用「本周」。
+    val periodLabel = budgetRecurringPeriodLabel(context, draft.period)
     return when (draft.scope) {
         BudgetScope.TOTAL -> stringResource(R.string.budget_label_total, periodLabel) to null
         BudgetScope.CATEGORY -> budgetCategoryDisplayName(context, draft.category.orEmpty()) to

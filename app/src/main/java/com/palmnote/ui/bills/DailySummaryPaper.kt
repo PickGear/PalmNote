@@ -44,8 +44,8 @@ internal fun DailySummaryPaper(dayKey: String, entries: List<DailyReceiptEntry>)
     // 条码数字 = 打印时间的年月日时分（12 位），单号与条码同源
     val printCode = remember { SimpleDateFormat("yyyyMMddHHmm", Locale.getDefault()).format(Date()) }
     val digits13 = remember(printCode) { ean13Digits(printCode) }
-    val dayExpense = entries.filter { it.bill.type == BillType.EXPENSE }.sumOf { it.bill.amount }
-    val dayIncome = entries.filter { it.bill.type == BillType.INCOME }.sumOf { it.bill.amount }
+    val dayExpense = entries.filter { it.bill.type == BillType.EXPENSE }.sumOf { it.bill.baseAmount }
+    val dayIncome = entries.filter { it.bill.type == BillType.INCOME }.sumOf { it.bill.baseAmount }
     val balance = dayIncome - dayExpense
     Column(modifier = Modifier.width(300.dp)) {
         ScallopedEdge()
@@ -154,7 +154,7 @@ private fun SummaryTable(entries: List<DailyReceiptEntry>) {
         .groupBy { it.categoryName }
         .forEach { (name, list) ->
             val amount = list.sumOf { e ->
-                if (e.bill.type == BillType.EXPENSE) -e.bill.amount else e.bill.amount
+                if (e.bill.type == BillType.EXPENSE) -e.bill.baseAmount else e.bill.baseAmount
             }
             SummaryTableRow(
                 category = name,

@@ -43,15 +43,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.palmnote.app.R
 import com.palmnote.data.db.dao.CategoryCount
@@ -64,7 +58,7 @@ import com.palmnote.ui.components.*
 import com.palmnote.ui.theme.*
 import com.palmnote.ui.asset.getCategoryDisplayName
 import com.palmnote.ui.asset.getCategoryIcon
-import com.palmnote.ui.widget.WidgetData
+import com.palmnote.ui.bills.IconBadge
 import com.palmnote.ui.bills.budgetLabel
 
 // 10 种卡片的统一分发入口：参数为纯数据 + 导航回调，按卡片类型各自取用，
@@ -90,7 +84,9 @@ internal fun DashboardCardContent(
     demoModeOn: Boolean = false,
     /** 金额隐私：净资产卡遮住四组金额与涨跌方向。 */
     amountsHidden: Boolean = false,
-    onToggleAmounts: () -> Unit = {}
+    onToggleAmounts: () -> Unit = {},
+    /** 预算卡第三行显示环比（true）还是剩余 / 超出金额（false，默认）。 */
+    budgetCardTrend: Boolean = false
 ) {
     val netWorthColor = cardConfigs.find { it.type == CardType.NET_WORTH }?.customColor?.toComposeColor() ?: ModuleHome
     when (type) {
@@ -103,7 +99,7 @@ internal fun DashboardCardContent(
             onToggleAmounts = onToggleAmounts
         )
         CardType.QUICK_ACTIONS -> QuickActionsCard(onNavigateToAddBill, onNavigateToAddAsset, onNavigateToLife)
-        CardType.BUDGET_ALERT -> BudgetAlertCard(state, onNavigateToBudget, amountsHidden)
+        CardType.BUDGET_ALERT -> BudgetAlertCard(state, onNavigateToBudget, amountsHidden, budgetCardTrend)
         CardType.ANNIVERSARIES -> AnniversariesCard(state, onNavigateToLife)
         CardType.ASSET_DISTRIBUTION -> AssetDistributionCard(state, onNavigateToAsset, presetCategoryOverrides, categoryConfigs)
         CardType.TODAY -> TodayCard(state, onNavigateToLife)
@@ -558,103 +554,137 @@ internal fun BudgetAlertCard(
      * 周/年预算的预警点进去还会落在月页签上，等于找不到那条预警。
      */
     onNavigateToBudget: (BudgetPeriod) -> Unit = {},
-    amountsHidden: Boolean = false
+    amountsHidden: Boolean = false,
+    /** 第三行显示什么：见 [BudgetSubLine]。默认 false = 剩余 / 超出金额。 */
+    showTrend: Boolean = false
 ) {
     val status = state.budgetStatus
     if (!state.budgetReminderEnabled || status == null) return
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val label = budgetLabel(context, status, state.bookNames)
-    // 三态：充足绿 / 达阈值橙 / 超支红。
-    // 隐私态用固定的信息蓝：不跟主题色走（换主题可能变橙撞预警），也不用灰（首页一堆白卡里显脏）
-    val accent = when {
-        amountsHidden -> InfoBlue
-        status.isOver -> ErrorLight
-        status.reachedThreshold -> AccentOrange
-        else -> StatusActive
-    }
-    AlertCard(
-        // 充足态配警示三角会自相矛盾：正常与隐私态用小猪（存钱罐），达阈值/超支才用警示
-        icon = if (!amountsHidden && (status.isOver || status.reachedThreshold)) {
-            Icons.Outlined.Warning
-        } else {
-            Icons.Outlined.Savings
-        },
-        accent = accent,
-        onClick = { onNavigateToBudget(status.budget.periodEnum) }
-    ) {
-        BudgetAlertBody(status, label, accent, amountsHidden)
+    // 图标、圆环、进度条**永远是橙色**（用户 2026-11-28 定：这几处不跟状态变）。
+    // 超支只让「支出金额」转红——一处红就够，整卡跟着红反而看不出重点。
+    // 隐私态也**不变色**：颜色本身不泄露金额，变色反而暴露「这条预算状态不同」；
+    // 隐藏交给金额、进度条、环心的遮罩块（同净资产卡）。
+    val accent = BudgetOrange
+    AlertCard {
+        BudgetAlertBody(
+            status, label, accent, amountsHidden, showTrend,
+            onClick = { onNavigateToBudget(status.budget.periodEnum) }
+        )
     }
 }
 
 @Composable
+@Suppress("LongMethod")
 private fun BudgetAlertBody(
     status: BudgetProgress,
     label: String,
     accent: Color,
-    amountsHidden: Boolean
+    amountsHidden: Boolean,
+    showTrend: Boolean,
+    onClick: () -> Unit
 ) {
-    // 方案 B（2026-11-05 定案）+ 定高打磨（2026-11-06）：整卡恒两行——
-    // 「预算名 · 状态 + 缩写数字」/「金额进度胶囊」，四态（超支 / 达阈值 /
-    // 隐私超支 / 隐私充足）行数与行框完全一致，卡高不随状态跳变。定高支点：
-    // 行一行框钉 20sp + dp 下限；进度胶囊隐私态只画轨道不画填充（填充比例
-    // 本身也是信息，遮罩下不能漏），min 高度两态一致。
-    //
-    // 行一是**单段文字**（标签 + 数字同串、基线天然对齐）并开 TextAutoSize：
-    // 英文长标签（"This Month Total · over by"）加数字一行放不下时整行自动缩
-    // 字号（12sp → 最低 9sp），标签永远完整不截断（2026-11-06 真机反馈）；
-    // 行框钉 20sp，缩字号不改变卡高。数字 span 用 em 定字号（≈14sp），随整行
-    // 等比缩放；隐私态没有数字，只有标签一个 span。
     val context = androidx.compose.ui.platform.LocalContext.current
-    val labelText = when {
-        // 隐私态超支仍要提示「已超支」，但用不带 by 的定性措辞（下一行没有金额）
-        status.isOver && amountsHidden ->
-            stringResource(R.string.budget_alert_label_over_masked, label)
-        status.isOver -> stringResource(R.string.budget_alert_label_over, label)
-        amountsHidden -> label
-        else -> stringResource(R.string.budget_alert_label_used, label)
-    }
-    BasicText(
-        text = buildAnnotatedString {
-            // 隐私态标签用更实的字色（详见下方 when 分支的历史注释）
-            val labelColor = if (amountsHidden) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
+    // 与两列之间的分组线同一档：outlineVariant 在白卡上等于看不见（实测 1.06:1），
+    // onSurfaceVariant 压到 28% 约 1.9:1——看得见，又不会跟数值抢
+    val dividerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+    // 行一：图标块 + 标题 + 「剩 N 天」+ 管理入口；行二：支出列与预算列按 40 : 37 分剩余宽度，
+    // 中间 1dp 分隔线，右侧是 52dp 的比例环。
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Icons.Outlined.CalendarMonth, accent, 20.dp, iconSize = 11.dp, solid = true)
+            Spacer(Modifier.width(6.dp))
+            // 标题 + 天数胶囊打包成一段左对齐：胶囊紧跟标题，剩余空白留在这一段右侧，
+            // 「管理」仍然靠最右。标题过长时它自己 ellipsis（fill=false 允许收缩但不拉伸）。
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 20.sp,
+                        lineHeightStyle = BudgetCardLineHeightStyle,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(6.dp))
+                // 设计稿这里是「11月29日 ˅」（可切周期）；首页卡加下拉容易误触，
+                // 改成「剩 3 天」——回答的是同一个问题（这期还剩多久），而且不用交互。
+                BudgetDueChip(daysLeft = DateUtils.getDaysUntil(status.windowEnd).coerceAtLeast(0))
             }
-            withStyle(SpanStyle(color = labelColor)) {
-                append(labelText)
-            }
-            if (!amountsHidden) {
-                withStyle(
-                    SpanStyle(
-                        color = accent,
-                        fontSize = (TypeScale.titleS.value / 12f).em
-                    )
-                ) {
-                    append("  ")
-                    append(
-                        if (status.isOver) {
-                            WidgetData.formatMoneyCompact(context, status.spent - status.limit)
-                        } else {
-                            "${status.usedPercent}%"
-                        }
-                    )
+            Spacer(Modifier.width(8.dp))
+            BudgetManageLink(onClick)
+        }
+        Spacer(Modifier.height(4.dp))
+        // 顶端对齐而不是居中：两列数字字号不同（28 vs 20），整列高度差了 4dp，
+        // 居中会让两个标签一高一低。顶对齐保证「已支出 / 预算」同一基线，
+        // 数字则由各自的固定高框底对齐；分隔线与环单独 align 回居中。
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            // 支出列：标签 + 大数字（状态色）+ 副行
+            Column(Modifier.weight(40f)) {
+                BudgetMetricLabel(stringResource(R.string.budget_card_spent_label))
+                Spacer(Modifier.height(1.dp))
+                BudgetSpentAmount(
+                    text = if (amountsHidden) null else CurrencyUtils.formatCurrency(context, status.spent.toMoney()),
+                    // 预算内橙、超支红（用户定：数字就用橙色，其余状态色一概不用）。
+                    // 用卡片专用橙 #FE6E0D（设计稿原值）而不是全局 AccentOrange：
+                    // 橙面积都在图形与 28sp 大字上，清晰度由字重和字号承担。
+                    color = if (status.isOver) ErrorLight else BudgetOrange
+                )
+                if (!amountsHidden) {
+                    Spacer(Modifier.height(2.dp))
+                    // 这一行的字号会随文案长度自适应（环比降到 9sp、超长剩余同理），
+                    // autoSize 会连带压低行框——外层钉死 14dp，四态卡高才不会因字数不同而漂
+                    Box(Modifier.fillMaxWidth().height(14.dp)) {
+                        // 内容由设置决定（环比 / 剩余 / 超出），三态互斥且任何时候都有内容：
+                        // 开关开了但上期同期没记账时，显示带前缀的空值（如「较上月同期 —」）而不是留空或静默回退
+                        BudgetSubLine(status, showTrend)
+                    }
+                } else {
+                    // 隐私态不画第三行，但必须留出同样的 16dp（2dp 间距 + 14dp 行）：
+                    // 少了这段，隐私态就比数据态矮一截，四态等高直接破
+                    Spacer(Modifier.height(16.dp))
                 }
             }
-        },
-        style = MaterialTheme.typography.bodySmall.copy(
-            lineHeight = 20.sp,
-            lineHeightStyle = BudgetCardLineHeightStyle,
-            fontFeatureSettings = "tnum"
-        ),
-        // 自适应下限 9sp：再小的场景（超长账本名 + 长金额）由省略号诚实兜底
-        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.heightIn(min = 20.dp)
-    )
-    BudgetProgressChip(status, accent, amountsHidden)
+            Box(
+                Modifier
+                    .align(Alignment.CenterVertically)
+                    .padding(horizontal = 6.dp)
+                    .width(1.dp)
+                    .height(52.dp)
+                    .background(dividerColor)
+            )
+            // 预算列：标签 + 大数字（中性色，它是标尺不是状态）+ 条
+            Column(Modifier.weight(37f)) {
+                BudgetMetricLabel(stringResource(R.string.budget_card_limit_label))
+                Spacer(Modifier.height(1.dp))
+                BudgetLimitAmount(
+                    text = if (amountsHidden) null else CurrencyUtils.formatCurrency(context, status.limit.toMoney())
+                )
+                // 1dp 而不是 3dp：预算数字做了中心线对齐、整体上移了 3.3dp，
+                // 框底到数字墨迹的空白变多；这里收掉 2dp，右侧「数字→条」的节奏
+                // 才和左侧「金额→剩余行」接近（2dp vs 约 4dp），不至于一边紧一边松
+                Spacer(Modifier.height(1.dp))
+                BudgetProgressBar(status, accent, amountsHidden)
+            }
+            Spacer(Modifier.width(10.dp))
+            BudgetBigRing(
+                ratio = status.ratio,
+                percent = status.usedPercent,
+                accent = accent,
+                amountsHidden = amountsHidden,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+        }
+    }
 }
 
 @Composable
@@ -960,7 +990,7 @@ private fun DistributionChip(
     val context = androidx.compose.ui.platform.LocalContext.current
     val color = remember(presetCategoryOverrides, categoryConfigs, item.category) {
         val customItems = categoryConfigs.filter { it.type == "ASSET" && it.isEnabled }
-            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) }
+            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) }
         getCategoryIcon(item.category, customItems).color
     }
     Row(
@@ -1257,53 +1287,20 @@ internal fun TodayCard(state: DashboardState, onNavigateToLife: () -> Unit) {
 }
 
 @Composable
-internal fun AlertCard(
-    icon: ImageVector,
-    accent: Color,
-    onClick: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    // 卡面统一纯白实底：首页所有卡同一套白面，告警色只放在图标、数字、进度条与胶囊上。
-    // 必须是**不透明实底**——首页背景带纹理，surface 上叠 alpha 会得到一块「看不出是卡」的
-    // 淡色区域，内容像浮在页面上；描边与首页其他卡一致用 outlineVariant，1dp 只负责收边。
-    val container = MaterialTheme.colorScheme.surface
-    // 卡面本身不可点（与首页其它卡一致：没有点击波纹，入口在右侧胶囊）：
-    // 此前做成整卡可点会带 press 波纹，和别的卡不是一套手感
+internal fun AlertCard(content: @Composable ColumnScope.() -> Unit) {
+    // 卡面统一纯白实底：首页所有卡同一套白面，状态色只放在数字、进度条与环上。
+    // 不透明实底——首页背景带纹理，surface 上叠 alpha 会得到一块「看不出是卡」的淡色区。
+    // 卡面本身不可点（与首页其它卡一致：没有点击波纹，入口在标题行右侧的「管理」）。
+    // 形状必须跟首页其它卡同一套（shapes.large）：这张卡早前用 shapes.medium，
+    // 放进列表里圆角明显小一圈，比例看着就不对。边框也不随状态变色——
+    // 超支只让支出金额转红，一处红就够；隐私态下边框变色更会暴露「这条预算状态不同」。
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = container),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
-            }
-            // 分隔线跟图标同高：卡高由内容决定，不写死整卡高度
-            Box(Modifier.width(1.dp).height(40.dp).background(accent.copy(alpha = 0.22f)))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                content = content
-            )
-            JumpCapsule(
-                // 卡片上的入口用短文案：英文页标题是「Budget Management」，
-                // 放在胶囊里会挤掉正文宽度（文本区从 172dp 掉到 121dp）
-                label = stringResource(R.string.budget_card_action),
-                color = accent,
-                onClick = onClick
-            )
-        }
+        Column(modifier = Modifier.padding(12.dp), content = content)
     }
 }
 
@@ -1325,7 +1322,7 @@ fun AssetDistributionChart(
     val chartCustomCfg = categoryConfigs
     val chartCustomItems = remember(chartCustomCfg, chartPresetVer) {
         chartCustomCfg.filter { it.type == "ASSET" && it.isEnabled }
-            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) }
+            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) }
     }
     val chartColors = remember(chartPresetVer, chartCustomItems, distribution) {
         distribution.map { item ->
@@ -1369,6 +1366,11 @@ internal fun CardManagementDialog(
     onToggle: (CardType) -> Unit,
     onColorChange: (CardType, String?) -> Unit,
     onBudgetTargetChange: (String?, String?, String?, Long?) -> Unit,
+    /** 预算卡支出下方那行：false = 剩余 / 超出（默认），true = 较上期。 */
+    budgetCardTrend: Boolean,
+    onBudgetCardTrendChange: (Boolean) -> Unit,
+    /** 预算卡的第二个可见性来源（首页 filterVisible 用它），开关状态要与它取交集。 */
+    budgetReminderEnabled: Boolean,
     onDismiss: () -> Unit
 ) {
     var showColorPicker by remember { mutableStateOf(false) }
@@ -1457,7 +1459,14 @@ internal fun CardManagementDialog(
                                 }
                             }
                             CapsuleSwitch(
-                                checked = config.visible,
+                                // 预算卡还受「预算提醒」总开关约束，两处任一关掉都不显示，
+                                // 所以这里必须与 HOME 的实际可见性一致，否则会出现
+                                // 「开关是开的、卡片却不出现」。
+                                checked = if (config.type == CardType.BUDGET_ALERT) {
+                                    config.visible && budgetReminderEnabled
+                                } else {
+                                    config.visible
+                                },
                                 onCheckedChange = { onToggle(config.type) },
                                 checkedTrackColor = MaterialTheme.colorScheme.primary,
                             )
@@ -1470,7 +1479,9 @@ internal fun CardManagementDialog(
                             choices = budgetChoices,
                             bookNames = bookNames,
                             currentBudget = currentBudget,
-                            onSelect = onBudgetTargetChange
+                            onSelect = onBudgetTargetChange,
+                            showTrend = budgetCardTrend,
+                            onShowTrendChange = onBudgetCardTrendChange
                         )
                     }
 

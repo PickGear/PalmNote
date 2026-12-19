@@ -10,6 +10,7 @@ import com.palmnote.data.db.dao.DailySummary
 import com.palmnote.data.db.dao.ExpenseBreakdown
 import com.palmnote.data.db.dao.MonthTotal
 import com.palmnote.data.db.entity.CategoryConfig
+import com.palmnote.domain.model.BillType
 import com.palmnote.domain.repository.BillRepository
 import com.palmnote.domain.repository.groupToDailySummaries
 import com.palmnote.domain.util.DateUtils
@@ -30,7 +31,9 @@ data class ReportData(
     val dailySummary: List<DailySummary> = emptyList(),
     val monthlyTrend: List<MonthTotal> = emptyList(),
     /** 其中已报销回来的金额（分）。净支出 = [totalExpense] - [reimbursed]。 */
-    val reimbursed: Long = 0
+    val reimbursed: Long = 0,
+    /** 当前统计口径内原币种非本位币的账单笔数。 */
+    val foreignBillCount: Int = 0
 ) {
     /** 真正自己掏的钱：垫付的报销款不该算进个人支出。 */
     val netExpense: Long get() = (totalExpense - reimbursed).coerceAtLeast(0L)
@@ -87,7 +90,7 @@ class ReportViewModel @Inject constructor(
      */
     private suspend fun effectiveBookId(): Long {
         val selected = _state.value.selectedBookId
-        if (!preferencesManager.lifeDemoMode.first()) return selected
+        if (!preferencesManager.demoMode.first()) return selected
         return accountBookRepository.demoBookId() ?: 0L
     }
 
@@ -194,7 +197,16 @@ class ReportViewModel @Inject constructor(
                 // 日均按自然日（周 = 7 天）算：按有账单的天数除会把数字抬高
                 val total = if (isExpense) expense else income ?: 0L
                 val avg = total.toDouble() / ((e - s) / com.palmnote.domain.util.DateUtils.MILLIS_PER_DAY + 1)
-                ReportData(expense, income ?: 0L, billCount, avg, categories, daily, reimbursed = expenseBd?.reimbursed ?: 0L)
+                val baseCurrency = preferencesManager.baseCurrency.first()
+                val targetType = if (isExpense) BillType.EXPENSE else BillType.INCOME
+                val foreignCount = bills.count {
+                    it.type == targetType && !it.currency.equals(baseCurrency, true)
+                }
+                ReportData(
+                    expense, income ?: 0L, billCount, avg, categories, daily,
+                    reimbursed = expenseBd?.reimbursed ?: 0L,
+                    foreignBillCount = foreignCount
+                )
             }.collect { reportData ->
                 hasLoadedOnce = true
                 _state.update { it.copy(data = reportData, isLoading = false) }
@@ -237,7 +249,16 @@ class ReportViewModel @Inject constructor(
                     else -> parsedYm.lengthOfMonth()
                 }
                 val avg = if (elapsedDays > 0) total.toDouble() / elapsedDays else 0.0
-                ReportData(expense, income ?: 0L, billCount, avg, categories, daily, reimbursed = expenseBd?.reimbursed ?: 0L)
+                val baseCurrency = preferencesManager.baseCurrency.first()
+                val targetType = if (isExpense) BillType.EXPENSE else BillType.INCOME
+                val foreignCount = bills.count {
+                    it.type == targetType && !it.currency.equals(baseCurrency, true)
+                }
+                ReportData(
+                    expense, income ?: 0L, billCount, avg, categories, daily,
+                    reimbursed = expenseBd?.reimbursed ?: 0L,
+                    foreignBillCount = foreignCount
+                )
             }.collect { reportData ->
                 hasLoadedOnce = true
                 _state.update { it.copy(data = reportData, isLoading = false) }
@@ -249,32 +270,64 @@ class ReportViewModel @Inject constructor(
         }
     }
 
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
     private suspend fun loadYearlyData(isExpense: Boolean) {
         val year = _state.value.currentYear
         val bookId = effectiveBookId()
         val isAllBooks = bookId == -1L
+        val yearStart = java.time.LocalDate.of(year.toIntOrNull() ?: 1970, 1, 1)
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val yearEnd = java.time.LocalDate.of((year.toIntOrNull() ?: 1970) + 1, 1, 1)
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
+        val yearBillsFlow = if (isAllBooks) {
+            billRepository.getBillsByDateRange(yearStart, yearEnd)
+        } else {
+            billRepository.getBillsByDateRangeByBook(bookId, yearStart, yearEnd)
+        }
         try {
+            val expenseBdFlow = if (isAllBooks) {
+                billRepository.getYearlyExpenseBreakdown(year)
+            } else {
+                billRepository.getYearlyExpenseBreakdownByBook(bookId, year)
+            }
+            val incomeFlow = if (isAllBooks) {
+                billRepository.getYearlyIncome(year)
+            } else {
+                billRepository.getYearlyIncomeByBook(bookId, year)
+            }
+            val expTrendFlow = if (isAllBooks) {
+                billRepository.getYearlyExpenseTrend(year)
+            } else {
+                billRepository.getYearlyExpenseTrendByBook(bookId, year)
+            }
+            val incTrendFlow = if (isAllBooks) {
+                billRepository.getYearlyIncomeTrend(year)
+            } else {
+                billRepository.getYearlyIncomeTrendByBook(bookId, year)
+            }
+            val categoriesFlow = if (isAllBooks) {
+                if (isExpense) billRepository.getYearlyExpenseByCategory(year) else billRepository.getYearlyIncomeByCategory(year)
+            } else {
+                if (isExpense) billRepository.getYearlyExpenseByCategoryByBook(bookId, year) else billRepository.getYearlyIncomeByCategoryByBook(bookId, year)
+            }
             combine(
-                if (isAllBooks) {
-                    billRepository.getYearlyExpenseBreakdown(year)
-                } else {
-                    billRepository.getYearlyExpenseBreakdownByBook(bookId, year)
-                },
-                if (isAllBooks) billRepository.getYearlyIncome(year) else billRepository.getYearlyIncomeByBook(bookId, year),
-                if (isAllBooks) billRepository.getYearlyExpenseTrend(year) else billRepository.getYearlyExpenseTrendByBook(bookId, year),
-                if (isAllBooks) billRepository.getYearlyIncomeTrend(year) else billRepository.getYearlyIncomeTrendByBook(bookId, year),
-                if (isAllBooks) {
-                    if (isExpense) billRepository.getYearlyExpenseByCategory(year) else billRepository.getYearlyIncomeByCategory(year)
-                } else {
-                    if (isExpense) billRepository.getYearlyExpenseByCategoryByBook(bookId, year) else billRepository.getYearlyIncomeByCategoryByBook(bookId, year)
+                combine(expenseBdFlow, incomeFlow) { exp, inc -> exp to inc },
+                combine(expTrendFlow, incTrendFlow) { expT, incT -> expT to incT },
+                categoriesFlow,
+                yearBillsFlow
+            ) { (expenseBd, income), (expTrend, incTrend), categories, bills ->
+                val baseCurrency = preferencesManager.baseCurrency.first()
+                val targetType = if (isExpense) BillType.EXPENSE else BillType.INCOME
+                val foreignCount = bills.count {
+                    it.type == targetType && !it.currency.equals(baseCurrency, true)
                 }
-            ) { expenseBd, income, expTrend, incTrend, categories ->
                 ReportData(
                     expenseBd?.expense ?: 0L, income ?: 0L, 0, 0.0,
                     categories.map { CategoryTotal(it.category, it.total) },
                     emptyList(),
                     if (isExpense) expTrend else incTrend,
-                    reimbursed = expenseBd?.reimbursed ?: 0L
+                    reimbursed = expenseBd?.reimbursed ?: 0L,
+                    foreignBillCount = foreignCount
                 )
             }.collect { reportData ->
                 hasLoadedOnce = true

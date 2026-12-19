@@ -20,7 +20,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
@@ -38,10 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,8 +59,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.round
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
 
 /**
@@ -87,7 +81,9 @@ fun BudgetScreen(
     initialPeriod: BudgetPeriod = BudgetPeriod.MONTH,
     viewModel: BillViewModel = hiltViewModel()
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    // 只订阅账本列表，不订阅 viewModel.state：后者会连带加载当月账单、分类与日汇总，
+    // 而这一页只用得到账本名字。换成轻量流后，进页面的查询从「一整轮账单加载」降到「一张账本表」。
+    val allAccountBooks by viewModel.allAccountBooks.collectAsStateWithLifecycle()
     // 与记账页同一口径（内置预设 + 自定义）。只取自定义分类会让没建过自定义分类的用户
     // 在「添加分类预算」时看到空列表。
     val categories by viewModel.budgetExpenseCategories.collectAsStateWithLifecycle()
@@ -114,11 +110,11 @@ fun BudgetScreen(
     val categoryProgresses = periodProgresses.filter { it.budget.scopeEnum == BudgetScope.CATEGORY }
     val bookProgresses = periodProgresses.filter { it.budget.scopeEnum == BudgetScope.BOOK }
 
-    val bookNames = remember(state.allAccountBooks) {
-        state.allAccountBooks.associate { it.id to it.name }
+    val bookNames = remember(allAccountBooks) {
+        allAccountBooks.associate { it.id to it.name }
     }
-    val realBooks = remember(state.allAccountBooks) {
-        state.allAccountBooks.filter { it.id != AccountBook.ALL_BOOKS_ID && !it.isAllBooks }
+    val realBooks = remember(allAccountBooks) {
+        allAccountBooks.filter { it.id != AccountBook.ALL_BOOKS_ID && !it.isAllBooks }
     }
     val context = LocalContext.current
     // 账本已删时预算可能残留指向不存在的 id：这里先取好兜底文案，
@@ -290,6 +286,7 @@ fun BudgetScreen(
             selected = null,
             optionLabel = { it.name },
             optionIcon = { it.icon.imageVector },
+            optionIconImage = { it.iconImage },
             // 兜底色与 AccountBookBadge 一致（Color.Gray），不用 toComposeColor 的默认橙
             optionTint = { it.color.toComposeColor(Color.Gray) },
             solidBadge = true,
@@ -444,48 +441,28 @@ private fun categoryOverHint(
 @Composable
 private fun PeriodSelector(selected: BudgetPeriod, onSelect: (BudgetPeriod) -> Unit) {
     val context = LocalContext.current
-    // 一个整体容器 + 内部滑块，而不是三个各自独立的胶囊：
-    // 外层铺 surfaceVariant 当槽，选中段在里面铺橙色，未选中段透明，
-    // 视觉上是「同一组里的切换」而不是「三个并列按钮」。
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp)
-    ) {
-        BudgetPeriod.entries.forEach { period ->
-            val active = period == selected
-            // 交互源保留（读屏/键盘的按下语义还在），但关掉水波纹：
-            // 选中态本身就用橙块表达，波纹会在相邻段上残留一块浅色印子
-            val interaction = remember(period) { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-                    .clip(CircleShape)
-                    .background(if (active) AccentOrange else Color.Transparent)
-                    .selectable(
-                        selected = active,
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Tab
-                    ) { onSelect(period) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = budgetPeriodLabel(context, period),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    color = if (active) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-        }
-    }
+    val entries = BudgetPeriod.entries
+    val selectedIndex = entries.indexOf(selected).coerceAtLeast(0)
+    SlidingSegmentedToggle(
+        options = entries.map { period ->
+            SlidingSegmentedOption(
+                label = budgetPeriodLabel(context, period),
+                indicatorColor = AccentOrange,
+                selectedTextColor = MaterialTheme.colorScheme.onPrimary
+            )
+        },
+        selectedIndex = selectedIndex,
+        onSelect = { onSelect(entries[it]) },
+        modifier = Modifier.fillMaxWidth(),
+        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        trackShape = CircleShape,
+        itemShape = CircleShape,
+        layout = SlidingSegmentedLayout(trackPadding = 4.dp, itemSpacing = 0.dp, itemPaddingVertical = 10.dp),
+        typography = SlidingSegmentedTypography(
+            textStyle = MaterialTheme.typography.labelLarge,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    )
 }
 
 // ── 总预算卡 ──
@@ -741,18 +718,37 @@ private fun TotalBudgetEmpty(period: BudgetPeriod, onEdit: () -> Unit) {
 private fun adaptiveTint(base: Color): Color =
     if (LocalIsDarkTheme.current) lerp(base, Color.White, 0.3f) else base
 
-/** 图标方块：40dp 圆角底 + 居中图标，三张卡的头部共用。 */
+/**
+ * 图标方块：圆角底 + 居中图标，预算页的总卡、分类卡与首页预警卡共用。
+ *
+ * 两种画法由 [solid] 切换：预算页用 12% 淡底 + 同色图标（[adaptiveTint] 深浅自适应），
+ * 首页预警卡用实心底 + 白色图标。首页卡也走这一个，同一个人在两处看到的是同一种图标块。
+ *
+ * [iconSize] 默认 `size / 2`；首页预警卡的块只有 20dp，那里单独传 11dp。
+ */
 @Composable
-private fun IconBadge(icon: ImageVector, tint: Color, size: Dp) {
+internal fun IconBadge(
+    icon: ImageVector,
+    tint: Color,
+    size: Dp,
+    iconSize: Dp = size * 0.5f,
+    /** true = 实心色块 + 白色图标（设计稿的方块）；false = 12% 淡底 + 同色图标（预算页）。 */
+    solid: Boolean = false
+) {
     val iconTint = adaptiveTint(tint)
     Box(
         modifier = Modifier
             .size(size)
             .clip(MaterialTheme.shapes.medium)
-            .background(iconTint.copy(alpha = 0.12f)),
+            .background(if (solid) iconTint else iconTint.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(size * 0.5f))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (solid) Color.White else iconTint,
+            modifier = Modifier.size(iconSize)
+        )
     }
 }
 

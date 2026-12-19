@@ -130,12 +130,12 @@ class BillImportViewModel @Inject constructor(
 
     val customExpenseCategories: StateFlow<List<CategoryItem>> = cachedCategoryConfigs
         .map { configs -> configs.filter { it.type == "BILL_EXPENSE" && it.isEnabled }
-            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) } }
+            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val customIncomeCategories: StateFlow<List<CategoryItem>> = cachedCategoryConfigs
         .map { configs -> configs.filter { it.type == "BILL_INCOME" && it.isEnabled }
-            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) } }
+            .map { CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 分类使用频次（支出+收入合并），用于把常用分类排前面 */

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -60,11 +61,11 @@ fun ReportScreen(
         .collectAsStateWithLifecycle()
     val reportCustomExpense = remember(reportCustomCfg) {
         reportCustomCfg.filter { it.type == "BILL_EXPENSE" && it.isEnabled }
-            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) }
+            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) }
     }
     val reportCustomIncome = remember(reportCustomCfg) {
         reportCustomCfg.filter { it.type == "BILL_INCOME" && it.isEnabled }
-            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor()) }
+            .map { com.palmnote.ui.components.CategoryItem(it.name, it.icon.imageVector, it.color.toComposeColor(), it.iconImage) }
     }
 
     Scaffold(
@@ -176,74 +177,49 @@ private fun PeriodSelector(state: ReportState, viewModel: ReportViewModel) {
 
 @Composable
 private fun IncomeExpenseToggle(state: ReportState, viewModel: ReportViewModel) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        listOf(stringResource(R.string.bill_expense), stringResource(R.string.bill_income)).forEachIndexed { index, label ->
-            val isSelected = state.incomeExpenseTab == index
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) { viewModel.setIncomeExpenseTab(index) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) {
-                        if (index == 0) ExpenseRed else IncomeGreen
-                    } else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
+    SlidingSegmentedToggle(
+        options = listOf(
+            SlidingSegmentedOption(
+                label = stringResource(R.string.bill_expense),
+                selectedTextColor = ExpenseRed
+            ),
+            SlidingSegmentedOption(
+                label = stringResource(R.string.bill_income),
+                selectedTextColor = IncomeGreen
+            )
+        ),
+        selectedIndex = state.incomeExpenseTab,
+        onSelect = { viewModel.setIncomeExpenseTab(it) },
+        modifier = Modifier.fillMaxWidth(),
+        trackShape = MaterialTheme.shapes.small,
+        itemShape = MaterialTheme.shapes.small,
+        layout = SlidingSegmentedLayout(trackPadding = 4.dp, itemSpacing = 4.dp, itemPaddingVertical = 10.dp),
+        typography = SlidingSegmentedTypography(
+            textStyle = MaterialTheme.typography.bodyMedium,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    )
 }
 
 @Composable
 private fun PeriodTabRow(state: ReportState, viewModel: ReportViewModel) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        listOf(stringResource(R.string.report_week), stringResource(R.string.report_month), stringResource(R.string.report_year)).forEachIndexed { index, label ->
-            val isSelected = state.periodTab == index
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) { viewModel.setPeriodTab(index) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
+    SlidingSegmentedToggle(
+        options = listOf(
+            SlidingSegmentedOption(stringResource(R.string.report_week)),
+            SlidingSegmentedOption(stringResource(R.string.report_month)),
+            SlidingSegmentedOption(stringResource(R.string.report_year))
+        ),
+        selectedIndex = state.periodTab,
+        onSelect = { viewModel.setPeriodTab(it) },
+        modifier = Modifier.fillMaxWidth(),
+        trackShape = MaterialTheme.shapes.small,
+        itemShape = MaterialTheme.shapes.small,
+        layout = SlidingSegmentedLayout(trackPadding = 4.dp, itemSpacing = 4.dp, itemPaddingVertical = 10.dp),
+        typography = SlidingSegmentedTypography(
+            textStyle = MaterialTheme.typography.bodyMedium,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    )
 }
 
 @Composable
@@ -292,6 +268,36 @@ private fun SummarySection(state: ReportState) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        val foreignCount = state.data.foreignBillCount
+        if (foreignCount > 0) {
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = DopamineAmber.copy(alpha = 0.14f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Outlined.Public,
+                        contentDescription = null,
+                        tint = DopamineAmber,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.report_foreign_bills_count, foreignCount, foreignCount
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DopamineAmber
+                    )
+                }
             }
         }
 
@@ -527,6 +533,8 @@ private fun CategoryRankingItem(cat: CategoryTotal, total: Long, isExpense: Bool
     val fraction = if (total > 0) (cat.total.toFloat() / total).toFloat() else 0f
     val color = getCatColor(cat.category, isExpense, customItems)
     val categoryItem = (if (isExpense) expenseCategoryItems else incomeCategoryItems).find { it.name == cat.category }
+    val customItem = customItems.find { it.name == cat.category }
+    val customIconImage = customItem?.iconImage.orEmpty()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -539,13 +547,17 @@ private fun CategoryRankingItem(cat: CategoryTotal, total: Long, isExpense: Bool
                 .background(color.copy(alpha = 0.1f)),
             contentAlignment = Alignment.Center
         ) {
-            categoryItem?.icon?.let {
-                Icon(
-                    it,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = color
-                )
+            if (hasCustomIconImage(customIconImage)) {
+                CustomIconImage(path = customIconImage, modifier = Modifier.fillMaxSize())
+            } else {
+                (categoryItem ?: customItem)?.icon?.let {
+                    Icon(
+                        it,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = color
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))

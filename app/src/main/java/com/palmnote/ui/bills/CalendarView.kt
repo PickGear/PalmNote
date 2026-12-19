@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.palmnote.app.R
 import com.palmnote.domain.model.toMoney
@@ -41,7 +42,7 @@ import kotlinx.coroutines.launch
  * （早期折叠视图直接复用了按月分页的 Pager，于是周视图里左右滑动会一次跳一整月，
  * 用户 2026-10-10 反馈「周视图下左右滑动应该是切换上下周才对」——见 [WeekRow]。）
  *
- * 交互（与生活页 [com.palmnote.ui.life.LifeMonthCalendar] 对齐）：
+ * 交互（与生活页月历弹层对齐）：
  * - **翻月 / 翻周只靠左右滑动**（HorizontalPager），原 `< >` 导航按钮已移除；
  *   年月文案不再画在这里，改由卡片头部（`BillScreen`）与「日历」标题同一行显示；
  * - 点击月视图里上下月的灰号 → 滑到相邻月；周视图里点跨月的灰号 → 切到那一天所属月的
@@ -198,22 +199,39 @@ fun CalendarView(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             dayNames.forEach { day ->
-                Text(
-                    text = day,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center
-                )
+                // 星期表头与日号同一档钳制：超大字号下 2 字表头会在 1/7 列宽里折行。
+                CalendarType.CalendarFontScale {
+                    Text(
+                        text = day,
+                        // 与生活页两处星期表头同款：11sp / Medium / onSurfaceVariant。
+                        fontSize = CalendarType.headerSize,
+                        fontWeight = CalendarType.headerWeight,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(CalendarType.headerGap))
 
         // 日历网格 —— 横向分页：周视图一周一页、月视图一月一页，左右滑动各自切换
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            // 格子边长由可用宽度推出（7 列，格子自带 2dp 内边距即行间距）→ 行高即格宽。
-            val cell = maxWidth / BILL_CAL_COLUMNS
+            // 列宽由可用宽度推出（7 列）。日格直径**周 / 月统一**（见 CalendarType）：
+            // 两处都封顶 40dp 且按列宽收缩（窄屏 / 分屏时不压列）。宽屏上也不无限涨大。
+            val column = maxWidth / BILL_CAL_COLUMNS
+            val weekCircle = minOf(CalendarType.weekCell, column)
+            val monthCircle = CalendarType.monthCircle(column)
+            // 行高 = 日号圆 + 圆下方独立点行（见 CalendarType.dotBlock）。点不塞进圆里：
+            // 选中圆只包日号，红绿点始终落在卡片底色上，有 / 无点、选中 / 未选中都同一位置。
+            val rowHeight = if (collapsed) {
+                weekCircle + CalendarType.dotBlock
+            } else {
+                monthCircle + CalendarType.dotBlock
+            }
+
             fun rowsOfPage(page: Int): Int = if (collapsed) {
                 1
             } else {
@@ -227,7 +245,7 @@ fun CalendarView(
             // +1dp 裁剪余量：格边长是小数 dp，容器与格子各自取整可能差 1px，
             // 不留余量时选中/今天的圆底会被 clipToBounds 裁掉一截。
             val gridHeight by animateDpAsState(
-                targetValue = cell * rows + BILL_CAL_CLIP_SLACK,
+                targetValue = rowHeight * rows + BILL_CAL_CLIP_SLACK,
                 label = "billMonthGridHeight"
             )
             Box(modifier = Modifier.fillMaxWidth().height(gridHeight).clipToBounds()) {
@@ -240,6 +258,8 @@ fun CalendarView(
                             dailyData = dailyData,
                             selectedDay = selectedDay,
                             today = today,
+                            slotHeight = weekCircle + CalendarType.dotBlock,
+                            circleSize = weekCircle,
                             onDaySelected = onDaySelected,
                             onJumpMonth = { ym -> onMonthChanged?.invoke(ym) }
                         )
@@ -252,6 +272,8 @@ fun CalendarView(
                             dailyData = if (dataMonth != null && pageMonth == dataMonth) dailyData else emptyMap(),
                             selectedDay = selectedDay,
                             today = today,
+                            slotHeight = monthCircle + CalendarType.dotBlock,
+                            circleSize = monthCircle,
                             onDaySelected = onDaySelected,
                             onJumpMonth = { delta ->
                                 scope.launch {
@@ -349,6 +371,7 @@ fun CalendarView(
  * 日历一格的数据。
  * [jumpMonth] 区分格子的点击语义：`0` = 本月日（点选该日）；`-1` / `+1` = 相邻月的灰号
  * （点后翻到上 / 下一月，与旧版「点灰号换月」一致，不改选中日）。
+ * [WeekRow] 自己处理跨月点击，构造时固定传 `0`，这里的值不参与它的点击判定。
  */
 private data class BillCalCell(
     val day: Int,
@@ -367,6 +390,8 @@ private fun MonthPage(
     dailyData: Map<Int, Pair<Long, Long>>,
     selectedDay: Int?,
     today: LocalDate,
+    slotHeight: Dp,
+    circleSize: Dp,
     onDaySelected: (Int) -> Unit,
     onJumpMonth: (Int) -> Unit
 ) {
@@ -400,12 +425,10 @@ private fun MonthPage(
                         }
                     }
                     DayCell(
-                        day = cell.day,
-                        isCurrentMonth = cell.inMonth,
-                        isToday = cell.isToday,
-                        isSelected = cell.isSelected,
-                        hasExpense = cell.hasExpense,
-                        hasIncome = cell.hasIncome,
+                        cell = cell,
+                        slotHeight = slotHeight,
+                        circleSize = circleSize,
+                        dayText = CalendarType.monthDayText,
                         onClick = { if (cell.jumpMonth == 0) onDaySelected(cell.day) else onJumpMonth(cell.jumpMonth) }
                     )
                 }
@@ -428,6 +451,8 @@ private fun WeekRow(
     dailyData: Map<Int, Pair<Long, Long>>,
     selectedDay: Int?,
     today: LocalDate,
+    slotHeight: Dp,
+    circleSize: Dp,
     onDaySelected: (Int) -> Unit,
     onJumpMonth: (String) -> Unit
 ) {
@@ -437,12 +462,19 @@ private fun WeekRow(
             val inMonth = dataMonth != null && YearMonth.from(date) == dataMonth
             val data = if (inMonth) dailyData[date.dayOfMonth] else null
             DayCell(
-                day = date.dayOfMonth,
-                isCurrentMonth = inMonth,
-                isToday = date == today,
-                isSelected = inMonth && date.dayOfMonth == selectedDay,
-                hasExpense = data != null && data.first > 0,
-                hasIncome = data != null && data.second > 0,
+                cell = BillCalCell(
+                    day = date.dayOfMonth,
+                    inMonth = inMonth,
+                    isToday = date == today,
+                    isSelected = inMonth && date.dayOfMonth == selectedDay,
+                    hasExpense = data != null && data.first > 0,
+                    hasIncome = data != null && data.second > 0,
+                    jumpMonth = 0
+                ),
+                slotHeight = slotHeight,
+                circleSize = circleSize,
+                // 周视图与生活页周历条同一套字（CalendarType）。
+                dayText = CalendarType.weekDayText,
                 onClick = {
                     if (inMonth) {
                         onDaySelected(date.dayOfMonth)
@@ -458,97 +490,96 @@ private fun WeekRow(
 
 @Composable
 private fun RowScope.DayCell(
-    day: Int,
-    isCurrentMonth: Boolean,
-    isToday: Boolean,
-    isSelected: Boolean,
-    hasExpense: Boolean,
-    hasIncome: Boolean,
+    cell: BillCalCell,
+    slotHeight: Dp,
+    circleSize: Dp,
+    dayText: CalendarDayText,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .weight(1f)
-            .aspectRatio(1f)
-            .padding(2.dp)
-            .clip(CircleShape)
-            .background(
-                when {
-                    // 选中底 = AccentOrange 实色（2026-10-11 用户定稿：浅橙两轮校准仍被否，
-                    // 「恢复到初始差不多的状态」）。不用 alpha：深色主题下叠暗卡底会变浑浊深棕。
-                    isSelected -> AccentOrange
-                    isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                    else -> Color.Transparent
-                }
-            )
+            .height(slotHeight)
+            // 点击区保留整格（比圆略大）；选中 / 今天的圆底见 [DayCircle]，不随列宽涨大。
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        // 内容整体下移半个点槽（3dp）：「数字 + 6dp 点槽」按 Center 居中时，多出的槽位会把
-        // 数字中心顶到格子中心上方 3dp —— 下移同样的量正好把数字送回格子正中，选中 / 今天的
-        // 圆底（对准格子中心）就与数字**恒同心**，不用按「有无圆点」给圆分叉（用户 2026-10-10
-        // 反馈「选中圆要视觉同心」；曾试过「无圆点时圆上移＋收小」的方案，圆会在两种状态间
-        // 跳 3dp 且大小不一，不如这个统一）。数字与圆点跟着一起下移 3dp，所有日子一致，
-        // 选中时圆点离圆边仍有约 6dp 余量。
-        Column(
-            modifier = Modifier.offset(y = BILL_CAL_DOT_SLOT / 2),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = "$day",
-                // 与生活页月历日格同源（`LifeMonthCalendar` 的 MonthDayCell）：同一令牌、同样只给
-                // fontSize、不挂 style。此前误用 `typography.bodySmall`（12sp），而本页格子更宽
-                // （7 列无列间距 + 卡片内边距 12dp vs 生活页 20dp），「字号 ÷ 边长」只有生活页的
-                // 82%，看着数字偏小（用户反馈）。统到 TypeScale.calDay 后两页一致。
-                fontSize = TypeScale.calDay,
-                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = when {
-                    isSelected -> Color.White
-                    isToday -> MaterialTheme.colorScheme.primary
-                    isCurrentMonth -> MaterialTheme.colorScheme.onSurface
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                }
-            )
-
-            // 指示点槽位：**恒定占位** —— 当天没有记录时也留着这一行的高度。
-            // 此前整行是 `if (有记录)` 才画，于是有记录的格子内容高出 6dp，被 Column 的
-            // Center 重新居中后数字整体上移约 3dp（＝槽位高的一半），同一行里
-            // 「有记录的数字」比「没记录的数字」高出一截（用户 2026-10-10 反馈）。
-            // 占位后所有格子的内容高度相同，数字的纵向位置就完全一致了。
-            //
-            // 圆点**恒用红 / 绿语义色**，任何状态都不改色不描边 ——
-            // 选中圆底定稿 = AccentOrange 实色（2026-10-11 用户拍板「恢复到初始差不多
-            // 的状态」；期间试过浅橙底两轮校准、白描边、深色圆点变体，均被否）。
-            // 红/绿对 AccentOrange 只有 1.66 / 1.30 : 1，用户接受初始观感。
-            Row(
-                modifier = Modifier
-                    .height(BILL_CAL_DOT_SLOT)
-                    .padding(top = BILL_CAL_DOT_GAP),
-                horizontalArrangement = Arrangement.spacedBy(BILL_CAL_DOT_GAP)
-            ) {
-                if (hasExpense) {
-                    Box(
-                        modifier = Modifier
-                            .size(BILL_CAL_DOT_SIZE)
-                            .clip(CircleShape)
-                            .background(ExpenseRed)
-                    )
-                }
-                if (hasIncome) {
-                    Box(
-                        modifier = Modifier
-                            .size(BILL_CAL_DOT_SIZE)
-                            .clip(CircleShape)
-                            .background(StatusActive)
-                    )
-                }
+        // 日号在超大系统字号下只放到 1.3x（见 CalendarType.maxFontScale），避免数字被圆裁掉。
+        CalendarType.CalendarFontScale {
+            // 日号圆在上、点行在下：选中底只包日号，点永远落在卡片底色上，
+            // 有 / 无点、选中 / 未选中的圆大小和点位置完全一致（见 CalendarType.dotBlock）。
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                DayCircle(cell, circleSize, dayText)
+                Spacer(Modifier.height(CalendarType.dotGap))
+                BillCalDots(cell)
             }
         }
     }
+}
+
+/** 日格里只负责日号的圆底；尺寸固定，与生活页月历格同口径。 */
+@Composable
+private fun DayCircle(
+    cell: BillCalCell,
+    circleSize: Dp,
+    dayText: CalendarDayText
+) {
+    Box(
+        modifier = Modifier
+            .size(circleSize)
+            .clip(CircleShape)
+            .background(
+                when {
+                    // 选中底 = AccentOrange 实色（2026-12-14 用户：日历橙色改回原来的品牌橙）。
+                    // 不用 alpha：深色主题下叠暗卡底会变浑浊深棕。
+                    cell.isSelected -> AccentOrange
+                    cell.isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                    else -> Color.Transparent
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "${cell.day}",
+            // 字号 / 粗细全部来自 CalendarType（与生活页周历条、月历格同源）。
+            fontSize = dayText.size,
+            fontWeight = when {
+                cell.isSelected -> CalendarType.selectedWeight
+                cell.isToday -> dayText.todayWeight
+                else -> dayText.weight
+            },
+            color = when {
+                cell.isSelected -> Color.White
+                cell.isToday -> MaterialTheme.colorScheme.primary
+                cell.inMonth -> MaterialTheme.colorScheme.onSurface
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            }
+        )
+    }
+}
+
+/**
+ * 圆下方的收支点行：恒定占位（空行也占 [CalendarType.dotSize] 高），
+ * 让有没有点的日号纵向位置不变。点恒用红 / 绿语义色，选中不换色、不贴圆边。
+ */
+@Composable
+private fun BillCalDots(cell: BillCalCell) {
+    Row(
+        modifier = Modifier.height(CalendarType.dotSize),
+        horizontalArrangement = Arrangement.spacedBy(CalendarType.dotGap)
+    ) {
+        if (cell.hasExpense) Dot(ExpenseRed)
+        if (cell.hasIncome) Dot(StatusActive)
+    }
+}
+
+/** 单个 5dp 收支点。 */
+@Composable
+private fun Dot(color: Color) {
+    Box(Modifier.size(CalendarType.dotSize).clip(CircleShape).background(color))
 }
 
 /**
@@ -587,16 +618,3 @@ private const val BILL_CAL_CENTER_PAGE = BILL_CAL_PAGE_COUNT / 2
 
 /** 网格容器高度的裁剪余量（小数 dp 取整，1dp 视觉不可感知）。 */
 private val BILL_CAL_CLIP_SLACK = 1.dp
-
-/** 日格指示点的直径（与生活页月历的 4dp 同尺寸）。 */
-private val BILL_CAL_DOT_SIZE = 4.dp
-
-/** 指示点与数字之间、以及两个点之间的间距。 */
-private val BILL_CAL_DOT_GAP = 2.dp
-
-/**
- * 日格里「指示点那一行」的固定高度。**不论当天有没有圆点都按这个高度占位**，
- * 这样有记录 / 没记录的格子内容总高相同，数字的纵向位置才会一致
- * （否则多出这一行会把数字往上顶 3dp，见 [DayCell]）。
- */
-private val BILL_CAL_DOT_SLOT = BILL_CAL_DOT_GAP + BILL_CAL_DOT_SIZE

@@ -575,8 +575,8 @@ internal fun DailyReceiptPaper(
     val maxItems = if (forceFull) Int.MAX_VALUE else DEFAULT_PRINTED_ITEMS
     // 条码数字 = 打印时间的年月日时分（yyyyMMddHHmm，恰好 12 位 EAN-13 数据位），扫码读到的就是这一刻
     val printCode = remember { SimpleDateFormat("yyyyMMddHHmm", Locale.getDefault()).format(Date()) }
-    val dayExpense = entries.filter { it.bill.type == BillType.EXPENSE }.sumOf { it.bill.amount }
-    val dayIncome = entries.filter { it.bill.type == BillType.INCOME }.sumOf { it.bill.amount }
+    val dayExpense = entries.filter { it.bill.type == BillType.EXPENSE }.sumOf { it.bill.baseAmount }
+    val dayIncome = entries.filter { it.bill.type == BillType.INCOME }.sumOf { it.bill.baseAmount }
     val sorted = remember(entries) { entries.sortedBy { it.bill.createdAt } }
 
     Column(modifier = Modifier.width(300.dp)) {
@@ -809,7 +809,7 @@ private fun ReceiptItem(entry: DailyReceiptEntry, wallets: Map<Long, String>) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                prefix + CurrencyUtils.formatCurrency(context, bill.amount.toMoney()),
+                prefix + CurrencyUtils.formatCurrency(context, bill.amount, bill.currency),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,

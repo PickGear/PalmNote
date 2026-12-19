@@ -2310,68 +2310,54 @@ private fun ReviewFilterRow(
     skippedCount: Int? = null,
     onDeselectAll: (() -> Unit)? = null
 ) {
+    val labels = buildList {
+        add(stringResource(R.string.bill_import_review_only, reviewCount))
+        add(
+            if (totalCount != null) {
+                stringResource(R.string.bill_import_filter_all_count, totalCount)
+            } else {
+                stringResource(R.string.bill_import_review_all)
+            }
+        )
+        if (skippedCount != null) {
+            add(stringResource(R.string.bill_import_filter_skipped, skippedCount))
+        }
+    }
+    val selectedIndex = when (filter) {
+        ReviewFilter.REVIEW -> 0
+        ReviewFilter.ALL -> 1
+        ReviewFilter.SKIPPED -> 2
+    }.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .then(if (onDeselectAll != null) Modifier.weight(1f) else Modifier.fillMaxWidth())
-                .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            SegmentedTab(
-                text = stringResource(R.string.bill_import_review_only, reviewCount),
-                selected = filter == ReviewFilter.REVIEW,
-                onClick = { onFilter(ReviewFilter.REVIEW) },
-                modifier = Modifier.weight(1f)
-            )
-            SegmentedTab(
-                text = if (totalCount != null) stringResource(R.string.bill_import_filter_all_count, totalCount)
-                else stringResource(R.string.bill_import_review_all),
-                selected = filter == ReviewFilter.ALL,
-                onClick = { onFilter(ReviewFilter.ALL) },
-                modifier = Modifier.weight(1f)
-            )
-            if (skippedCount != null) {
-                SegmentedTab(
-                    text = stringResource(R.string.bill_import_filter_skipped, skippedCount),
-                    selected = filter == ReviewFilter.SKIPPED,
-                    onClick = { onFilter(ReviewFilter.SKIPPED) },
-                    modifier = Modifier.weight(1f)
+        SlidingSegmentedToggle(
+            options = labels.map { SlidingSegmentedOption(it) },
+            selectedIndex = selectedIndex,
+            onSelect = { index ->
+                onFilter(
+                    when (index) {
+                        0 -> ReviewFilter.REVIEW
+                        1 -> ReviewFilter.ALL
+                        else -> ReviewFilter.SKIPPED
+                    }
                 )
-            }
-        }
+            },
+            modifier = if (onDeselectAll != null) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            trackShape = MaterialTheme.shapes.medium,
+            itemShape = MaterialTheme.shapes.small,
+            layout = SlidingSegmentedLayout(trackPadding = 3.dp, itemSpacing = 4.dp, itemPaddingVertical = 10.dp),
+            typography = SlidingSegmentedTypography(
+                textStyle = MaterialTheme.typography.labelLarge,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        )
         if (onDeselectAll != null) {
             Spacer(modifier = Modifier.width(8.dp))
             ImportSecondaryButton(text = stringResource(R.string.bill_import_select_none), onClick = onDeselectAll)
         }
-    }
-}
-
-/** 分段控件单段：选中 = surface 底 + 加粗 + onSurface；未选 = 透明底 + onSurfaceVariant */
-@Composable
-private fun SegmentedTab(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.small)
-            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) { onClick() }
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -2705,38 +2691,32 @@ private fun FileEditSheet(bill: ParsedBill, viewModel: BillImportViewModel, onDi
 }
 @Composable
 private fun BillTypeToggle(selected: BillType, onSelect: (BillType) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        listOf(BillType.EXPENSE to R.string.bill_expense, BillType.INCOME to R.string.bill_income).forEach { (t, labelRes) ->
-            val isSelected = selected == t
-            val segmentColor = if (t == BillType.INCOME) StatusActive else ExpenseRed
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(if (isSelected) segmentColor else Color.Transparent)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) { onSelect(t) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    stringResource(labelRes),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
+    val selectedIndex = if (selected == BillType.INCOME) 1 else 0
+    SlidingSegmentedToggle(
+        options = listOf(
+            SlidingSegmentedOption(
+                label = stringResource(R.string.bill_expense),
+                indicatorColor = ExpenseRed,
+                selectedTextColor = Color.White
+            ),
+            SlidingSegmentedOption(
+                label = stringResource(R.string.bill_income),
+                indicatorColor = StatusActive,
+                selectedTextColor = Color.White
+            )
+        ),
+        selectedIndex = selectedIndex,
+        onSelect = { onSelect(if (it == 0) BillType.EXPENSE else BillType.INCOME) },
+        modifier = modifier.fillMaxWidth(),
+        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        trackShape = MaterialTheme.shapes.medium,
+        itemShape = MaterialTheme.shapes.small,
+        layout = SlidingSegmentedLayout(trackPadding = 3.dp, itemSpacing = 4.dp, itemPaddingVertical = 10.dp),
+        typography = SlidingSegmentedTypography(
+            textStyle = MaterialTheme.typography.labelLarge,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    )
 }
 
 /**

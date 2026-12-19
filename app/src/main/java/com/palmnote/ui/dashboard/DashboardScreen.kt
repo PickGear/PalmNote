@@ -79,6 +79,8 @@ fun DashboardScreen(
     val categoryConfigs by viewModel.categoryConfigs.collectAsStateWithLifecycle()
     val demoModeOn by viewModel.demoModeOn.collectAsStateWithLifecycle()
     val amountsHidden by viewModel.amountsHidden.collectAsStateWithLifecycle()
+    // 预算卡第三行：true = 较上期环比，false = 剩余 / 超出金额（默认）
+    val budgetCardTrend by viewModel.budgetCardTrend.collectAsStateWithLifecycle()
     val profileNickname by viewModel.profileNickname.collectAsStateWithLifecycle()
     val profileAvatarPath by viewModel.profileAvatarPath.collectAsStateWithLifecycle()
 
@@ -512,7 +514,8 @@ fun DashboardScreen(
                                     cardConfigs = allConfigs,
                                     demoModeOn = demoModeOn,
                                     amountsHidden = amountsHidden,
-                                    onToggleAmounts = viewModel::toggleAmountsHidden
+                                    onToggleAmounts = viewModel::toggleAmountsHidden,
+                                    budgetCardTrend = budgetCardTrend
                                 )
                             }
                         }
@@ -552,7 +555,8 @@ fun DashboardScreen(
                             cardConfigs = allConfigs,
                             demoModeOn = demoModeOn,
                             amountsHidden = amountsHidden,
-                            onToggleAmounts = viewModel::toggleAmountsHidden
+                            onToggleAmounts = viewModel::toggleAmountsHidden,
+                            budgetCardTrend = budgetCardTrend
                         )
                     }
                 }
@@ -570,6 +574,9 @@ fun DashboardScreen(
                 onBudgetTargetChange = { period, scope, category, bookId ->
                     viewModel.setBudgetTarget(period, scope, category, bookId)
                 },
+                budgetCardTrend = budgetCardTrend,
+                onBudgetCardTrendChange = viewModel::setBudgetCardTrend,
+                budgetReminderEnabled = state.budgetReminderEnabled,
                 onDismiss = { showCardDialog = false }
             )
         }
