@@ -1,17 +1,33 @@
-# PalmNote
+<p align="center">
+  <img src="docs/assets/app-icon.png" width="96" alt="PalmNote app icon">
+</p>
 
-> [中文](README.md) | **English**
+<h1 align="center">PalmNote</h1>
 
-[![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.2.21-purple.svg)
-![API](https://img.shields.io/badge/minSdk-26-brightgreen.svg)
-![API](https://img.shields.io/badge/targetSdk-34-orange.svg)
-[![Release](https://img.shields.io/github/v/release/PickGear/PalmNote)](https://github.com/PickGear/PalmNote/releases)
-[![CI](https://github.com/PickGear/PalmNote/actions/workflows/ci.yml/badge.svg)](https://github.com/PickGear/PalmNote/actions/workflows/ci.yml)
+<p align="center">
+  <b>A local-first life tracking app: expense tracking · item management · life planning · password vault</b>
+</p>
+
+<p align="center">
+  <a href="README.md">中文</a> ·
+  <a href="https://github.com/PickGear/PalmNote/releases/latest">Download</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="docs/privacy/privacy-en.md">Privacy Policy</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Kotlin-2.2.21-purple.svg" alt="Kotlin 2.2.21">
+  <img src="https://img.shields.io/badge/minSdk-26-brightgreen.svg" alt="minSdk 26">
+  <img src="https://img.shields.io/badge/targetSdk-34-orange.svg" alt="targetSdk 34">
+  <a href="https://github.com/PickGear/PalmNote/releases"><img src="https://img.shields.io/github/v/release/PickGear/PalmNote" alt="GitHub Release"></a>
+  <a href="https://github.com/PickGear/PalmNote/actions/workflows/ci.yml"><img src="https://github.com/PickGear/PalmNote/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
 
 > **⚠️ Disclaimer:** PalmNote is under active development. You may encounter bugs or incomplete features. Feedback and contributions are welcome! In 1.5.0, the Life page features and home-screen widgets are not finished yet and cannot be used normally; please wait for a future update.
 
-A **local-first** life tracking app that combines expense tracking, item management, life planning, and a password vault into one. No registration required — your data is stored locally; network access is used only for exchange-rate updates and GitHub version checks/downloads, both controllable in Settings.
+PalmNote requires no registration — your data is stored locally; network access is used only for exchange-rate updates and GitHub version checks/downloads, both controllable in Settings.
 
 ## Screenshots
 
@@ -42,13 +58,14 @@ A **local-first** life tracking app that combines expense tracking, item managem
 
 [![GitHub Release](https://img.shields.io/github/v/release/PickGear/PalmNote?label=Latest)](https://github.com/PickGear/PalmNote/releases/latest)
 
-Grab the latest APK (currently **v1.5.0**) from [Releases](https://github.com/PickGear/PalmNote/releases), or build it yourself.
+Grab the latest APK (currently **v1.5.0**) from [Releases](https://github.com/PickGear/PalmNote/releases), or [build it yourself](#build).
 
-**v1.5.0 highlights**: multi-currency accounting with exchange rates, recurring transfers, credit-card billing cycles, in-app update checks and demo mode; redesigned Life, Items, Accounts and home-screen widgets; screenshot OCR removed, shrinking the APK from ~71 MB to ~15 MB. **Note: the Life page features and home-screen widgets are not finished yet and cannot be used normally; please wait for a future update.** See the [changelog](CHANGELOG.md) and [release notes](docs/release-notes/v1.5.0.md).
+**v1.5.0 highlights**
+- Multi-currency accounting with exchange rates, recurring transfers, credit-card billing cycles, in-app update checks and demo mode
+- Redesigned Life, Items, Accounts and home-screen widgets
+- Screenshot OCR removed, shrinking the APK from ~71 MB to ~15 MB
 
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md).
+**Note**: the Life page features and home-screen widgets are not finished yet and cannot be used normally; please wait for a future update. See the [changelog](CHANGELOG.md) and [release notes](docs/release-notes/v1.5.0.md).
 
 ## Features
 

@@ -1,17 +1,33 @@
-# PalmNote 掌记
+<p align="center">
+  <img src="docs/assets/app-icon.png" width="96" alt="PalmNote 应用图标">
+</p>
 
-> **中文** | [English](README.en.md)
+<h1 align="center">PalmNote</h1>
 
-[![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.2.21-purple.svg)
-![API](https://img.shields.io/badge/minSdk-26-brightgreen.svg)
-![API](https://img.shields.io/badge/targetSdk-34-orange.svg)
-[![Release](https://img.shields.io/github/v/release/PickGear/PalmNote)](https://github.com/PickGear/PalmNote/releases)
-[![CI](https://github.com/PickGear/PalmNote/actions/workflows/ci.yml/badge.svg)](https://github.com/PickGear/PalmNote/actions/workflows/ci.yml)
+<p align="center">
+  <b>本地优先（local-first）的生活记录应用：记账 · 物品管理 · 生活规划与记录 · 密码本</b>
+</p>
+
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="https://github.com/PickGear/PalmNote/releases/latest">下载</a> ·
+  <a href="CHANGELOG.md">更新日志</a> ·
+  <a href="docs/privacy/privacy-zh.md">隐私政策</a> ·
+  <a href="CONTRIBUTING.md">参与贡献</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Kotlin-2.2.21-purple.svg" alt="Kotlin 2.2.21">
+  <img src="https://img.shields.io/badge/minSdk-26-brightgreen.svg" alt="minSdk 26">
+  <img src="https://img.shields.io/badge/targetSdk-34-orange.svg" alt="targetSdk 34">
+  <a href="https://github.com/PickGear/PalmNote/releases"><img src="https://img.shields.io/github/v/release/PickGear/PalmNote" alt="GitHub Release"></a>
+  <a href="https://github.com/PickGear/PalmNote/actions/workflows/ci.yml"><img src="https://github.com/PickGear/PalmNote/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
 
 > **⚠️ 声明：** PalmNote 正在活跃开发中，可能存在问题和未完善的功能，欢迎反馈与建议！当前 1.5.0 中生活页功能与桌面小组件尚未完成，暂不能正常使用，请等待后续更新。
 
-一款 **本地优先（local-first）** 的生活记录应用，集成记账、物品管理、生活规划与记录、密码本于一体。无需注册，数据全部存储于本地；仅汇率更新与 GitHub 版本检查 / 下载按需联网，均可在设置中关闭。
+PalmNote 无需注册，数据全部存储于本地；仅汇率更新与 GitHub 版本检查 / 下载按需联网，均可在设置中关闭。
 
 ## 截图
 
@@ -42,13 +58,14 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/PickGear/PalmNote?label=最新版本)](https://github.com/PickGear/PalmNote/releases/latest)
 
-从 [Releases](https://github.com/PickGear/PalmNote/releases) 下载最新 APK（当前正式版 **v1.5.0**），或自行构建。
+从 [Releases](https://github.com/PickGear/PalmNote/releases) 下载最新 APK（当前正式版 **v1.5.0**），或[自行构建](#构建)。
 
-**v1.5.0 亮点**：多币种记账与汇率闭环、周期转账、信用卡账期、应用内检查更新、演示模式；生活页、物品页、账户页与桌面小组件全面重做；移除截图 OCR，安装包体积由约 71 MB 缩减至约 15 MB。**注意：生活页功能与桌面小组件尚未完成，暂不能正常使用，请等待后续更新。** 详见 [更新日志](CHANGELOG.md) 与 [发布说明](docs/release-notes/v1.5.0.md)。
+**v1.5.0 亮点**
+- 多币种记账与汇率闭环、周期转账、信用卡账期、应用内检查更新、演示模式
+- 生活页、物品页、账户页与桌面小组件全面重做
+- 移除截图 OCR，安装包体积由约 71 MB 缩减至约 15 MB
 
-## 更新日志
-
-详见 [CHANGELOG.md](CHANGELOG.md)。
+**注意**：生活页功能与桌面小组件尚未完成，暂不能正常使用，请等待后续更新。详见 [更新日志](CHANGELOG.md) 与 [发布说明](docs/release-notes/v1.5.0.md)。
 
 ## 功能特性
 
