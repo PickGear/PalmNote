@@ -31,7 +31,7 @@ import com.palmnote.data.db.entity.LifeTemplate
  * ## 与 [LifeTemplateRouteType] 的分工
  *
  * `RouteType` 是**路由分类**（10 个值，含 MOOD / JOURNAL / COUNTUP 等尚无专属详情跳转的类型）；
- * `Kind` 是**行为身份**（12 个值 = `GENERIC` + 11 个有专属行为分支的类型）。两者不合并：
+ * `Kind` 是**行为身份**（13 个值 = `GENERIC` + 12 个有专属行为分支的类型）。两者不合并：
  * RouteType 的额外值不影响任何行为分支，混进来只会扩大迁移面。
  */
 enum class LifeTemplateKind {
@@ -71,7 +71,15 @@ enum class LifeTemplateKind {
     STUDY,
 
     /** 旅行（行程专属区块，且吃掉的字段 key 与其它类型不同）。 */
-    TRAVEL
+    TRAVEL,
+
+    /**
+     * 记录追踪（累计型）：与打卡（HABIT）的「今天有没有」不同，记录追踪是
+     * 「这件事累计发生过几次」，每次发生追加一条记录（dueDate = 发生日）。
+     * 详情页展示累计次数 / 本月 / 连续 / 平均间隔 / 上次，并提供「记录今天」快捷入口。
+     * 一天最多一条（同一天内容可经记录表单追加）。
+     */
+    TRACK
 }
 
 /**
@@ -98,6 +106,7 @@ fun kindFromIcon(icon: String): LifeTemplateKind = when (icon) {
     "mood" -> LifeTemplateKind.MOOD
     "school" -> LifeTemplateKind.STUDY
     "flight" -> LifeTemplateKind.TRAVEL
+    "track" -> LifeTemplateKind.TRACK
     else -> LifeTemplateKind.GENERIC
 }
 

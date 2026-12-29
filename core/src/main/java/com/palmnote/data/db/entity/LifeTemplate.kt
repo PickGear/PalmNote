@@ -1,16 +1,19 @@
 package com.palmnote.data.db.entity
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import androidx.compose.runtime.Immutable
 import com.palmnote.R
 
-@Entity(tableName = "life_templates", indices = [
-    Index(value = ["category"], name = "idx_template_category"),
-    Index(value = ["isHidden"], name = "idx_template_visible")
-])
+@Entity(
+    tableName = "life_templates",
+    indices = [
+        Index(value = ["category"], name = "idx_template_category"),
+        Index(value = ["isHidden"], name = "idx_template_visible")
+    ]
+)
 @Immutable
 data class LifeTemplate(
     @PrimaryKey(autoGenerate = true)
@@ -102,7 +105,8 @@ private val BUILTIN_NAME_RES: Map<String, Int> = mapOf(
     "BarChart" to R.string.template_report_name,
     "timer" to R.string.template_focus_name,
     "fitness_center" to R.string.template_body_name,
-    "build" to R.string.template_maintenance_name
+    "build" to R.string.template_maintenance_name,
+    "track" to R.string.template_track_name
 )
 
 fun LifeTemplate.getDisplayName(context: Context): String {
@@ -143,6 +147,7 @@ fun LifeTemplate.getDisplayDescription(context: Context): String {
         "timer" -> context.getString(R.string.template_focus_desc)
         "fitness_center" -> context.getString(R.string.template_body_desc)
         "build" -> context.getString(R.string.template_maintenance_desc)
+        "track" -> context.getString(R.string.template_track_desc)
         else -> description
     }
 }

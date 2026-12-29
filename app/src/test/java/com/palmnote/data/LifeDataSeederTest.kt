@@ -73,11 +73,11 @@ class LifeDataSeederTest {
     }
 
     @Test
-    fun `lifeTemplateSeeds contains all 18 builtin templates`() {
+    fun `lifeTemplateSeeds contains all 19 builtin templates`() {
         val seeds = seeder().lifeTemplateSeeds
-        // 18 = 19 个内置模板 − 1 个退役（「周报月报」，v1.27 → 报告改由统计页承担）；
+        // 19 = 20 个内置模板 − 1 个退役（「周报月报」，v1.27 → 报告改由统计页承担）；
         // v1.4.2 新增「目标」（原 goals 表并入模板体系）
-        assertEquals(18, seeds.size)
+        assertEquals(19, seeds.size)
     }
 
     @Test

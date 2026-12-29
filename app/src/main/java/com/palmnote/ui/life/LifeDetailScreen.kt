@@ -1,5 +1,8 @@
 package com.palmnote.ui.life
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -7,9 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +59,7 @@ import com.palmnote.ui.components.AppDialog
 import com.palmnote.ui.components.SecondaryTopAppBar
 import com.palmnote.ui.theme.BigCardShape
 import com.palmnote.ui.theme.Spacing
+import kotlinx.coroutines.delay
 
 /**
  * 详情页（总纲 §14）：**四段骨架** —— ① 英雄区 / ② 主指标行 / ③ 结构区 / ④ 时间与关联。
@@ -132,27 +132,27 @@ private fun LifeDetailScreenBody(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(pageBg)) {
-        val ready = state as? DetailUiState.Ready
-        DetailHeader(
-            pink = pink,
-            title = ready?.ui?.ctx?.item?.title.orEmpty(),
-            accent = ready?.ui?.ctx?.accent,
-            menuOpen = menuOpen,
-            onMenuOpenChange = { menuOpen = it },
-            onBack = onBack,
-            actions = DetailHeaderActions(
-                onShare = ready?.let { { shareOpen = true } },
-                onEditTemplate = ready?.ui?.ctx?.template?.id?.let { id -> { onEditTemplate(id) } },
-                onEditRecord = ready?.let { { onEditRecord(it.ui.ctx.item.id) } },
-                onDelete = { confirmDelete = true }
+            val ready = state as? DetailUiState.Ready
+            DetailHeader(
+                pink = pink,
+                title = ready?.ui?.ctx?.item?.title.orEmpty(),
+                accent = ready?.ui?.ctx?.accent,
+                menuOpen = menuOpen,
+                onMenuOpenChange = { menuOpen = it },
+                onBack = onBack,
+                actions = DetailHeaderActions(
+                    onShare = ready?.let { { shareOpen = true } },
+                    onEditTemplate = ready?.ui?.ctx?.template?.id?.let { id -> { onEditTemplate(id) } },
+                    onEditRecord = ready?.let { { onEditRecord(it.ui.ctx.item.id) } },
+                    onDelete = { confirmDelete = true }
+                )
             )
-        )
 
-        when (val s = state) {
-            is DetailUiState.Ready -> DetailReadySection(s, viewModel)
-            else -> DetailStateFallback(s)
+            when (val s = state) {
+                is DetailUiState.Ready -> DetailReadySection(s, viewModel)
+                else -> DetailStateFallback(s)
+            }
         }
-    }
 
         // 庆祝卡是浮层（fillMaxSize 居中）：此前排在 fillMaxSize().verticalScroll() 的
         // DetailBody 之后、分到 0 剩余高度被推出屏幕，用户基本只能看到震动。挪进外层 Box。
@@ -434,6 +434,7 @@ private fun DetailReadySection(s: DetailUiState.Ready, viewModel: LifeDetailView
             onEditField = { key, raw -> viewModel.setFieldValue(key, raw) }
         ),
         onToggleCheckIn = { viewModel.toggleCheckIn() },
+        onRecordToday = { viewModel.recordToday() },
         onFocusSessionSaved = { viewModel.saveFocusSession(it) },
         // 计时归属：全局只有一份计时态，只在这条记录上显示；别的记录看到的是空态，
         // 否则 A 记录开始计时、B 记录停止就会把时长记错账。
@@ -451,6 +452,7 @@ private fun DetailBody(
     ui: DetailUi,
     actions: DetailRowActions,
     onToggleCheckIn: () -> Unit,
+    onRecordToday: () -> Unit,
     onFocusSessionSaved: (Long) -> Unit,
     focusTimer: LifeDetailViewModel.FocusTimerState,
     onFocusStart: () -> Unit,
@@ -506,6 +508,9 @@ private fun DetailBody(
         // 打卡模板：③ 结构区之前放「今日打卡」按钮（dtl_11 §14.12(5)）
         HabitCheckInSlot(ctx, ui.checkInTodayDone, onToggleCheckIn)
 
+        // 记录追踪模板：放「记录今天」按钮（只增不退，一天最多一条）
+        TrackRecordSlot(ctx, ui.checkInTodayDone, onRecordToday)
+
         StructureGroups(ui, ctx, actions)
 
         // ④ 时间与关联
@@ -535,18 +540,51 @@ private fun HabitCheckInSlot(ctx: DetailCtx, done: Boolean, onToggle: () -> Unit
     CheckInTodayButton(done = done, onClick = onToggle, accent = ctx.accent)
 }
 
+/** 记录追踪槽位：③ 结构区之前放「记录今天」按钮（只增不退，一天最多一条），非追踪模板空操作。 */
+@Composable
+private fun TrackRecordSlot(ctx: DetailCtx, done: Boolean, onRecord: () -> Unit) {
+    if (ctx.template.getKind() != LifeTemplateKind.TRACK) return
+    Spacer(Modifier.height(Spacing.sm))
+    val haptics = LocalHapticFeedback.current
+    Button(
+        onClick = {
+            if (!done) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onRecord()
+        },
+        enabled = !done,
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        shape = BigCardShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (done) MaterialTheme.colorScheme.surfaceVariant else ctx.accent,
+            contentColor = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    ) {
+        Text(
+            if (done) stringResource(R.string.life_detail_track_recorded) else stringResource(R.string.life_detail_track_record_today),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
 @Composable
 private fun BirthdayReminderLine(ctx: DetailCtx) {
     val reminderOn = ctx.raw("reminder")?.let {
         runCatching {
-            (kotlinx.serialization.json.Json.parseToJsonElement(it)
-                as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrict()
+            (
+                kotlinx.serialization.json.Json.parseToJsonElement(it)
+                    as? kotlinx.serialization.json.JsonPrimitive
+                )?.content?.toBooleanStrict()
         }.getOrNull()
     } ?: true
     val advance = ctx.raw("advanceDays")?.let {
         runCatching {
-            (kotlinx.serialization.json.Json.parseToJsonElement(it)
-                as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+            (
+                kotlinx.serialization.json.Json.parseToJsonElement(it)
+                    as? kotlinx.serialization.json.JsonPrimitive
+                )?.content?.toDoubleOrNull()
         }.getOrNull()
     }?.toInt()?.takeIf { it >= 0 }
     val lunar = parseLunarFlag(ctx.raw("lunar"))

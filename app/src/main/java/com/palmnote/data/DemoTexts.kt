@@ -22,7 +22,10 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 internal object DemoTexts {
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
 
     /** 当前应用语言是否为中文（含 zh-CN / zh-TW）。 */
     fun isChinese(context: Context): Boolean =
@@ -419,6 +422,7 @@ internal object DemoTexts {
         "专注" to "Focus",
         "身体记录" to "Body metrics",
         "物品维护" to "Upkeep",
+        "记录追踪" to "Track Record",
         "设定存款目标，记录储蓄进度" to "Set a savings goal and track progress",
         "管理购物清单和预算" to "Manage shopping lists and budgets",
         "管理日常待办事项" to "Manage daily to-dos",
@@ -437,6 +441,7 @@ internal object DemoTexts {
         "记录体重、睡眠与运动，健康看得见" to "Track weight, sleep and exercise — health made visible",
         "滤芯、牙刷等消耗品的更换周期提醒（区别于「物品」的资产台账）" to
             "Replacement-cycle reminders for consumables like filters and toothbrushes (distinct from the asset ledger)",
+        "记录一件事每次发生的时间，累计统计" to "Log each time something happens and see cumulative stats",
 
         // ── 记账 / 物品：中性样例种子（v16 类型化种子，WealthDemoSeed.kt） ──
         "早餐铺" to "Breakfast stall",

@@ -20,6 +20,7 @@ import com.palmnote.domain.model.parseTable
 import com.palmnote.domain.model.resolveProgressForm
 import com.palmnote.domain.util.DateUtils
 import com.palmnote.domain.util.LifeTemplateKind
+import com.palmnote.domain.util.StreakEngine
 import com.palmnote.domain.util.getKind
 import com.palmnote.ui.theme.LifeMoodAngry
 import com.palmnote.ui.theme.LifeMoodHappy
@@ -27,16 +28,15 @@ import com.palmnote.ui.theme.LifeMoodNormal
 import com.palmnote.ui.theme.LifeMoodSad
 import com.palmnote.ui.theme.LifeMoodUpset
 import com.palmnote.ui.theme.ModuleLife
+import com.palmnote.ui.utils.LifeNumFormat
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import com.palmnote.ui.utils.LifeNumFormat
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.Instant
-import com.palmnote.domain.util.StreakEngine
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -144,6 +144,7 @@ class DetailCtx(
                 "flight" -> HeroForm.ROUTE
                 "menu_book" -> HeroForm.COVER
                 "book" -> HeroForm.NOTE
+                "track" -> HeroForm.NOTE
                 "checklist" -> HeroForm.TODO
                 "mood" -> HeroForm.MOOD
                 "timer" -> HeroForm.TIMER
@@ -639,6 +640,7 @@ private fun progressValueRow(
     // 带分母的进度：标签按设计稿拼成「已订 ¥1,800 / ¥4,000」（金额型带 ¥），
     // 值（右侧）给百分比 —— dtl_04 的 bar 行两个量都要，缺一个就不是那一行。
     val hasTarget = config.progressTargetKey.isNotBlank() || config.max != null
+
     // 金额型（CURRENCY）用汇号写法，和设计稿 dtl_04「已订 ¥1,800 / ¥4,000」一致；
     // 非金额仍走既有 `ctx.format`（保留各自的单位）。
     fun amountText(key: String): String? = ctx.num(key)?.let { v ->

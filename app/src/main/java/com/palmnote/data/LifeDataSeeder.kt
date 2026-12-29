@@ -5,11 +5,11 @@ import androidx.room.withTransaction
 import com.palmnote.data.db.AppDatabase
 import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.domain.model.ReminderSpec
-import dagger.hilt.android.qualifiers.ApplicationContext
 import com.palmnote.domain.repository.LifeTemplateRepository
 import com.palmnote.domain.util.BuiltinGoalTemplate
 import com.palmnote.domain.util.kindFromIcon
 import com.palmnote.ui.theme.lifeTemplateIdentityHex
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -32,7 +32,7 @@ class LifeDataSeeder(
 ) {
     companion object {
         /** 当前种子版本；每次重写种子默认值时 +1（§7.3 seedVersion 投递）。 */
-        const val SEED_VERSION = 14
+        const val SEED_VERSION = 15
         private const val KEY_SEED_VERSION = "life_seed_version"
         private const val KEY_CUSTOMIZED = "customized_template_ids"
 
@@ -402,11 +402,11 @@ class LifeDataSeeder(
             "生日", "时间", "cake", "记录重要日期", 13,
             """[{"key":"date","label":"日期","type":"DATE","required":true,"showInCard":true,"showInDetail":false,"sortOrder":1},""" +
                 """{"key":"reminder","label":"提醒","type":"BOOLEAN","required":false,""" +
-                    """"defaultValue":"true","showInCard":true,"showInDetail":false,"sortOrder":2},""" +
+                """"defaultValue":"true","showInCard":true,"showInDetail":false,"sortOrder":2},""" +
                 """{"key":"relation","label":"关系","type":"SELECT",""" +
-                    """"options":["家人","亲戚","朋友","同学","同事","其他"],"showInCard":true,"sortOrder":3},""" +
+                """"options":["家人","亲戚","朋友","同学","同事","其他"],"showInCard":true,"sortOrder":3},""" +
                 """{"key":"advanceDays","label":"提前提醒","type":"NUMBER","required":false,""" +
-                    """"unit":"天","min":0.0,"max":30.0,"showInCard":false,"showInDetail":false,"sortOrder":4},""" +
+                """"unit":"天","min":0.0,"max":30.0,"showInCard":false,"showInDetail":false,"sortOrder":4},""" +
                 """{"key":"gifts","label":"礼物","type":"CHECKLIST","showInCard":false,"sortOrder":5},""" +
                 """{"key":"person","label":"人物","type":"PERSON","showInCard":false,"showInDetail":false,"sortOrder":6},""" +
                 """{"key":"avatar","label":"头像","type":"IMAGE","showInCard":false,"showInDetail":false,"sortOrder":7},""" +
@@ -424,11 +424,11 @@ class LifeDataSeeder(
             "纪念日", "时间", "celebration", "记录那些值得铭记的日子", 16,
             """[{"key":"date","label":"日期","type":"DATE","required":true,"showInCard":true,"sortOrder":1},""" +
                 """{"key":"reminder","label":"提醒","type":"BOOLEAN","required":false,""" +
-                    """"defaultValue":"true","showInCard":false,"showInDetail":false,"sortOrder":2},""" +
+                """"defaultValue":"true","showInCard":false,"showInDetail":false,"sortOrder":2},""" +
                 """{"key":"relation","label":"关系","type":"SELECT",""" +
-                    """"options":["家人","亲戚","朋友","同学","同事","其他"],"showInCard":true,"sortOrder":3},""" +
+                """"options":["家人","亲戚","朋友","同学","同事","其他"],"showInCard":true,"sortOrder":3},""" +
                 """{"key":"advanceDays","label":"提前提醒","type":"NUMBER","required":false,""" +
-                    """"unit":"天","min":0.0,"max":30.0,"showInCard":false,"showInDetail":false,"sortOrder":4},""" +
+                """"unit":"天","min":0.0,"max":30.0,"showInCard":false,"showInDetail":false,"sortOrder":4},""" +
                 """{"key":"person","label":"人物","type":"PERSON","showInCard":false,"sortOrder":5},""" +
                 """{"key":"photos","label":"相册","type":"IMAGE","showInCard":false,"sortOrder":6},""" +
                 """{"key":"lunar","label":"按农历重复","type":"BOOLEAN","showInCard":false,"showInDetail":false,"sortOrder":7},""" +
@@ -496,16 +496,27 @@ class LifeDataSeeder(
                 """{"key":"cycle","label":"更换周期","type":"DURATION","required":false,"unit":"天","showInCard":false,"sortOrder":3},""" +
                 """{"key":"photo","label":"照片","type":"IMAGE","showInCard":false,"sortOrder":4},""" +
                 """{"key":"reminder","label":"提醒","type":"BOOLEAN","required":false,""" +
-                    """"defaultValue":"true","showInCard":false,"sortOrder":5}]""",
+                """"defaultValue":"true","showInCard":false,"sortOrder":5}]""",
             """["card","list"]""", flowJson("ARCHIVED" to "已归档"),
             """{"allowCrossLink":false,"targetTypes":[]}""",
             // 周期提醒（audit-1110 补齐描述承诺）：起点 boughtAt + cycle 天数，Worker 到周期/过期提醒
             reminderConfig = ReminderSpec(ReminderSpec.Kind.UPKEEP, dateKey = "boughtAt")
         ),
+        // ── 20 记录追踪（新增，2026-12-29）：累计型记录，每次发生追加一条（dueDate=发生日）──
+        //    与「打卡」的区别：打卡是「今天有没有」（toggle、软撤销），记录追踪是
+        //    「这件事累计发生过几次」（只增不退，一天最多一条）。详情页给累计统计 +「记录今天」。
+        buildTemplate(
+            "记录追踪", "记录", "track", "记录一件事每次发生的时间，累计统计", 20,
+            """[{"key":"note","label":"备注","type":"TEXT","required":false,"showInCard":false,"sortOrder":1}]""",
+            """["card","list"]""", flowJson("ARCHIVED" to "已归档"),
+            """{"allowCrossLink":false,"targetTypes":[]}"""
+        ),
         // ── 19 目标（v1.4.2）：原独立 `goals` 表并入模板体系 ——
         //    定义常量抽在 core 的 BuiltinGoalTemplate（迁移 MIGRATION_17_18 要建同一行模板，
         //    两处必须逐字节一致）；进度用 current/target，**递减型**（戒烟 20→0）填「起始值」即可，
         //    方向由数据决定（起始值 > 目标值 → 递减），配置层没有方向开关。
+        //    ⚠️ 历史编号 19 不重排（与 §5.0 表对齐）；列表顺序上它排在 20 记录追踪之后仅因
+        //    buildTemplate 调用顺序，展示排序由 sortOrder 决定。
         buildTemplate(
             BuiltinGoalTemplate.NAME, BuiltinGoalTemplate.CATEGORY, BuiltinGoalTemplate.ICON,
             BuiltinGoalTemplate.DESCRIPTION, BuiltinGoalTemplate.SORT_ORDER,

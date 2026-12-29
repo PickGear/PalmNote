@@ -5,7 +5,6 @@ package com.palmnote.ui.life
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +36,7 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Timer
@@ -221,8 +221,10 @@ fun LifeScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Filled.Add, contentDescription = null,
-                                tint = Color.White, modifier = Modifier.size(24.dp)
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
@@ -518,9 +520,9 @@ internal fun iconFor(key: String): ImageVector = when (key) {
     "build" -> Icons.Outlined.Build
     "flag" -> Icons.Outlined.Flag
     "trending_up" -> Icons.AutoMirrored.Filled.TrendingUp
+    "track" -> Icons.Filled.History
     else -> Icons.Filled.Circle
 }
-
 
 /** 分类 DB 值 → chip 展示文案（复用四格的分类名，不新造词）。 */
 @Composable
@@ -653,4 +655,3 @@ private fun AllTemplatesClosedState(onOpenManage: () -> Unit) {
         }
     }
 }
-

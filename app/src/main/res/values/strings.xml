@@ -567,6 +567,11 @@
     <string name="life_metric_total_duration">累计时长</string>
     <string name="life_metric_avg_rating">平均评分</string>
     <string name="life_metric_month_average">本月平均</string>
+    <string name="life_metric_avg_interval">平均间隔</string>
+    <string name="life_metric_avg_interval_days">%1$s 天/次</string>
+    <string name="life_metric_last_occurrence">上次</string>
+    <string name="life_detail_track_record_today">记录今天</string>
+    <string name="life_detail_track_recorded">今天已记录</string>
     <string name="life_detail_delete_title">删除这条记录？</string>
     <string name="life_detail_delete_message">删除后无法恢复。</string>
     <string name="life_detail_delete_confirm">删除</string>

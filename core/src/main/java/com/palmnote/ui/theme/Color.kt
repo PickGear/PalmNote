@@ -83,10 +83,10 @@ val AccentOrangeDeep = Color(0xFFE46E22)
  * 不用浅语义色（StatusHeld #34A853 等）直接当文字：它们压在淡底上只有 1.8–2.7:1，
  * 会重蹈状态按钮「同色淡底 + 同色字」看不清的坑。四色对白底 5.38~5.80:1、对各自淡底 4.56~4.85:1。
  */
-val ConditionNew = Color(0xFF1B7A3F)   // 全新：深绿
-val ConditionGood = Color(0xFF1565C0)  // 良好：深蓝
-val ConditionFair = Color(0xFFA34E00)  // 一般：深橙
-val ConditionPoor = Color(0xFFC5221F)  // 较差：深红
+val ConditionNew = Color(0xFF1B7A3F) // 全新：深绿
+val ConditionGood = Color(0xFF1565C0) // 良好：深蓝
+val ConditionFair = Color(0xFFA34E00) // 一般：深橙
+val ConditionPoor = Color(0xFFC5221F) // 较差：深红
 
 /**
  * 物品「现值」数字色：和购入的 IncomeGreen、折旧的 AccentOrange 形成 绿/蓝/橙 三色对照，
@@ -150,9 +150,14 @@ val MomentTintDark = Color(0xFF221A30)
 
 // ----- Chart Colors -----
 val ChartColors = listOf(
-    Color(0xFFE8D5B7), AccentOrange, StatusActive,
-    Color(0xFF4285F4), Color(0xFFFBBC04), Color(0xFFEA4335),
-    Color(0xFF9C27B0), Color(0xFF00BCD4)
+    Color(0xFFE8D5B7),
+    AccentOrange,
+    StatusActive,
+    Color(0xFF4285F4),
+    Color(0xFFFBBC04),
+    Color(0xFFEA4335),
+    Color(0xFF9C27B0),
+    Color(0xFF00BCD4)
 )
 
 // ----- Utility Colors -----
@@ -190,9 +195,9 @@ val ModuleItem = Color(0xFF2A6BAB)
 
 // ----- Life Module Category Colors -----
 // 蓝 / 紫 / 绿三色系，主色提亮增艳；浅辅助底见 design-spec §1.7.1。
-val LifePlan = Color(0xFF2B6FE0)    // 亮蓝：计划/蓝图
-val LifeTime = Color(0xFF9A4FD0)    // 亮紫（偏品红，小圆点上与蓝更易区分）
-val LifeRecord = Color(0xFF1FA870)  // 亮绿：记录/档案
+val LifePlan = Color(0xFF2B6FE0) // 亮蓝：计划/蓝图
+val LifeTime = Color(0xFF9A4FD0) // 亮紫（偏品红，小圆点上与蓝更易区分）
+val LifeRecord = Color(0xFF1FA870) // 亮绿：记录/档案
 
 // ----- Life Module Preset Template Colors -----
 /**
@@ -203,27 +208,28 @@ val LifeRecord = Color(0xFF1FA870)  // 亮绿：记录/档案
  * 注意：给内置模板换 icon 时必须同步这里，否则取到灰色兜底。
  */
 val LifeTemplateIdentityHex: Map<String, String> = mapOf(
-    "savings" to "#EC407A",         // 存钱计划（钱）
-    "shopping_cart" to "#FF7043",   // 购物计划（钱）
-    "subscriptions" to "#FFB300",   // 订阅记录（钱）
-    "checklist" to "#5C6BC0",       // 待办（事）
-    "calendar_month" to "#3F51B5",  // 打卡（事）
-    "celebration" to "#EF5350",     // 纪念日（日子）
-    "cake" to "#F06292",            // 生日（日子）
-    "timer_off" to "#FFCA28",       // 倒计时（日子）
-    "trending_up" to "#AB47BC",     // 正数日（日子）
-    "book" to "#7E57C2",            // 日记（心）
-    "mood" to "#FFA726",            // 心情（心）
-    "menu_book" to "#26A69A",       // 阅读（远方与成长）
-    "flight" to "#66BB6A",          // 旅行计划（远方与成长）
-    "school" to "#29B6F6",          // 学习计划（远方与成长）
-    "BarChart" to "#42A5F5",        // 周报月报（系统型）
-    "timer" to "#00ACC1",           // 专注（系统型）
-    "fitness_center" to "#00897B",  // 身体记录（身体，§5.3 新增）
-    "build" to "#8D6E63",           // 物品维护（家物，§5.3 新增）
+    "savings" to "#EC407A", // 存钱计划（钱）
+    "shopping_cart" to "#FF7043", // 购物计划（钱）
+    "subscriptions" to "#FFB300", // 订阅记录（钱）
+    "checklist" to "#5C6BC0", // 待办（事）
+    "calendar_month" to "#3F51B5", // 打卡（事）
+    "celebration" to "#EF5350", // 纪念日（日子）
+    "cake" to "#F06292", // 生日（日子）
+    "timer_off" to "#FFCA28", // 倒计时（日子）
+    "trending_up" to "#AB47BC", // 正数日（日子）
+    "book" to "#7E57C2", // 日记（心）
+    "mood" to "#FFA726", // 心情（心）
+    "menu_book" to "#26A69A", // 阅读（远方与成长）
+    "flight" to "#66BB6A", // 旅行计划（远方与成长）
+    "school" to "#29B6F6", // 学习计划（远方与成长）
+    "BarChart" to "#42A5F5", // 周报月报（系统型）
+    "timer" to "#00ACC1", // 专注（系统型）
+    "fitness_center" to "#00897B", // 身体记录（身体，§5.3 新增）
+    "build" to "#8D6E63", // 物品维护（家物，§5.3 新增）
+    "track" to "#26C6DA", // 记录追踪（事，累计型记录，2026-12-29 新增）
     // 单一真源取自 BuiltinGoalTemplate.COLOR（迁移与种子共用的那枚常量），
     // 避免「种子色」与「迁移插入色」两处手抄同一串 hex 而静默漂移
-    "flag" to BuiltinGoalTemplate.COLOR             // 目标（同设置页统计条的珊瑚色，v1.4.2 新增）
+    "flag" to BuiltinGoalTemplate.COLOR // 目标（同设置页统计条的珊瑚色，v1.4.2 新增）
 )
 
 /** 取内置模板身份色（hex 字符串，DB 存储用）；未知 icon 返回 null。 */
@@ -307,20 +313,26 @@ val SharePalette = listOf(
 // ----- Composable helpers -----
 @Composable
 fun assetTint() = if (LocalIsDarkTheme.current) AssetTintDark else AssetTint
+
 @Composable
 fun billTint() = if (LocalIsDarkTheme.current) BillTintDark else BillTint
+
 @Composable
 fun goalTint() = if (LocalIsDarkTheme.current) GoalTintDark else GoalTint
+
 @Composable
 fun anniversaryTint() = if (LocalIsDarkTheme.current) AnniversaryTintDark else AnniversaryTint
+
 @Composable
 fun momentTint() = if (LocalIsDarkTheme.current) MomentTintDark else MomentTint
 
 // ----- Life Module Tint Colors -----
 @Composable
 fun lifePlanTint() = if (LocalIsDarkTheme.current) Color(0xFF121E33) else Color(0xFFE8F0FC)
+
 @Composable
 fun lifeTimeTint() = if (LocalIsDarkTheme.current) Color(0xFF231830) else Color(0xFFF3EAF9)
+
 @Composable
 fun lifeRecordTint() = if (LocalIsDarkTheme.current) Color(0xFF132822) else Color(0xFFE6F5EF)
 
