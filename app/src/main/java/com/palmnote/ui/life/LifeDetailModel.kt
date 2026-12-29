@@ -397,6 +397,9 @@ sealed interface DetailRowModel {
 
     /** 专注「本周每日时长」：固定周一至周日七根柱子。 */
     data class WeekBars(val bars: List<FocusWeekBar>) : DetailRowModel
+
+    /** 记录追踪「发生记录」：一行一次发生（日期 + 可选说明），点按进入编辑（改说明 / 删除）。 */
+    data class TrackEvents(val entries: List<TrackEventEntry>) : DetailRowModel
 }
 
 /** 堆叠占比条的一段：名称 + 计数；百分比由 UI 计算，避免模型层依赖本地化。 */
@@ -422,6 +425,13 @@ data class TimelineEntry(
 )
 
 data class FocusSessionEntry(val minutes: Int, val title: String, val time: String)
+
+/** 记录追踪：一次发生（day = `yyyy-MM-dd` 全长；note 可空）。 */
+data class TrackEventEntry(
+    val eventId: Long,
+    val day: String,
+    val note: String?
+)
 
 data class FocusWeekBar(val dayOfWeek: DayOfWeek, val durationMs: Long)
 
@@ -738,8 +748,18 @@ fun templateExtraGroups(ctx: DetailCtx, dayRows: List<LifeItemDao.TemplateDayRow
             focusSessionsGroup(ctx.aggregates.focusSessions),
             focusWeekGroup(ctx.aggregates.focusWeekBars)
         )
+        "track" -> listOfNotNull(trackEventsGroup(ctx))
         else -> emptyList()
     }
+}
+
+/** 记录追踪「发生记录」组：全部事件倒序一行一条；空事项不渲染（按钮区即入口）。 */
+private fun trackEventsGroup(ctx: DetailCtx): DetailGroup? {
+    if (ctx.aggregates.trackEvents.isEmpty()) return null
+    return DetailGroup(
+        rows = listOf(DetailRowModel.TrackEvents(entries = ctx.aggregates.trackEvents)),
+        titleRes = R.string.life_detail_track_events
+    )
 }
 
 /** 打卡统计组：一致性 + 本月 / 累计（checkInMonthCount / checkInTotal 此前无渲染消费方）。 */

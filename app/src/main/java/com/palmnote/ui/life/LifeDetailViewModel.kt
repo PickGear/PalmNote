@@ -105,6 +105,8 @@ data class DetailAggregates(
     val trackAvgIntervalDays: Double? = null,
     /** 记录追踪：上次发生的已本地化文案（「今天」/「N 天前」）；metricsOf 顶层函数拿不到 Context，在类内算好。 */
     val trackLastText: String? = null,
+    /** 记录追踪：本事项下的事件时间线（倒序，上限见 TRACK_EVENT_LIMIT）。 */
+    val trackEvents: List<TrackEventEntry> = emptyList(),
     val todoToday: Int? = null,
     val todoOverdue: Int? = null,
     val todoDoneThisWeek: Int? = null,
@@ -195,14 +197,18 @@ class LifeDetailViewModel @Inject constructor(
                                 demoMeta = LIFE_DEMO_META
                             )
                         }
-                        val daysFlow = if (kind != LifeTemplateKind.HABIT && kind != LifeTemplateKind.TRACK) {
-                            flowOf(emptyList())
-                        } else {
-                            preferences.demoMode.flatMapLatest { demo ->
+                        // 统计维度（V2）：打卡按模板、记录追踪按**事项**（parentId = 本条记录）。
+                        // 同一模板下会有多个事项，按模板取天数会把兄弟事项的发生日混在一起。
+                        val daysFlow = when (kind) {
+                            LifeTemplateKind.HABIT -> preferences.demoMode.flatMapLatest { demo ->
                                 itemDao.getDistinctCheckInDays(item.templateId, demo, LIFE_DEMO_META)
                             }
+                            LifeTemplateKind.TRACK -> preferences.demoMode.flatMapLatest { demo ->
+                                itemDao.getTrackDaysByParent(item.id, demo, LIFE_DEMO_META)
+                            }
+                            else -> flowOf(emptyList())
                         }
-                        val checkInMonthCountFlow = if (kind != LifeTemplateKind.HABIT && kind != LifeTemplateKind.TRACK) {
+                        val checkInMonthCountFlow = if (kind != LifeTemplateKind.HABIT) {
                             flowOf(0)
                         } else {
                             preferences.demoMode.flatMapLatest { demo ->
@@ -210,7 +216,7 @@ class LifeDetailViewModel @Inject constructor(
                                 itemDao.getTemplateRecordCount(item.templateId, start, end, demo, LIFE_DEMO_META)
                             }
                         }
-                        val checkInTotalFlow = if (kind != LifeTemplateKind.HABIT && kind != LifeTemplateKind.TRACK) {
+                        val checkInTotalFlow = if (kind != LifeTemplateKind.HABIT) {
                             flowOf(0)
                         } else {
                             preferences.demoMode.flatMapLatest { demo ->
@@ -221,6 +227,13 @@ class LifeDetailViewModel @Inject constructor(
                                     includeDemo = demo,
                                     demoMeta = LIFE_DEMO_META
                                 )
+                            }
+                        }
+                        val trackEventsFlow = if (kind != LifeTemplateKind.TRACK) {
+                            flowOf(emptyList())
+                        } else {
+                            preferences.demoMode.flatMapLatest { demo ->
+                                itemDao.getTrackEventsByParent(item.id, demo, LIFE_DEMO_META, TRACK_EVENT_LIMIT)
                             }
                         }
                         val bookDaysFlow = if (kind != LifeTemplateKind.JOURNAL) {
@@ -284,6 +297,7 @@ class LifeDetailViewModel @Inject constructor(
                             schoolFieldsFlow,
                             moodFieldsFlow,
                             moodDaysFlow,
+                            trackEventsFlow,
                             relationsFlow
                         ) { values ->
                             val dayRows = values[0] as List<LifeItemDao.TemplateDayRow>
@@ -310,7 +324,10 @@ class LifeDetailViewModel @Inject constructor(
 
                             @Suppress("UNCHECKED_CAST")
                             val moodDays = values[9] as List<String>
-                            val links = values[10] as List<com.palmnote.data.db.entity.CrossLink>
+
+                            @Suppress("UNCHECKED_CAST")
+                            val trackEventRows = values[10] as List<LifeItem>
+                            val links = values[11] as List<com.palmnote.data.db.entity.CrossLink>
                             val multiSelectCounts = multiSelectCountsOf(dayRows)
                             val today = LocalDate.now()
                             val todayKey = today.toString()
@@ -351,15 +368,34 @@ class LifeDetailViewModel @Inject constructor(
                                     appContext.getString(R.string.life_meta_days_ago, d)
                                 }
                             }
+                            // 记录追踪：月度 / 累计直接吃天数（一天一事件，去重天数即次数，无截断）；
+                            // 事件明细另进时间线（受 TRACK_EVENT_LIMIT 截断）。
+                            val trackMonthCount = if (kind == LifeTemplateKind.TRACK) {
+                                days.count { it.startsWith(todayMonthKey()) }
+                            } else {
+                                null
+                            }
+                            val trackTotalCount = if (kind == LifeTemplateKind.TRACK) days.size else null
+                            val trackEvents = if (kind == LifeTemplateKind.TRACK) {
+                                trackEventRows.map { row ->
+                                    TrackEventEntry(
+                                        eventId = row.id,
+                                        day = trackEventDay(row),
+                                        note = trackEventNote(row)
+                                    )
+                                }
+                            } else {
+                                emptyList()
+                            }
                             DetailUiState.Ready(
                                 DetailAssembler.assemble(
                                     item,
                                     template,
                                     dayRows,
                                     aggregates = DetailAggregates(
-                                        checkInMonthCount = checkInMonthCount.takeIf { kind == LifeTemplateKind.HABIT },
+                                        checkInMonthCount = if (kind == LifeTemplateKind.HABIT) checkInMonthCount else trackMonthCount,
                                         checkInLongest = streakResult?.longest,
-                                        checkInTotal = checkInTotal.takeIf { kind == LifeTemplateKind.HABIT },
+                                        checkInTotal = if (kind == LifeTemplateKind.HABIT) checkInTotal else trackTotalCount,
                                         checkInConsistency = StreakEngine.consistency(days)
                                             .takeIf { kind == LifeTemplateKind.HABIT },
                                         todoToday = todoMetrics?.today,
@@ -386,7 +422,8 @@ class LifeDetailViewModel @Inject constructor(
                                         focusWeekBars = weekBars,
                                         multiSelectCounts = multiSelectCounts,
                                         trackAvgIntervalDays = trackAvgIntervalDays,
-                                        trackLastText = trackLastText
+                                        trackLastText = trackLastText,
+                                        trackEvents = trackEvents
                                     ),
                                     streakOverride = streakResult?.current,
                                     checkInTodayDone = todayDone,
@@ -612,40 +649,78 @@ class LifeDetailViewModel @Inject constructor(
     }
 
     /**
-     * 记录追踪：记录「今天发生了一次」。一天最多一条——今天已有活跃记录则不动
-     * （内容可在记录表单里追加），否则新插一条 dueDate = 今天的记录。
-     * 与打卡的 toggle（软撤销）不同：记录追踪只增不退。
+     * 记录追踪（V2 两级结构）：给**当前事项**追加一次发生。
+     *
+     * - 日期由面板选择（今天 / 过去任一天补记都支持）；说明可选，存子事件 fieldsData.note；
+     * - 一天最多一条：面板按聚合状态判过「该天已有」，这里仍在写锁内再查一次兜底竞态——
+     *   已有当天事件时改为**更新该事件说明**（合并语义，不重复插行）；
+     * - 与打卡的 toggle（软撤销）不同：记录追踪只增不退，误记由 [deleteTrackEvent] 或
+     *   时间线点按编辑删除。
      */
-    fun recordToday() {
-        launchSafely(viewModelScope, "recordToday") {
+    fun recordTrackOccurrence(date: LocalDate, note: String?) {
+        launchSafely(viewModelScope, "recordTrackOccurrence") {
             fieldsDataWriteLock.withLock {
-                val item = itemDao.getItemById(itemId) ?: return@withLock
-                val template = templateDao.getTemplateById(item.templateId) ?: return@withLock
+                val parent = itemDao.getItemById(itemId) ?: return@withLock
+                val template = templateDao.getTemplateById(parent.templateId) ?: return@withLock
                 val demo = preferences.demoMode.first()
-                val today = LocalDate.now().toString()
-                val existing = itemDao.getDayItemsOfTemplate(item.templateId, today, demo, LIFE_DEMO_META)
-                    .mapNotNull { itemDao.getItemById(it.itemId) }
-                val active = existing.filter { it.status != "ARCHIVED" }
-                if (active.isNotEmpty()) return@withLock
+                val dayKey = date.toString()
+                val events = itemDao.getTrackEventsByParent(parent.id, demo, LIFE_DEMO_META, TRACK_EVENT_LIMIT).first()
+                val existing = events.firstOrNull { trackEventDay(it) == dayKey }
                 val now = System.currentTimeMillis()
-                repository.insertItem(
-                    LifeItem(
-                        templateId = item.templateId,
-                        title = template.getDisplayName(appContext),
-                        fieldsData = "{}",
-                        status = "ACTIVE",
-                        createdAt = now,
-                        updatedAt = now,
-                        dueDate = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                        meta = if (demo) LIFE_DEMO_META else null
+                if (existing != null) {
+                    repository.updateItem(existing.copy(fieldsData = trackEventFieldsData(note), updatedAt = now))
+                } else {
+                    repository.insertItem(
+                        LifeItem(
+                            templateId = parent.templateId,
+                            title = parent.title.ifBlank { template.getDisplayName(appContext) },
+                            fieldsData = trackEventFieldsData(note),
+                            status = "ACTIVE",
+                            createdAt = now,
+                            updatedAt = now,
+                            dueDate = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                            parentId = parent.id,
+                            meta = if (demo) LIFE_DEMO_META else null
+                        )
                     )
-                )
-                WidgetUpdateHelper.refreshTodoWidgets()
-                WidgetUpdateHelper.refreshSubscriptionWidgets()
-                WidgetUpdateHelper.refreshCounterWidgets()
-                WidgetUpdateHelper.refreshHabitWidgets()
+                }
+                refreshTrackWidgets()
             }
         }
+    }
+
+    /** 记录追踪：修改某次事件的说明（时间线点按编辑）。说明清空即删键。 */
+    fun updateTrackEventNote(eventId: Long, note: String?) {
+        launchSafely(viewModelScope, "updateTrackEventNote") {
+            fieldsDataWriteLock.withLock {
+                val event = itemDao.getItemById(eventId) ?: return@withLock
+                if (event.parentId != itemId) return@withLock
+                repository.updateItem(event.copy(fieldsData = trackEventFieldsData(note), updatedAt = System.currentTimeMillis()))
+                refreshTrackWidgets()
+            }
+        }
+    }
+
+    /** 记录追踪：删除某次事件（面板编辑态 / 时间线的删除入口）。 */
+    fun deleteTrackEvent(eventId: Long) {
+        launchSafely(viewModelScope, "deleteTrackEvent") {
+            fieldsDataWriteLock.withLock {
+                val event = itemDao.getItemById(eventId) ?: return@withLock
+                if (event.parentId != itemId) return@withLock
+                repository.delete(eventId)
+                refreshTrackWidgets()
+            }
+        }
+    }
+
+    /** 本月键（yyyy-MM）：月度次数口径 = 天数前缀匹配（与 [monthWindow] 同自然月）。 */
+    private fun todayMonthKey(): String = LocalDate.now().toString().substringBeforeLast('-')
+
+    private fun refreshTrackWidgets() {
+        WidgetUpdateHelper.refreshTodoWidgets()
+        WidgetUpdateHelper.refreshSubscriptionWidgets()
+        WidgetUpdateHelper.refreshCounterWidgets()
+        WidgetUpdateHelper.refreshHabitWidgets()
     }
 
     /**
@@ -1105,6 +1180,8 @@ object DetailAssembler {
             "cake" -> setOf("date", "person")
             "celebration" -> setOf("date", "person")
             "build" -> setOf("boughtAt", "cycle")
+            // 记录追踪：事项本身没有可展示的字段（说明在每次**事件**上），note 不进结构区。
+            "track" -> setOf("note")
             // 目标：目标值 / 当前值 / 单位 / 截止日期 全部由英雄区呈现（大数字 + 进度条 + 端标），
             // 结构区再列一遍就是同屏两份进度。
             else -> emptySet()
@@ -1354,6 +1431,28 @@ object DetailAssembler {
 
 private const val TAG = "LifeDetailViewModel"
 private const val DAY_MS = 86_400_000L
+
+/** 记录追踪：事件时间线 / 同日判断的拉取上限（对齐分类详情的 200 条口径）。 */
+private const val TRACK_EVENT_LIMIT = 200
+
+/** 记录追踪：事件的显示日（与 DAO 同口径 COALESCE(dueDate, createdAt)，ISO yyyy-MM-dd）。 */
+internal fun trackEventDay(item: LifeItem): String =
+    Instant.ofEpochMilli(item.dueDate ?: item.createdAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+
+/** 记录追踪：事件说明（fieldsData.note；解析失败 / 无说明为 null）。 */
+internal fun trackEventNote(item: LifeItem): String? = runCatching {
+    Json.decodeFromString<JsonObject>(item.fieldsData)["note"]
+}.getOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }
+
+/** 记录追踪：事件 fieldsData（说明空白 → "{}"，不存空键）。 */
+internal fun trackEventFieldsData(note: String?): String {
+    val trimmed = note?.trim().orEmpty()
+    return if (trimmed.isEmpty()) {
+        "{}"
+    } else {
+        JsonObject(mapOf("note" to JsonPrimitive(trimmed))).toString()
+    }
+}
 
 /**
  * 写路径统一兜底（与 LifeCalendarViewModel 的 safely 同语义）：磁盘满 / 库锁 / 迁移失败
