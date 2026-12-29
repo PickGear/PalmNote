@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -729,8 +730,9 @@ private fun CategoryEntryCell(
             .clip(RoundedCornerShape(14.dp))
             .background(lifeTint(color))
             .clickable(role = Role.Button) { onClick() }
-            // 横向内边距 10→8dp、间隙 6→4dp：给英文名多让出 8dp 宽度（见下方 label 注释）。
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            // 横向内边距 8→6dp（V5 英文四格收紧）：四格后英文 "Records" 在 8sp 自适应下仍临界，
+            // 每一滴宽度都要省；中文两字毫无压力。
+            .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 图标 20dp（V4 真机反馈收紧）：24dp 是三格时代的尺寸——V3 扩为四格后每格
@@ -738,12 +740,14 @@ private fun CategoryEntryCell(
         // 收回 20dp：Material 图标画在 24dp 网格上自带约 2dp 内缩，20dp 实际墨迹约
         // 16dp，仍高于 12sp 文字的墨迹，层级未失；四格的横向空间先让给文字。
         Icon(categoryIcon(category), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(4.dp))
         // 2026-12-13 设计稿：分类名横排（推翻 12-12 的竖排定案——以最新设计稿为准）。
         // 2026-12-15 英文 "Records" 在窄格子里被省略成 "Rec..."：改用 BasicText +
-        // TextAutoSize，放不下时自动缩小字号（12sp → 最低 9sp），不折行不截断；
+        // TextAutoSize，放不下时自动缩小字号（12sp → 最低 9sp），不折行；
         // 中文两字 12sp 照常不缩。min 取 9sp 是为 393dp 屏宽下 "Records" 仍能完整显示。
-        // V3 四格后每格更窄（"Tracking" 同样走自动缩字），机制不变。
+        // V5 四格后每格再窄 ~20dp：min 降至 8sp、内边距 6dp、图标间隙收 4dp、溢出改
+        // Ellipsis（裁不到时至少留省略号）；本 PR 同时把 en「追踪」缩短为 "Track"。存量
+        // "Records" 属上游文案，四格下的空间问题已在 PR 评论提请维护者决策。
         BasicText(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
@@ -754,9 +758,9 @@ private fun CategoryEntryCell(
             modifier = Modifier.weight(1f),
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(
-                minFontSize = 9.sp,
+                minFontSize = 8.sp,
                 maxFontSize = TypeScale.labelM,
                 stepSize = 0.5.sp
             )
@@ -1155,8 +1159,9 @@ private fun TrackTopicRow(
     // 与详情页「上次 N 天前」同数据源（天数差），只是首页要直白的间隔计数。
     val daysAgo = remember(topic.lastAt) {
         val lastDate = Instant.ofEpochMilli(topic.lastAt).atZone(ZoneId.systemDefault()).toLocalDate()
-        ChronoUnit.DAYS.between(lastDate, LocalDate.now())
+        ChronoUnit.DAYS.between(lastDate, LocalDate.now()).toInt()
     }
+    val lastText = pluralStringResource(R.plurals.life_track_card_last_days, daysAgo, daysAgo)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1187,9 +1192,7 @@ private fun TrackTopicRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                stringResource(R.string.life_track_card_total, topic.eventCount) +
-                    " · " +
-                    stringResource(R.string.life_track_card_last_days, daysAgo),
+                stringResource(R.string.life_track_card_total, topic.eventCount) + " · " + lastText,
                 fontSize = TypeScale.bodyS,
                 lineHeight = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -472,16 +472,17 @@ interface LifeItemDao {
      * 记录追踪（第四分类「追踪」）：首页汇总卡的数据源。
      *
      * - 事项按 `kind = TRACK` 的模板取（v12 起 kind 持久化，种子的追踪模板建行时已固化）；
-     * - LEFT JOIN 子事件算「累计」与「最近发生」，`HAVING eventCount > 0`——只展示
+     * - 累计 = **去重天数**（`COUNT(DISTINCT date(...))`），与详情页统计同口径——
+     *   若同日残留两行事件（异常数据 / 竞态），按行数计数会与详情页数字分叉；
+     * - LEFT JOIN 子事件算「累计」与「最近发生」，`HAVING 累计 > 0`——只展示
      *   **有记录**的事项（空事项留在分类页，不上首页）；
-     * - 演示感知（互斥）作用在事项与事件**两侧**：关闭演示时演示事件不计入普通用户的累计
-     *   （LEFT JOIN 后 `COUNT(ev.id)` 只数同域行）；
+     * - 演示感知（互斥）作用在事项与事件**两侧**：关闭演示时演示事件不计入普通用户的累计；
      * - 最近发生 = `MAX(COALESCE(dueDate, createdAt))`，与事件时间线同排序口径。
      */
     @Query(
         """
         SELECT li.id AS topicId, li.title AS title, li.templateId AS templateId,
-               COUNT(ev.id) AS eventCount,
+               COUNT(DISTINCT date(COALESCE(ev.dueDate, ev.createdAt) / 1000, 'unixepoch', 'localtime')) AS eventCount,
                MAX(COALESCE(ev.dueDate, ev.createdAt)) AS lastAt
         FROM life_items li
         INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
@@ -493,7 +494,7 @@ interface LifeItemDao {
           AND li.status != 'ARCHIVED'
           AND ((:includeDemo = 1 AND li.meta = :demoMeta) OR (:includeDemo = 0 AND (li.meta IS NULL OR li.meta <> :demoMeta)))
         GROUP BY li.id
-        HAVING COUNT(ev.id) > 0
+        HAVING COUNT(DISTINCT date(COALESCE(ev.dueDate, ev.createdAt) / 1000, 'unixepoch', 'localtime')) > 0
         ORDER BY lastAt DESC
     """
     )

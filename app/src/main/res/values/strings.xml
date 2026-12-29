@@ -591,7 +591,9 @@
     <string name="life_track_topic_exists_message">是否进入「%1$s」追加记录？</string>
     <string name="life_track_topic_append">进入并追加</string>
     <string tools:ignore="PluralsCandidate" name="life_track_card_total">累计 %1$d 次</string>
-    <string tools:ignore="PluralsCandidate" name="life_track_card_last_days">距上次 %1$d 天</string>
+    <plurals name="life_track_card_last_days">
+        <item quantity="other">距上次 %1$d 天</item>
+    </plurals>
     <string name="life_detail_delete_title">删除这条记录？</string>
     <string name="life_detail_delete_message">删除后无法恢复。</string>
     <string name="life_detail_delete_confirm">删除</string>
