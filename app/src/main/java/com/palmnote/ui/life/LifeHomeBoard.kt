@@ -733,11 +733,12 @@ private fun CategoryEntryCell(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 图标 24dp（2026-12-14 用户「还是变小了」）：Material 图标画在 24dp 网格上、
-        // 自带约 2dp 内缩，20dp 时实际墨迹只有约 16dp，与旁边 12sp 中文名（墨迹约 12dp）
-        // 几乎同级，作为分类标识偏弱。24dp 墨迹约 20dp，与 44dp 块高、12sp 名称拉开层级。
-        Icon(categoryIcon(category), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(4.dp))
+        // 图标 20dp（V4 真机反馈收紧）：24dp 是三格时代的尺寸——V3 扩为四格后每格
+        // 宽度缩了约 1/4，24dp 图标把分类名与计数挤得太紧（真机截图圈出反馈）。
+        // 收回 20dp：Material 图标画在 24dp 网格上自带约 2dp 内缩，20dp 实际墨迹约
+        // 16dp，仍高于 12sp 文字的墨迹，层级未失；四格的横向空间先让给文字。
+        Icon(categoryIcon(category), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
         // 2026-12-13 设计稿：分类名横排（推翻 12-12 的竖排定案——以最新设计稿为准）。
         // 2026-12-15 英文 "Records" 在窄格子里被省略成 "Rec..."：改用 BasicText +
         // TextAutoSize，放不下时自动缩小字号（12sp → 最低 9sp），不折行不截断；
