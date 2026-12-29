@@ -194,10 +194,11 @@ val ModuleSettings = Color(0xFF607D8B)
 val ModuleItem = Color(0xFF2A6BAB)
 
 // ----- Life Module Category Colors -----
-// 蓝 / 紫 / 绿三色系，主色提亮增艳；浅辅助底见 design-spec §1.7.1。
+// 蓝 / 紫 / 绿 / 青四色系，主色提亮增艳；浅辅助底见 design-spec §1.7.1。
 val LifePlan = Color(0xFF2B6FE0) // 亮蓝：计划/蓝图
 val LifeTime = Color(0xFF9A4FD0) // 亮紫（偏品红，小圆点上与蓝更易区分）
 val LifeRecord = Color(0xFF1FA870) // 亮绿：记录/档案
+val LifeTrack = Color(0xFF0097A7) // 深青：追踪（与追踪模板身份色 #26C6DA 同族，压深保对比度）
 
 // ----- Life Module Preset Template Colors -----
 /**
@@ -335,6 +336,9 @@ fun lifeTimeTint() = if (LocalIsDarkTheme.current) Color(0xFF231830) else Color(
 
 @Composable
 fun lifeRecordTint() = if (LocalIsDarkTheme.current) Color(0xFF132822) else Color(0xFFE6F5EF)
+
+@Composable
+fun lifeTrackTint() = if (LocalIsDarkTheme.current) Color(0xFF0D272B) else Color(0xFFE0F4F6)
 
 // ----- Vault Module Tint Colors (密码本) -----
 @Composable

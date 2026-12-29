@@ -18,11 +18,21 @@ object BuiltinTemplates {
     const val RECORD_CATEGORY = "记录"
 
     /**
-     * 三个分类的**完整取值**，顺序即生活页三张分类卡的顺序（计划 / 时间 / 记录）。
+     * 「追踪」分类键（第四分类，随记录追踪独立成类新增）。
+     *
+     * 语义：**追踪类＝「某件事累计发生过几次」**——事项（父条目，无字段无日期）→
+     * 事件（子条目，dueDate=发生日、fieldsData.note=说明）两级结构；与「记录」的差别：
+     * 记录是「某天发生过什么」（一条记录一天、日期即语义），追踪的事项本身无日期，
+     * 统计与补记都发生在事件层。创建入口统一走「事项库」面板（重名拦截）。
+     */
+    const val TRACK_CATEGORY = "追踪"
+
+    /**
+     * 四个分类的**完整取值**，顺序即首页分类入口的顺序（计划 / 时间 / 记录 / 追踪）。
      *
      * 用途：模板编辑器把它当**封闭选项**（此前分类是自由输入框，用户能造出「理财」这类
-     * 分类，而生活页只认这三张卡 —— 造出来的模板在首页没有任何入口，真机反馈
+     * 分类，而首页只认分类卡 —— 造出来的模板没有任何入口，真机反馈
      * 「新建自定义模板不生效」即此）；保存前也用它做归一，把历史自造分类收敛回来。
      */
-    val ALL_CATEGORIES = listOf(PLAN_CATEGORY, TIME_CATEGORY, RECORD_CATEGORY)
+    val ALL_CATEGORIES = listOf(PLAN_CATEGORY, TIME_CATEGORY, RECORD_CATEGORY, TRACK_CATEGORY)
 }

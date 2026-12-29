@@ -590,6 +590,10 @@
     <string name="life_track_topic_exists_title">已存在该事项</string>
     <string name="life_track_topic_exists_message">是否进入「%1$s」追加记录？</string>
     <string name="life_track_topic_append">进入并追加</string>
+    <string tools:ignore="PluralsCandidate" name="life_track_card_total">累计 %1$d 次</string>
+    <string tools:ignore="PluralsCandidate" name="life_track_card_last_days">上次 %1$d 天前</string>
+    <string name="life_track_card_last_today">上次今天</string>
+    <string name="life_track_card_add">新增追踪事项</string>
     <string name="life_detail_delete_title">删除这条记录？</string>
     <string name="life_detail_delete_message">删除后无法恢复。</string>
     <string name="life_detail_delete_confirm">删除</string>
@@ -671,6 +675,7 @@
     <string name="life_category_plan">计划</string>
     <string name="life_category_time">时间</string>
     <string name="life_category_record">记录</string>
+    <string name="life_category_track">追踪</string>
     <string name="life_template_category">所属分类</string>
     <string name="life_template_category_custom">自定义分类</string>
     <string name="life_template_category_unsupported">当前分类「%1$s」已不在支持范围（只剩计划 / 时间 / 记录），保存后会归到「计划」</string>

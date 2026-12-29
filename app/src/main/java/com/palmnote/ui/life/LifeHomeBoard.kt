@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -68,8 +69,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,17 +89,20 @@ import com.palmnote.ui.theme.CalendarType
 import com.palmnote.ui.theme.LifePlan
 import com.palmnote.ui.theme.LifeRecord
 import com.palmnote.ui.theme.LifeTime
+import com.palmnote.ui.theme.LifeTrack
 import com.palmnote.ui.theme.ModuleLife
 import com.palmnote.ui.theme.TypeScale
 import com.palmnote.ui.utils.formatTimeAgo
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
-import kotlinx.coroutines.launch
 
 /**
  * 生活首屏 V27b（2026-12-11 按参考稿重排）：
@@ -114,10 +118,11 @@ import kotlinx.coroutines.launch
  * 口径：分类色只给日历点与三入口/图例；时间轴「计划/记录」绿、「时间」紫（[AgendaChip]）。
  */
 
-/** 分类键（真源是 [BuiltinTemplates]，值为中文「计划/时间/记录」）。 */
+/** 分类键（真源是 [BuiltinTemplates]，值为中文「计划/时间/记录/追踪」）。 */
 private const val CAT_PLAN = BuiltinTemplates.PLAN_CATEGORY
 private const val CAT_TIME = BuiltinTemplates.TIME_CATEGORY
 private const val CAT_RECORD = BuiltinTemplates.RECORD_CATEGORY
+private const val CAT_TRACK = BuiltinTemplates.TRACK_CATEGORY
 
 // ───────────────────────── 日期行 ─────────────────────────
 
@@ -147,13 +152,17 @@ internal fun LifeHomeDateRow(
         ) {
             Text(
                 stringResource(R.string.life_board_agenda_date_full, selectedDate.monthValue, selectedDate.dayOfMonth),
-                fontSize = TypeScale.headlineM, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface, maxLines = 1
+                fontSize = TypeScale.headlineM,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
-                fontSize = TypeScale.bodyM, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                fontSize = TypeScale.bodyM,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
             Spacer(Modifier.width(8.dp))
             val isToday = selectedDate == today
@@ -161,7 +170,9 @@ internal fun LifeHomeDateRow(
                 stringResource(
                     if (isToday) R.string.life_home_today_badge else R.string.life_home_back_today
                 ),
-                fontSize = TypeScale.note, fontWeight = FontWeight.Medium, color = ModuleLife,
+                fontSize = TypeScale.note,
+                fontWeight = FontWeight.Medium,
+                color = ModuleLife,
                 modifier = Modifier.clip(RoundedCornerShape(999.dp))
                     .background(lifeTint(ModuleLife))
                     .then(
@@ -221,8 +232,11 @@ internal fun LifeWeekStrip(
     LaunchedEffect(selectedWeek) {
         val target = weekPageOf(anchorWeek, selectedWeek).coerceIn(0, LIFE_WEEK_PAGE_COUNT - 1)
         if (pagerState.currentPage == target) return@LaunchedEffect
-        if (abs(target - pagerState.currentPage) <= 1) pagerState.animateScrollToPage(target)
-        else pagerState.scrollToPage(target)
+        if (abs(target - pagerState.currentPage) <= 1) {
+            pagerState.animateScrollToPage(target)
+        } else {
+            pagerState.scrollToPage(target)
+        }
     }
 
     // 滑动停稳 → 选中新那一周的同一天。当前页就是选中日所在周时目标 == 选中日，不会回环。
@@ -324,16 +338,22 @@ private fun WeekStripRow(
 
 /** 星期表头的固定顺序：周一起（与月历格、[startOfWeekMonday] 同口径）。 */
 private val WEEKDAY_ORDER = listOf(
-    DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY,
-    DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY
+    DayOfWeek.MONDAY,
+    DayOfWeek.TUESDAY,
+    DayOfWeek.WEDNESDAY,
+    DayOfWeek.THURSDAY,
+    DayOfWeek.FRIDAY,
+    DayOfWeek.SATURDAY,
+    DayOfWeek.SUNDAY
 )
 
-/** 当天事件的主分类 → 日历点颜色（计划蓝/时间紫/记录绿；无分类时回退品牌粉）。 */
+/** 当天事件的主分类 → 日历点颜色（计划蓝/时间紫/记录绿/追踪青；无分类时回退品牌粉）。 */
 @Composable
 private fun categoryDotColor(categories: Set<String>): Color = when {
     categories.contains(CAT_PLAN) -> LifePlan
     categories.contains(CAT_TIME) -> LifeTime
     categories.contains(CAT_RECORD) -> LifeRecord
+    categories.contains(CAT_TRACK) -> LifeTrack
     else -> ModuleLife
 }
 
@@ -486,8 +506,10 @@ private fun TextAction(label: String, onClick: () -> Unit) {
     ) {
         Text(label, fontSize = TypeScale.bodyS, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(
-            Icons.Filled.ChevronRight, contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp)
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
         )
     }
 }
@@ -545,8 +567,11 @@ private fun AgendaTimelineRow(
                     .size(24.dp)
                     .clip(CircleShape)
                     .then(
-                        if (done) Modifier.background(ModuleLife)
-                        else Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        if (done) {
+                            Modifier.background(ModuleLife)
+                        } else {
+                            Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -554,7 +579,8 @@ private fun AgendaTimelineRow(
                     Icon(
                         Icons.Filled.Check,
                         contentDescription = stringResource(R.string.life_item_toggle_complete),
-                        tint = Color.White, modifier = Modifier.size(14.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
@@ -566,15 +592,21 @@ private fun AgendaTimelineRow(
             // 标题墨迹底→副行墨迹顶 11.7dp、顶到顶 26.7dp，参考图 8.0dp / 23.2dp —— 偏松 3.5dp。
             // 每个 line box 多出来的 leading 上下各分一半，故 24+18 → 20+14 正好收 4dp。
             Text(
-                item.title, fontSize = TypeScale.bodyM, lineHeight = 20.sp,
+                item.title,
+                fontSize = TypeScale.bodyM,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
-                subtitle, fontSize = TypeScale.bodyS, lineHeight = 14.sp,
+                subtitle,
+                fontSize = TypeScale.bodyS,
+                lineHeight = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -601,10 +633,11 @@ private fun AgendaTimelineRow(
     }
 }
 
-/** 分类 → 图形（计划=旗、时间=钟、记录=书）。 */
+/** 分类 → 图形（计划=旗、时间=钟、记录=书、追踪=史）。 */
 private fun categoryIcon(category: String): ImageVector = when (category) {
     CAT_TIME -> Icons.Filled.Schedule
     CAT_RECORD -> Icons.Filled.MenuBook
+    CAT_TRACK -> Icons.Filled.History
     else -> Icons.Filled.Flag
 }
 
@@ -625,26 +658,26 @@ private fun agendaTimeOf(dueTime: Int): String {
     return "$h:$m"
 }
 
-// ───────────────────────── 三分类入口（V27b） ─────────────────────────
+// ───────────────────────── 分类入口（V27b 三分类 → V3 四分类） ─────────────────────────
 
 /**
- * 三分类入口（在日期卡内）：计划/时间/记录三块同档淡底格，块内 =
+ * 分类入口（在日期卡内）：计划/时间/记录/追踪四块同档淡底格，块内 =
  * 24dp 分类图形 → **横排**分类名 → 该分类条数（靠右，12sp/700 —— 3 位数也不挤名称）。
  *
  * **块高 44dp**（2026-12-14 用户「胶囊高度是否可以适当调整」）：内容只有 24dp 图形与 12sp 文字，
- * 上下 8dp 内边距下实高 40dp，原先写死 56dp 等于每块多出 16dp 空白，看着像三块厚板而不是入口标签。
+ * 上下 8dp 内边距下实高 40dp，原先写死 56dp 等于每块多出 16dp 空白，看着像厚板而不是入口标签。
  * 44dp = 40dp 内容 + 上下各 2dp 余量，同时是触控下限（44~48dp）里的最小值；日期卡因此矮 12dp。
  * 设计稿 CSS 由 `24 + 9×2` 推出的自然高是 42dp，44dp 与它同一档。
  *
  * **口径（2026-12-14 用户定）**：数字 = 该分类下**全部未归档条目数**，不是「当天条数」。
  * 原先是 `scheduledOn(selectedDate)` 的当日计数（设计稿 v27b 的 "that category has that day"），
- * 实测下来一旦今天没排计划，三个入口全是 0 —— 用户看到「计划 0 / 时间 0 / 记录 0」而最近记录
+ * 实测下来一旦今天没排计划，入口全是 0 —— 用户看到「计划 0 / 时间 0 / 记录 0」而最近记录
  * 明明有几条，判定「不符合实际」。入口的语义是**进这个分类**，数字就该与该分类页列出的
  * 条数一致（同为 `status != ARCHIVED`），与「今日安排」卡的当日口径分开。
  *
  * 2026-12-13 设计稿：分类名由竖排改回横排（推翻 12-12 的竖排定案，以最新稿为准）；
- * 「数字靠右」沿用不变。三块底色统一走 [lifeTint]（0.90 同档）。
- * 20:10 用户明确「三分类不动」——即使参考图是竖排小图标，这块也不跟随，别再改。
+ * 「数字靠右」沿用不变。块底色统一走 [lifeTint]（0.90 同档）。
+ * 「三分类不动」指当时的竖排改版不跟随；V3 追加第四格「追踪」（等宽四分），结构不变。
  */
 @Composable
 internal fun LifeCategoryEntryRow(
@@ -656,65 +689,89 @@ internal fun LifeCategoryEntryRow(
         mapOf(
             CAT_PLAN to rows.count { it.category == CAT_PLAN },
             CAT_TIME to rows.count { it.category == CAT_TIME },
-            CAT_RECORD to rows.count { it.category == CAT_RECORD }
+            CAT_RECORD to rows.count { it.category == CAT_RECORD },
+            CAT_TRACK to rows.count { it.category == CAT_TRACK }
         )
     }
     val entries = listOf(
         Triple(CAT_PLAN, stringResource(R.string.life_category_plan), LifePlan),
         Triple(CAT_TIME, stringResource(R.string.life_category_time), LifeTime),
-        Triple(CAT_RECORD, stringResource(R.string.life_category_record), LifeRecord)
+        Triple(CAT_RECORD, stringResource(R.string.life_category_record), LifeRecord),
+        Triple(CAT_TRACK, stringResource(R.string.life_category_track), LifeTrack)
     )
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         entries.forEach { (cat, label, color) ->
-            val bg = lifeTint(color)
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(bg)
-                    .clickable(role = Role.Button) { onOpenCategory(cat) }
-                    // 横向内边距 10→8dp、间隙 6→4dp：给英文名多让出 8dp 宽度（见下方 label 注释）。
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 图标 24dp（2026-12-14 用户「还是变小了」）：Material 图标画在 24dp 网格上、
-                // 自带约 2dp 内缩，20dp 时实际墨迹只有约 16dp，与旁边 12sp 中文名（墨迹约 12dp）
-                // 几乎同级，作为分类标识偏弱。24dp 墨迹约 20dp，与 44dp 块高、12sp 名称拉开层级。
-                Icon(categoryIcon(cat), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(4.dp))
-                // 2026-12-13 设计稿：分类名横排（推翻 12-12 的竖排定案——以最新设计稿为准）。
-                // 2026-12-15 英文 "Records" 在窄格子里被省略成 "Rec..."：改用 BasicText +
-                // TextAutoSize，放不下时自动缩小字号（12sp → 最低 9sp），不折行不截断；
-                // 中文两字 12sp 照常不缩。min 取 9sp 是为 393dp 屏宽下 "Records" 仍能完整显示。
-                BasicText(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = TypeScale.labelM,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                    autoSize = TextAutoSize.StepBased(
-                        minFontSize = 9.sp,
-                        maxFontSize = TypeScale.labelM,
-                        stepSize = 0.5.sp
-                    )
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    (counts[cat] ?: 0).toString(),
-                    // 12sp：块内留给数字的宽度只有约 24dp，14sp 的 3 位数（120）仍会把
-                    // 中文名挤成「计…」（渲染实测）；12sp Bold 三位约 23dp，刚好放得下，
-                    // 层级由 Bold 对 Medium（名称 12sp）承担。
-                    fontSize = TypeScale.countCompact, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false
-                )
-            }
+            CategoryEntryCell(
+                category = cat,
+                label = label,
+                color = color,
+                count = counts[cat] ?: 0,
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCategory(cat) }
+            )
         }
+    }
+}
+
+/** 单块分类入口格：图标 → 自适应分类名 → 条数（从 [LifeCategoryEntryRow] 抽出，压行数）。 */
+@Composable
+private fun CategoryEntryCell(
+    category: String,
+    label: String,
+    color: Color,
+    count: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(lifeTint(color))
+            .clickable(role = Role.Button) { onClick() }
+            // 横向内边距 10→8dp、间隙 6→4dp：给英文名多让出 8dp 宽度（见下方 label 注释）。
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 图标 24dp（2026-12-14 用户「还是变小了」）：Material 图标画在 24dp 网格上、
+        // 自带约 2dp 内缩，20dp 时实际墨迹只有约 16dp，与旁边 12sp 中文名（墨迹约 12dp）
+        // 几乎同级，作为分类标识偏弱。24dp 墨迹约 20dp，与 44dp 块高、12sp 名称拉开层级。
+        Icon(categoryIcon(category), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(4.dp))
+        // 2026-12-13 设计稿：分类名横排（推翻 12-12 的竖排定案——以最新设计稿为准）。
+        // 2026-12-15 英文 "Records" 在窄格子里被省略成 "Rec..."：改用 BasicText +
+        // TextAutoSize，放不下时自动缩小字号（12sp → 最低 9sp），不折行不截断；
+        // 中文两字 12sp 照常不缩。min 取 9sp 是为 393dp 屏宽下 "Records" 仍能完整显示。
+        // V3 四格后每格更窄（"Tracking" 同样走自动缩字），机制不变。
+        BasicText(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = TypeScale.labelM,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            ),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 9.sp,
+                maxFontSize = TypeScale.labelM,
+                stepSize = 0.5.sp
+            )
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            count.toString(),
+            // 12sp：块内留给数字的宽度只有约 24dp，14sp 的 3 位数（120）仍会把
+            // 中文名挤成「计…」（渲染实测）；12sp Bold 三位约 23dp，刚好放得下，
+            // 层级由 Bold 对 Medium（名称 12sp）承担。
+            fontSize = TypeScale.countCompact,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -752,19 +809,26 @@ internal fun LifeOverdueCard(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Outlined.WarningAmber, contentDescription = null,
-                    tint = overdue, modifier = Modifier.size(15.dp)
+                    Icons.Outlined.WarningAmber,
+                    contentDescription = null,
+                    tint = overdue,
+                    modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     // 选中非今日时数量不含该日已排入的条目，文案必须说明，否则用户对不上账。
                     stringResource(
-                        if (selectedDate == LocalDate.now()) R.string.life_board_overdue_total
-                        else R.string.life_board_overdue_total_excluding,
+                        if (selectedDate == LocalDate.now()) {
+                            R.string.life_board_overdue_total
+                        } else {
+                            R.string.life_board_overdue_total_excluding
+                        },
                         items.size
                     ),
-                    fontSize = TypeScale.bodyS, lineHeight = 16.sp,
-                    fontWeight = FontWeight.Bold, color = overdue
+                    fontSize = TypeScale.bodyS,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = overdue
                 )
                 Spacer(Modifier.weight(1f))
                 // 2026-12-15 用户：实心填充 + 胶囊贴合文字（横 8dp、竖 4dp，去掉描边）；
@@ -779,12 +843,16 @@ internal fun LifeOverdueCard(
                 ) {
                     Text(
                         stringResource(R.string.life_home_overdue_handle),
-                        fontSize = TypeScale.bodyS, lineHeight = 16.sp,
-                        fontWeight = FontWeight.Medium, color = Color.White
+                        fontSize = TypeScale.bodyS,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
                     )
                     Icon(
-                        Icons.Filled.ChevronRight, contentDescription = null,
-                        tint = Color.White, modifier = Modifier.size(12.dp)
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
@@ -804,16 +872,22 @@ internal fun LifeOverdueCard(
                     val timeText = item.dueTime?.let { " " + agendaTimeOf(it) } ?: ""
                     Text(
                         "·  $whenText$timeText",
-                        fontSize = TypeScale.bodyS, lineHeight = 16.sp,
-                        fontWeight = FontWeight.Bold, color = overdue,
+                        fontSize = TypeScale.bodyS,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = overdue,
                         maxLines = 1
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        item.title, fontSize = TypeScale.bodyM, lineHeight = 20.sp,
+                        item.title,
+                        fontSize = TypeScale.bodyM,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
                     // 与今日安排行同法：44dp 外框承载热区 + 24dp 视觉圈。
@@ -884,7 +958,7 @@ internal fun LifeEventsCard(
             ) {
                 Box(
                     // 2026-12-15 用户要求与最近记录图标大小一致：统一 36dp 圆底 + 18dp 图标
-                    //（随标题字号收到 14sp 后 44dp 圆底偏重）。
+                    // （随标题字号收到 14sp 后 44dp 圆底偏重）。
                     modifier = Modifier.size(36.dp).clip(CircleShape).background(bg),
                     contentAlignment = Alignment.Center
                 ) {
@@ -895,9 +969,12 @@ internal fun LifeEventsCard(
                     // 两行行高写死（同今日安排行）：不传时各自继承 24sp，文字块 48dp，
                     // 副行与标题被拉开、卡片整体比参考图高一截。20+14 见今日安排行那段实测。
                     Text(
-                        row.title, fontSize = TypeScale.bodyM, lineHeight = 20.sp,
+                        row.title,
+                        fontSize = TypeScale.bodyM,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     // 2026-12-13 设计稿：日期放在标题**下方**一行（此前完全没有）。
@@ -917,7 +994,8 @@ internal fun LifeEventsCard(
                             ),
                             fontSize = TypeScale.bodyS,
                             lineHeight = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
@@ -936,7 +1014,9 @@ internal fun LifeEventsCard(
                     ) {
                         Text(
                             yearlyCountdownLabel(countdownDays),
-                            fontSize = TypeScale.bodyS, fontWeight = FontWeight.Bold, color = color
+                            fontSize = TypeScale.bodyS,
+                            fontWeight = FontWeight.Bold,
+                            color = color
                         )
                     }
                 }
@@ -989,8 +1069,10 @@ internal fun LifeRecentCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Filled.MenuBook, contentDescription = null,
-                            tint = LifeRecord, modifier = Modifier.size(18.dp)
+                            Icons.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = LifeRecord,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(Modifier.width(12.dp))
@@ -999,25 +1081,121 @@ internal fun LifeRecentCard(
                         // 此前这里用 bodyM(14sp) Medium，比事件卡小一档，两卡并排看就「不一致」。
                         // 两行行高写死（20+14，同另两张卡）：否则默认 24sp 会把文字块撑到 48dp。
                         Text(
-                            row.title, fontSize = TypeScale.bodyM, lineHeight = 20.sp,
+                            row.title,
+                            fontSize = TypeScale.bodyM,
+                            lineHeight = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            formatTimeAgo(ctx, row.updatedAt), fontSize = TypeScale.bodyS,
+                            formatTimeAgo(ctx, row.updatedAt),
+                            fontSize = TypeScale.bodyS,
                             lineHeight = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                     Icon(
-                        Icons.Filled.ChevronRight, contentDescription = null,
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
+    }
+}
+
+// ───────────────────────── 追踪汇总（第四分类） ─────────────────────────
+
+/**
+ * 首页「追踪」汇总卡（V3）：每个**有记录**的追踪事项一行——名称 + 累计次数 + 上次相对时间。
+ * 只展示统计级信息（事件明细与五格统计留在事项详情页）；点行进详情，卡头「+」直达
+ * 事项库（新建或选已有追加）。空列表由调用方整卡不渲染（同逾期卡定案）。
+ */
+@Composable
+internal fun LifeTrackCard(
+    topics: List<LifeItemDao.TrackTopicSummaryRow>,
+    onOpenDetail: (Long) -> Unit,
+    onOpenCreate: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    HomeCard(modifier = modifier) {
+        CardHead(stringResource(R.string.life_category_track)) {
+            TextAction(stringResource(R.string.life_track_card_add), onClick = onOpenCreate)
+        }
+        topics.forEachIndexed { index, topic ->
+            if (index > 0) {
+                // 与最近记录卡同口径：行间只靠行高留白，不画分隔线。
+                Spacer(Modifier.height(8.dp))
+            }
+            TrackTopicRow(topic = topic, onOpenDetail = onOpenDetail)
+        }
+    }
+}
+
+/** 单个追踪事项行：青色圆底史图标 + 名称 / 统计副行 + 箭头（与最近记录卡同档视觉）。 */
+@Composable
+private fun TrackTopicRow(
+    topic: LifeItemDao.TrackTopicSummaryRow,
+    onOpenDetail: (Long) -> Unit
+) {
+    // 「上次」口径与详情页指标一致：今天 → 上次今天；其余 → 上次 N 天前。
+    val daysAgo = remember(topic.lastAt) {
+        val lastDate = Instant.ofEpochMilli(topic.lastAt).atZone(ZoneId.systemDefault()).toLocalDate()
+        ChronoUnit.DAYS.between(lastDate, LocalDate.now())
+    }
+    val lastText = if (daysAgo <= 0L) {
+        stringResource(R.string.life_track_card_last_today)
+    } else {
+        stringResource(R.string.life_track_card_last_days, daysAgo)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button) { onOpenDetail(topic.topicId) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(lifeTint(LifeTrack)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.History,
+                contentDescription = null,
+                tint = LifeTrack,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                topic.title,
+                fontSize = TypeScale.bodyM,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                stringResource(R.string.life_track_card_total, topic.eventCount) + " · " + lastText,
+                fontSize = TypeScale.bodyS,
+                lineHeight = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -1165,8 +1343,11 @@ internal fun LifeMonthPopup(
         val page = (LIFE_CAL_CENTER_PAGE + ChronoUnit.MONTHS.between(baseMonth, target)).toInt()
             .coerceIn(0, LIFE_CAL_PAGE_COUNT - 1)
         scope.launch {
-            if (abs(page - pagerState.currentPage) <= 2) pagerState.animateScrollToPage(page)
-            else pagerState.scrollToPage(page)
+            if (abs(page - pagerState.currentPage) <= 2) {
+                pagerState.animateScrollToPage(page)
+            } else {
+                pagerState.scrollToPage(page)
+            }
         }
     }
 
@@ -1211,14 +1392,17 @@ internal fun LifeMonthPopup(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.life_calendar_select_date),
-                fontSize = TypeScale.titleL, fontWeight = FontWeight.Bold,
+                fontSize = TypeScale.titleL,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onDismiss) {
                 Icon(
-                    Icons.Filled.Close, contentDescription = stringResource(R.string.life_calendar_close_picker),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.life_calendar_close_picker),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -1237,8 +1421,12 @@ internal fun LifeMonthPopup(
                 // 年月导航：点标题进快选；左右箭头翻月。
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { jumpTo(shownMonth.minusMonths(1)) }) {
-                        Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.life_calendar_prev_year),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                        Icon(
+                            Icons.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.life_calendar_prev_year),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                     Row(
                         modifier = Modifier
@@ -1253,15 +1441,24 @@ internal fun LifeMonthPopup(
                     ) {
                         Text(
                             stringResource(R.string.life_weekly_calendar_month_header, shownMonth.year, shownMonth.monthValue),
-                            fontSize = TypeScale.titleL, fontWeight = FontWeight.Bold,
+                            fontSize = TypeScale.titleL,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.life_calendar_pick_month),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.life_calendar_pick_month),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                     IconButton(onClick = { jumpTo(shownMonth.plusMonths(1)) }) {
-                        Icon(Icons.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.life_calendar_next_year),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.life_calendar_next_year),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -1278,8 +1475,11 @@ internal fun LifeMonthPopup(
                         key = { it }
                     ) { page ->
                         LifeCalMonthPage(
-                            month = monthAt(page), selectedDate = tempDate, today = today,
-                            dayMap = dayMap, onSelectDate = { tempDate = it },
+                            month = monthAt(page),
+                            selectedDate = tempDate,
+                            today = today,
+                            dayMap = dayMap,
+                            onSelectDate = { tempDate = it },
                             minSelectable = if (nearThreeMonths) nearThreeStart(today) else null,
                             cellSize = cellSize
                         )
@@ -1307,7 +1507,10 @@ internal fun LifeMonthPopup(
             LifeCalStage.YEAR -> LifeCalYearPicker(
                 anchorYear = pickerYear,
                 yearRange = minPickerYear..maxPickerYear,
-                onPickYear = { year -> pickerYear = year; stage = LifeCalStage.MONTH }
+                onPickYear = { year ->
+                    pickerYear = year
+                    stage = LifeCalStage.MONTH
+                }
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -1323,12 +1526,18 @@ internal fun LifeMonthPopup(
             ) {
                 // 参考图：返回今天带日历图标，与右侧「确定」在视觉重量上区分开
                 Icon(
-                    Icons.Filled.CalendarMonth, contentDescription = null,
-                    tint = ModuleLife, modifier = Modifier.size(16.dp)
+                    Icons.Filled.CalendarMonth,
+                    contentDescription = null,
+                    tint = ModuleLife,
+                    modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.life_calendar_back_today), fontSize = TypeScale.bodyM,
-                    fontWeight = FontWeight.Medium, color = ModuleLife)
+                Text(
+                    stringResource(R.string.life_calendar_back_today),
+                    fontSize = TypeScale.bodyM,
+                    fontWeight = FontWeight.Medium,
+                    color = ModuleLife
+                )
             }
             Box(
                 modifier = Modifier
@@ -1339,8 +1548,12 @@ internal fun LifeMonthPopup(
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(R.string.life_calendar_confirm), fontSize = TypeScale.bodyM,
-                    fontWeight = FontWeight.Bold, color = Color.White)
+                Text(
+                    stringResource(R.string.life_calendar_confirm),
+                    fontSize = TypeScale.bodyM,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
             }
         }
     }
@@ -1705,11 +1918,15 @@ internal fun LifeHomeContent(
     scheduledItems: List<LifeItemDao.LifeBoardItemRow>,
     boardRows: List<LifeItemDao.LifeBoardItemRow>,
     overdueItems: List<LifeItemDao.LifeBoardItemRow>,
+    /** 追踪汇总卡：每个有记录的追踪事项一行（空列表时整卡不渲染，同逾期卡定案）。 */
+    trackTopics: List<LifeItemDao.TrackTopicSummaryRow> = emptyList(),
     onOpenCalendar: () -> Unit,
     onOpenDetail: (Long) -> Unit,
     onSetItemStatus: (Long, Boolean?) -> Unit,
     onOpenFullList: (LifeFullListMode, Long) -> Unit,
-    onOpenCategory: (String) -> Unit
+    onOpenCategory: (String) -> Unit,
+    /** 卡头「+」：直达追踪事项库（新建或选已有追加）。 */
+    onOpenTrackCreate: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -1718,7 +1935,7 @@ internal fun LifeHomeContent(
             .verticalScroll(rememberScrollState())
             .padding(top = 2.dp)
     ) {
-        // 日期卡：日期行 + 周历 + 三分类入口同一张白卡。
+        // 日期卡：日期行 + 周历 + 四分类入口同一张白卡。
         AnimatedCard(index = 0, slideDistance = 10.dp) {
             Card(
                 // 与其他卡统一用 padding(bottom = 8.dp) 控制卡间距（此前这里是卡后 Spacer，
@@ -1757,23 +1974,37 @@ internal fun LifeHomeContent(
         }
         AnimatedCard(index = 2) {
             LifeAgendaCard(
-                items = scheduledItems, selectedDate = selectedDate,
+                items = scheduledItems,
+                selectedDate = selectedDate,
                 onOpenDetail = onOpenDetail,
                 onToggleComplete = { onSetItemStatus(it, null) },
                 onOpenFullList = { onOpenFullList(LifeFullListMode.AGENDA, selectedDate.toEpochDay()) },
                 modifier = Modifier.padding(bottom = 8.dp)
             )
         }
-        AnimatedCard(index = 3) {
+        // 追踪汇总卡（V3 第四分类）：无有记录的事项则整卡不渲染（同逾期卡定案）。
+        if (trackTopics.isNotEmpty()) {
+            AnimatedCard(index = 3) {
+                LifeTrackCard(
+                    topics = trackTopics,
+                    onOpenDetail = onOpenDetail,
+                    onOpenCreate = onOpenTrackCreate,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+        }
+        AnimatedCard(index = 4) {
             LifeEventsCard(
-                rows = boardRows, onOpenDetail = onOpenDetail,
+                rows = boardRows,
+                onOpenDetail = onOpenDetail,
                 onOpenAll = { onOpenFullList(LifeFullListMode.ALL_RECORDS, selectedDate.toEpochDay()) },
                 modifier = Modifier.padding(bottom = 8.dp)
             )
         }
-        AnimatedCard(index = 4) {
+        AnimatedCard(index = 5) {
             LifeRecentCard(
-                rows = boardRows, onOpenDetail = onOpenDetail,
+                rows = boardRows,
+                onOpenDetail = onOpenDetail,
                 onOpenFullList = { onOpenFullList(LifeFullListMode.ALL_RECORDS, selectedDate.toEpochDay()) },
                 modifier = Modifier.padding(bottom = 8.dp)
             )

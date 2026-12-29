@@ -83,17 +83,21 @@ import com.palmnote.data.db.dao.LifeItemDao
 import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.domain.model.parseChecklist
 import com.palmnote.domain.util.BuiltinTemplates
+import com.palmnote.domain.util.LifeTemplateKind
+import com.palmnote.domain.util.getKind
 import com.palmnote.ui.components.CompactTopAppBar
 import com.palmnote.ui.components.ModuleSearchBar
 import com.palmnote.ui.theme.LifePlan
 import com.palmnote.ui.theme.LifeRecord
 import com.palmnote.ui.theme.LifeTime
+import com.palmnote.ui.theme.LifeTrack
 import com.palmnote.ui.theme.ModuleLife
 import com.palmnote.ui.theme.Spacing
 import com.palmnote.ui.theme.TypeScale
 import com.palmnote.ui.theme.lifePlanTint
 import com.palmnote.ui.theme.lifeRecordTint
 import com.palmnote.ui.theme.lifeTimeTint
+import com.palmnote.ui.theme.lifeTrackTint
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -112,6 +116,7 @@ import java.time.LocalDate
 private const val CAT_PLAN = BuiltinTemplates.PLAN_CATEGORY
 private const val CAT_TIME = BuiltinTemplates.TIME_CATEGORY
 private const val CAT_RECORD = BuiltinTemplates.RECORD_CATEGORY
+private const val CAT_TRACK = BuiltinTemplates.TRACK_CATEGORY
 
 // 颜色解析统一走 `LifeDetailModel.identityColor`（曾被复制成第二份 lifeIdentityColor，
 // 兜底色还不一样：Gray vs ModuleLife）。同一个决定只该有一处实现。
@@ -129,6 +134,8 @@ fun LifeScreen(
     onOpenFullList: (LifeFullListMode, Long) -> Unit,
     /** 新建记录：传入模板 **id**（记录填写页按 id 取模板；图标会撞，见 LifeRoute 的说明）。 */
     onCreateRecord: (templateId: Long) -> Unit,
+    /** 追踪类创建入口：进追踪分类页并自动弹开事项库面板（新建或选已有追加）。 */
+    onOpenTrackCreate: () -> Unit = {},
     /** 上次从创建面板选择的模板 id（null = 还没选过，长按退化为单击）。 */
     lastTemplateId: Long? = null,
     /** 在创建面板选中模板时记录，供下次长按 FAB 直达。 */
@@ -149,6 +156,8 @@ fun LifeScreen(
     overdueItems: List<LifeItemDao.LifeBoardItemRow> = emptyList(),
     /** 可见模板（FAB 创建面板）。 */
     templates: List<LifeTemplate> = emptyList(),
+    /** 首页「追踪」汇总卡：每个有记录的事项一行（累计 + 上次）。 */
+    trackTopics: List<LifeItemDao.TrackTopicSummaryRow> = emptyList(),
     /** 选中日期（首屏日期行 / 周历条 / 今日安排 / 月历浮层共用，持久化）。 */
     selectedDate: LocalDate = LocalDate.now(),
     onSelectDate: (LocalDate) -> Unit = {},
@@ -202,6 +211,7 @@ fun LifeScreen(
                     // 横 16dp 内边距、24dp 加号 + 12dp 间距 + labelLarge Medium）。
                     // 不用 ExtendedFAB 本体是因为它不支持长按，这里用同款 Box + combinedClickable。
                     // 修饰符顺序有讲究：`clip → background → combinedClickable`，否则 ripple 被背景盖住。
+                    // 追踪类模板的「创建」＝选/建事项，不走通用表单（同单击面板的改道规则）。
                     val haptics = LocalHapticFeedback.current
                     @OptIn(ExperimentalFoundationApi::class)
                     Box(
@@ -213,7 +223,13 @@ fun LifeScreen(
                                 onClick = { fabSheetOpen = true },
                                 onLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    lastTemplateId?.let(onCreateRecord)
+                                    val last = lastTemplateId ?: return@combinedClickable
+                                    val tpl = templates.firstOrNull { it.id == last }
+                                    if (tpl != null && tpl.getKind() == LifeTemplateKind.TRACK) {
+                                        onOpenTrackCreate()
+                                    } else {
+                                        onCreateRecord(last)
+                                    }
                                 }
                             )
                             .padding(horizontal = 16.dp),
@@ -263,6 +279,8 @@ fun LifeScreen(
                     scheduledItems = scheduledItems,
                     boardRows = boardRows,
                     overdueItems = overdueItems,
+                    trackTopics = trackTopics,
+                    onOpenTrackCreate = onOpenTrackCreate,
                     onOpenCalendar = { monthSheetOpen = true },
                     onOpenDetail = onOpenDetail,
                     onSetItemStatus = onSetItemStatus,
@@ -281,7 +299,13 @@ fun LifeScreen(
                 onTemplateClick = { tpl ->
                     onRememberTemplate(tpl.id)
                     fabSheetOpen = false
-                    onCreateRecord(tpl.id)
+                    // 追踪类模板：创建＝选/建事项（事项库面板，重名拦截）——
+                    // 通用表单只认标题不查重，直接放行会绕过唯一性校验（真机实测踩过）。
+                    if (tpl.getKind() == LifeTemplateKind.TRACK) {
+                        onOpenTrackCreate()
+                    } else {
+                        onCreateRecord(tpl.id)
+                    }
                 }
             )
         }
@@ -530,6 +554,7 @@ internal fun categoryChipLabel(category: String): String = when (category) {
     CAT_PLAN -> stringResource(R.string.life_category_plan)
     CAT_TIME -> stringResource(R.string.life_category_time)
     CAT_RECORD -> stringResource(R.string.life_category_record)
+    CAT_TRACK -> stringResource(R.string.life_category_track)
     else -> category
 }
 
@@ -599,12 +624,14 @@ internal fun CategoryChip(category: String) {
         CAT_PLAN -> lifePlanTint()
         CAT_TIME -> lifeTimeTint()
         CAT_RECORD -> lifeRecordTint()
+        CAT_TRACK -> lifeTrackTint()
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val chipFg: Color = when (category) {
         CAT_PLAN -> LifePlan
         CAT_TIME -> LifeTime
         CAT_RECORD -> LifeRecord
+        CAT_TRACK -> LifeTrack
         else -> ModuleLife
     }
     Box(

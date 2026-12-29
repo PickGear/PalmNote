@@ -22,10 +22,17 @@ data object LifeStats
 @Serializable
 data object LifeMonthlyReview
 
-/** 分类详情页：按真实 category（计划/时间/记录）展示该分类下模板与条目。 */
+/**
+ * 分类详情页：按真实 category（计划/时间/记录/追踪）展示该分类下模板与条目。
+ *
+ * [autoOpenTopics] 为 true 时（首页 FAB 选追踪模板 / 长按直达 / 追踪汇总卡的「+」进入），
+ * 页面加载完成后**自动弹开**记录追踪的「事项库」面板——这些入口的语义就是「新建或追加」，
+ * 少一次点 FAB。正常从首页分类入口进入为 false。
+ */
 @Serializable
 data class LifeCategoryDetail(
-    val category: String
+    val category: String,
+    val autoOpenTopics: Boolean = false
 )
 
 /**

@@ -459,6 +459,60 @@ interface LifeItemDao {
     )
     fun getTrackEventsByParent(parentId: Long, includeDemo: Boolean, demoMeta: String, limit: Int): Flow<List<LifeItem>>
 
+    /** 首页「追踪」汇总行：一行 = 一个**有事件**的事项（累计次数 + 最近发生时间）。 */
+    data class TrackTopicSummaryRow(
+        @ColumnInfo(name = "topicId") val topicId: Long,
+        @ColumnInfo(name = "title") val title: String,
+        @ColumnInfo(name = "templateId") val templateId: Long,
+        @ColumnInfo(name = "eventCount") val eventCount: Int,
+        @ColumnInfo(name = "lastAt") val lastAt: Long
+    )
+
+    /**
+     * 记录追踪（第四分类「追踪」）：首页汇总卡的数据源。
+     *
+     * - 事项按 `kind = TRACK` 的模板取（v12 起 kind 持久化，种子的追踪模板建行时已固化）；
+     * - LEFT JOIN 子事件算「累计」与「最近发生」，`HAVING eventCount > 0`——只展示
+     *   **有记录**的事项（空事项留在分类页，不上首页）；
+     * - 演示感知（互斥）作用在事项与事件**两侧**：关闭演示时演示事件不计入普通用户的累计
+     *   （LEFT JOIN 后 `COUNT(ev.id)` 只数同域行）；
+     * - 最近发生 = `MAX(COALESCE(dueDate, createdAt))`，与事件时间线同排序口径。
+     */
+    @Query(
+        """
+        SELECT li.id AS topicId, li.title AS title, li.templateId AS templateId,
+               COUNT(ev.id) AS eventCount,
+               MAX(COALESCE(ev.dueDate, ev.createdAt)) AS lastAt
+        FROM life_items li
+        INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
+        LEFT JOIN life_items ev ON ev.parentId = li.id
+            AND ev.status != 'ARCHIVED'
+            AND ((:includeDemo = 1 AND ev.meta = :demoMeta) OR (:includeDemo = 0 AND (ev.meta IS NULL OR ev.meta <> :demoMeta)))
+        WHERE lt.kind = :kind
+          AND li.parentId IS NULL
+          AND li.status != 'ARCHIVED'
+          AND ((:includeDemo = 1 AND li.meta = :demoMeta) OR (:includeDemo = 0 AND (li.meta IS NULL OR li.meta <> :demoMeta)))
+        GROUP BY li.id
+        HAVING COUNT(ev.id) > 0
+        ORDER BY lastAt DESC
+    """
+    )
+    fun getTrackTopicSummaries(kind: String, includeDemo: Boolean, demoMeta: String): Flow<List<TrackTopicSummaryRow>>
+
+    /**
+     * 记录追踪：某模板下**全部事项标题**（去空白后比对）——新建事项的**全量**查重口径。
+     * 面板侧列表按 200 条截断查重，条目超限后同名会漏拦；写入前用这份无上限名单兜底。
+     * 域与 [getVisibleActiveItemsByTemplate] 一致（非归档 + 父条目 + 演示互斥）。
+     */
+    @Query(
+        """
+        SELECT title FROM life_items
+        WHERE templateId = :templateId AND parentId IS NULL AND status != 'ARCHIVED'
+          AND ((:includeDemo = 1 AND meta = :demoMeta) OR (:includeDemo = 0 AND (meta IS NULL OR meta <> :demoMeta)))
+    """
+    )
+    suspend fun getTopicTitlesByTemplate(templateId: Long, includeDemo: Boolean, demoMeta: String): List<String>
+
     /**
      * 纪念日类条目（生日/纪念日模板创建），供仪表盘纪念日卡与日历同步使用。
      * 演示感知（**互斥**）：includeDemo=true 只看示例；false 只看用户自己的。

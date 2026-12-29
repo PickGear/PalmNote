@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +60,7 @@ import com.palmnote.domain.util.BuiltinTemplates
 import com.palmnote.ui.theme.LifePlan
 import com.palmnote.ui.theme.LifeRecord
 import com.palmnote.ui.theme.LifeTime
+import com.palmnote.ui.theme.LifeTrack
 import com.palmnote.ui.theme.LocalIsDarkTheme
 import com.palmnote.ui.theme.ModuleLife
 import com.palmnote.ui.theme.Spacing
@@ -66,10 +68,12 @@ import com.palmnote.ui.theme.TypeScale
 import com.palmnote.ui.theme.lifePlanTint
 import com.palmnote.ui.theme.lifeRecordTint
 import com.palmnote.ui.theme.lifeTimeTint
+import com.palmnote.ui.theme.lifeTrackTint
 
 private const val CAT_PLAN = BuiltinTemplates.PLAN_CATEGORY
 private const val CAT_TIME = BuiltinTemplates.TIME_CATEGORY
 private const val CAT_RECORD = BuiltinTemplates.RECORD_CATEGORY
+private const val CAT_TRACK = BuiltinTemplates.TRACK_CATEGORY
 
 /**
  * 生活页 FAB 的「新建记录」面板（v2 重设计）：两层结构——
@@ -434,12 +438,13 @@ private fun FabSearchResultRow(tpl: LifeTemplate, onClick: () -> Unit) {
     }
 }
 
-/** 分类 → (身份色, tint 底)：已知三分类走主题真源色与暗色适配 tint，自定义分类退回模块色。 */
+/** 分类 → (身份色, tint 底)：已知四分类走主题真源色与暗色适配 tint，自定义分类退回模块色。 */
 @Composable
 private fun fabCategoryVisual(category: String): Pair<Color, Color> = when (category) {
     CAT_PLAN -> LifePlan to lifePlanTint()
     CAT_TIME -> LifeTime to lifeTimeTint()
     CAT_RECORD -> LifeRecord to lifeRecordTint()
+    CAT_TRACK -> LifeTrack to lifeTrackTint()
     else -> ModuleLife to ModuleLife.copy(alpha = 0.12f)
 }
 
@@ -447,5 +452,6 @@ private fun fabCategoryIcon(category: String) = when (category) {
     CAT_PLAN -> Icons.Filled.Star
     CAT_TIME -> Icons.Filled.CalendarMonth
     CAT_RECORD -> Icons.Filled.AutoStories
+    CAT_TRACK -> Icons.Filled.History
     else -> Icons.AutoMirrored.Filled.Label
 }

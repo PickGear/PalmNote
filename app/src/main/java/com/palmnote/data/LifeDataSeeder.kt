@@ -32,7 +32,7 @@ class LifeDataSeeder(
 ) {
     companion object {
         /** 当前种子版本；每次重写种子默认值时 +1（§7.3 seedVersion 投递）。 */
-        const val SEED_VERSION = 15
+        const val SEED_VERSION = 16
         private const val KEY_SEED_VERSION = "life_seed_version"
         private const val KEY_CUSTOMIZED = "customized_template_ids"
 
@@ -292,8 +292,11 @@ class LifeDataSeeder(
     }
 
     /**
-     * 存量安装：把内置模板的身份色与 isSpecial 同步为种子值（A6 / A7，定案 26 / §5.0）。
-     * P1 起颜色有编辑入口：用户在编辑器改过的模板（customized 集合内）跳过同步。
+     * 存量安装：把内置模板的身份色、isSpecial 与**分类**同步为种子值（A6 / A7，定案 26 / §5.0）。
+     * P1 起颜色与分类都有编辑入口：用户在编辑器改过的模板（customized 集合内）跳过同步。
+     *
+     * 分类进同步（seedVersion 16，随「追踪」第四分类落地）：存量安装的记录追踪模板
+     * 从「记录」迁到「追踪」靠这里——幂等，已同值即无动作。
      */
     private suspend fun syncBuiltinStaticProps() {
         val existing = templateRepo.getAllTemplates().first()
@@ -301,9 +304,14 @@ class LifeDataSeeder(
         val customized = customizedTemplateIds()
         existing.filter { it.isBuiltin && it.id !in customized }.forEach { stored ->
             val seed = seedByIdentity[stored.icon] ?: return@forEach
-            if (stored.color != seed.color || stored.isSpecial != seed.isSpecial) {
+            if (stored.color != seed.color || stored.isSpecial != seed.isSpecial || stored.category != seed.category) {
                 templateRepo.updateTemplate(
-                    stored.copy(color = seed.color, isSpecial = seed.isSpecial, updatedAt = System.currentTimeMillis())
+                    stored.copy(
+                        color = seed.color,
+                        isSpecial = seed.isSpecial,
+                        category = seed.category,
+                        updatedAt = System.currentTimeMillis()
+                    )
                 )
             }
         }
@@ -505,8 +513,10 @@ class LifeDataSeeder(
         // ── 20 记录追踪（新增，2026-12-29）：累计型记录，每次发生追加一条（dueDate=发生日）──
         //    与「打卡」的区别：打卡是「今天有没有」（toggle、软撤销），记录追踪是
         //    「这件事累计发生过几次」（只增不退，一天最多一条）。详情页给累计统计 +「记录今天」。
+        //    V3 独立成第四分类「追踪」（与时间/计划/记录同级，seedVersion 15→16 随分类迁移）：
+        //    事项→事件两级结构，创建统一走事项库面板。
         buildTemplate(
-            "记录追踪", "记录", "track", "记录一件事每次发生的时间，累计统计", 20,
+            "记录追踪", "追踪", "track", "记录一件事每次发生的时间，累计统计", 20,
             """[{"key":"note","label":"备注","type":"TEXT","required":false,"showInCard":false,"sortOrder":1}]""",
             """["card","list"]""", flowJson("ARCHIVED" to "已归档"),
             """{"allowCrossLink":false,"targetTypes":[]}"""
