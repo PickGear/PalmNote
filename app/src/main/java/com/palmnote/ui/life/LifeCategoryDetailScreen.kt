@@ -358,7 +358,13 @@ fun CategoryDetailScreen(
     onCreateClick: (Long) -> Unit,
     onEditTemplate: (Long) -> Unit,
     onOpenManageTemplates: () -> Unit = {},
-    viewModel: CategoryDetailViewModel = hiltViewModel()
+    viewModel: CategoryDetailViewModel = hiltViewModel(),
+    /**
+     * 新建追踪事项成功后进详情的回调（V4 真机反馈）：与 [onItemClick] 的差别在导航栈——
+     * 调用方用它把分类页从栈里弹掉，详情页返回直达生活首页而不是回到创建入口。
+     * 默认回退到 [onItemClick]（普通调用方不传时行为不变）。
+     */
+    onTopicCreated: (Long) -> Unit = onItemClick
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(category) { viewModel.load(category) }
@@ -496,7 +502,7 @@ fun CategoryDetailScreen(
                     firstNote = firstNote,
                     onCreated = { id ->
                         showTrackTopics = null
-                        onItemClick(id)
+                        onTopicCreated(id)
                     },
                     onDuplicate = { /* 面板已前置拦截；竞态走到这里只留在原页 */ }
                 )
@@ -1140,7 +1146,10 @@ private fun TrackTopicsAutoOpenEffect(
     templates: List<LifeTemplate>,
     onOpen: (LifeTemplate) -> Unit
 ) {
-    var consumed by remember { mutableStateOf(false) }
+    // rememberSaveable（V4 真机反馈）：从详情页返回本页时 remember 会重置，
+    // autoOpenTopics 路由参数却仍是 true → 面板再次自动弹开，用户看到「返回回到新增界面」。
+    // 改为跨返回保留后，返回只看到普通分类列表。
+    var consumed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(autoOpenTopics, templates) {
         if (autoOpenTopics && !consumed && templates.isNotEmpty()) {
             val trackTpl = templates.firstOrNull { it.getKind() == LifeTemplateKind.TRACK }

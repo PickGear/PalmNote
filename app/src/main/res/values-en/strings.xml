@@ -1725,9 +1725,7 @@
     <string name="life_track_topic_exists_message">Open "%1$s" and log an occurrence?</string>
     <string name="life_track_topic_append">Open &amp; log</string>
     <string tools:ignore="PluralsCandidate" name="life_track_card_total">%1$d in total</string>
-    <string tools:ignore="PluralsCandidate" name="life_track_card_last_days">Last %1$d days ago</string>
-    <string name="life_track_card_last_today">Last today</string>
-    <string name="life_track_card_add">Add a tracking topic</string>
+    <string tools:ignore="PluralsCandidate" name="life_track_card_last_days">Since last: %1$d days</string>
     <string name="life_detail_delete_title">Delete this record?</string>
     <string name="life_detail_delete_message">This cannot be undone.</string>
     <string name="life_detail_delete_confirm">Delete</string>

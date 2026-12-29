@@ -280,7 +280,6 @@ fun LifeScreen(
                     boardRows = boardRows,
                     overdueItems = overdueItems,
                     trackTopics = trackTopics,
-                    onOpenTrackCreate = onOpenTrackCreate,
                     onOpenCalendar = { monthSheetOpen = true },
                     onOpenDetail = onOpenDetail,
                     onSetItemStatus = onSetItemStatus,

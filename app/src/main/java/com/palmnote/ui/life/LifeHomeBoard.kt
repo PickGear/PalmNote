@@ -1112,22 +1112,26 @@ internal fun LifeRecentCard(
 // ───────────────────────── 追踪汇总（第四分类） ─────────────────────────
 
 /**
- * 首页「追踪」汇总卡（V3）：每个**有记录**的追踪事项一行——名称 + 累计次数 + 上次相对时间。
- * 只展示统计级信息（事件明细与五格统计留在事项详情页）；点行进详情，卡头「+」直达
- * 事项库（新建或选已有追加）。空列表由调用方整卡不渲染（同逾期卡定案）。
+ * 首页「追踪」汇总卡（V3 起，V4 真机反馈调形）：每个**有记录**的追踪事项一行——
+ * 名称 + 累计次数 + 距上次 N 天（0 起算：当天记过 = 0，昨天记过 = 1）。
+ * 只展示统计级信息（事件明细与五格统计留在事项详情页）；**默认展示最近 2 条**
+ * （按最近发生排序），卡头「查看全部」进追踪分类页看完整列表；创建入口留在
+ * 分类页 FAB 与首页 FAB 面板。空列表由调用方整卡不渲染（同逾期卡定案）。
  */
 @Composable
 internal fun LifeTrackCard(
     topics: List<LifeItemDao.TrackTopicSummaryRow>,
     onOpenDetail: (Long) -> Unit,
-    onOpenCreate: () -> Unit,
+    onOpenViewAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // DAO 已按最近发生倒序；首页只给「最近在记」的两个事项，其余进分类页看。
+    val shown = remember(topics) { topics.take(TRACK_CARD_ROW_LIMIT) }
     HomeCard(modifier = modifier) {
         CardHead(stringResource(R.string.life_category_track)) {
-            TextAction(stringResource(R.string.life_track_card_add), onClick = onOpenCreate)
+            TextAction(stringResource(R.string.life_home_view_all), onClick = onOpenViewAll)
         }
-        topics.forEachIndexed { index, topic ->
+        shown.forEachIndexed { index, topic ->
             if (index > 0) {
                 // 与最近记录卡同口径：行间只靠行高留白，不画分隔线。
                 Spacer(Modifier.height(8.dp))
@@ -1137,21 +1141,20 @@ internal fun LifeTrackCard(
     }
 }
 
+/** 汇总卡默认行数：只给「最近在记」的事项，完整列表走卡头「查看全部」。 */
+private const val TRACK_CARD_ROW_LIMIT = 2
+
 /** 单个追踪事项行：青色圆底史图标 + 名称 / 统计副行 + 箭头（与最近记录卡同档视觉）。 */
 @Composable
 private fun TrackTopicRow(
     topic: LifeItemDao.TrackTopicSummaryRow,
     onOpenDetail: (Long) -> Unit
 ) {
-    // 「上次」口径与详情页指标一致：今天 → 上次今天；其余 → 上次 N 天前。
+    // 「距上次」口径（V4 真机反馈定）：当天记过 = 0，昨天记过 = 1，统一数字表述；
+    // 与详情页「上次 N 天前」同数据源（天数差），只是首页要直白的间隔计数。
     val daysAgo = remember(topic.lastAt) {
         val lastDate = Instant.ofEpochMilli(topic.lastAt).atZone(ZoneId.systemDefault()).toLocalDate()
         ChronoUnit.DAYS.between(lastDate, LocalDate.now())
-    }
-    val lastText = if (daysAgo <= 0L) {
-        stringResource(R.string.life_track_card_last_today)
-    } else {
-        stringResource(R.string.life_track_card_last_days, daysAgo)
     }
     Row(
         modifier = Modifier
@@ -1183,7 +1186,9 @@ private fun TrackTopicRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                stringResource(R.string.life_track_card_total, topic.eventCount) + " · " + lastText,
+                stringResource(R.string.life_track_card_total, topic.eventCount) +
+                    " · " +
+                    stringResource(R.string.life_track_card_last_days, daysAgo),
                 fontSize = TypeScale.bodyS,
                 lineHeight = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1924,9 +1929,7 @@ internal fun LifeHomeContent(
     onOpenDetail: (Long) -> Unit,
     onSetItemStatus: (Long, Boolean?) -> Unit,
     onOpenFullList: (LifeFullListMode, Long) -> Unit,
-    onOpenCategory: (String) -> Unit,
-    /** 卡头「+」：直达追踪事项库（新建或选已有追加）。 */
-    onOpenTrackCreate: () -> Unit = {}
+    onOpenCategory: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -1988,7 +1991,7 @@ internal fun LifeHomeContent(
                 LifeTrackCard(
                     topics = trackTopics,
                     onOpenDetail = onOpenDetail,
-                    onOpenCreate = onOpenTrackCreate,
+                    onOpenViewAll = { onOpenCategory(CAT_TRACK) },
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }

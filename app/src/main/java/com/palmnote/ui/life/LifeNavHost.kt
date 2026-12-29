@@ -193,7 +193,14 @@ fun LifeNavHost(
                 onItemClick = { itemId -> navController.navigate(LifeDetail(itemId = itemId)) },
                 onCreateClick = { templateId -> navController.navigate(LifeCreateRecord(templateId = templateId)) },
                 onEditTemplate = { id -> navController.navigate(LifeTemplateEdit(templateId = id)) },
-                onOpenManageTemplates = { navController.navigate(LifeTemplateManage) }
+                onOpenManageTemplates = { navController.navigate(LifeTemplateManage) },
+                // 新建追踪事项成功 → 进详情的同时把分类页弹出栈（V4 真机反馈：
+                // 详情页返回应直达生活首页，而不是回到创建入口 / 再次弹开事项库）。
+                onTopicCreated = { itemId ->
+                    navController.navigate(LifeDetail(itemId = itemId)) {
+                        popUpTo<LifeCategoryDetail> { inclusive = true }
+                    }
+                }
             )
         }
 
