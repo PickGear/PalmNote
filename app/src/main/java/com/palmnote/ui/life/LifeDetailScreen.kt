@@ -1,5 +1,8 @@
 package com.palmnote.ui.life
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -7,9 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -24,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +46,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,10 +56,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.palmnote.app.R
 import com.palmnote.domain.util.LifeTemplateKind
 import com.palmnote.domain.util.getKind
+import com.palmnote.ui.components.AppBottomSheet
 import com.palmnote.ui.components.AppDialog
 import com.palmnote.ui.components.SecondaryTopAppBar
 import com.palmnote.ui.theme.BigCardShape
 import com.palmnote.ui.theme.Spacing
+import kotlinx.coroutines.delay
+import java.time.LocalDate
 
 /**
  * 详情页（总纲 §14）：**四段骨架** —— ① 英雄区 / ② 主指标行 / ③ 结构区 / ④ 时间与关联。
@@ -132,27 +135,27 @@ private fun LifeDetailScreenBody(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(pageBg)) {
-        val ready = state as? DetailUiState.Ready
-        DetailHeader(
-            pink = pink,
-            title = ready?.ui?.ctx?.item?.title.orEmpty(),
-            accent = ready?.ui?.ctx?.accent,
-            menuOpen = menuOpen,
-            onMenuOpenChange = { menuOpen = it },
-            onBack = onBack,
-            actions = DetailHeaderActions(
-                onShare = ready?.let { { shareOpen = true } },
-                onEditTemplate = ready?.ui?.ctx?.template?.id?.let { id -> { onEditTemplate(id) } },
-                onEditRecord = ready?.let { { onEditRecord(it.ui.ctx.item.id) } },
-                onDelete = { confirmDelete = true }
+            val ready = state as? DetailUiState.Ready
+            DetailHeader(
+                pink = pink,
+                title = ready?.ui?.ctx?.item?.title.orEmpty(),
+                accent = ready?.ui?.ctx?.accent,
+                menuOpen = menuOpen,
+                onMenuOpenChange = { menuOpen = it },
+                onBack = onBack,
+                actions = DetailHeaderActions(
+                    onShare = ready?.let { { shareOpen = true } },
+                    onEditTemplate = ready?.ui?.ctx?.template?.id?.let { id -> { onEditTemplate(id) } },
+                    onEditRecord = ready?.let { { onEditRecord(it.ui.ctx.item.id) } },
+                    onDelete = { confirmDelete = true }
+                )
             )
-        )
 
-        when (val s = state) {
-            is DetailUiState.Ready -> DetailReadySection(s, viewModel)
-            else -> DetailStateFallback(s)
+            when (val s = state) {
+                is DetailUiState.Ready -> DetailReadySection(s, viewModel)
+                else -> DetailStateFallback(s)
+            }
         }
-    }
 
         // 庆祝卡是浮层（fillMaxSize 居中）：此前排在 fillMaxSize().verticalScroll() 的
         // DetailBody 之后、分到 0 剩余高度被推出屏幕，用户基本只能看到震动。挪进外层 Box。
@@ -419,9 +422,17 @@ private fun DetailStateFallback(state: DetailUiState) {
     }
 }
 
+/** 「记一次」面板状态：选中日期 + 说明草稿（编辑态由聚合里「该天已有事件」实时解析）。 */
+private data class TrackSheetState(
+    val date: LocalDate,
+    val note: String
+)
+
 /** 就绪态正文：就地编辑动作在此绑定 viewModel（计时归属判定也在这条记录上做）。 */
 @Composable
 private fun DetailReadySection(s: DetailUiState.Ready, viewModel: LifeDetailViewModel) {
+    var trackSheet by remember { mutableStateOf<TrackSheetState?>(null) }
+    val trackEvents = s.ui.ctx.aggregates.trackEvents
     DetailBody(
         ui = s.ui,
         actions = DetailRowActions(
@@ -431,9 +442,11 @@ private fun DetailReadySection(s: DetailUiState.Ready, viewModel: LifeDetailView
             onSetProgress = { key, value -> viewModel.setProgress(key, value) },
             onNudgeProgress = { key, delta, min, max -> viewModel.nudgeProgress(key, delta, min, max) },
             onToggleCell = { key, row, col -> viewModel.toggleTableCell(key, row, col) },
-            onEditField = { key, raw -> viewModel.setFieldValue(key, raw) }
+            onEditField = { key, raw -> viewModel.setFieldValue(key, raw) },
+            onEditTrackEvent = { entry -> trackSheet = TrackSheetState(LocalDate.parse(entry.day), entry.note ?: "") }
         ),
         onToggleCheckIn = { viewModel.toggleCheckIn() },
+        onRecordOnce = { trackSheet = TrackSheetState(LocalDate.now(), "") },
         onFocusSessionSaved = { viewModel.saveFocusSession(it) },
         // 计时归属：全局只有一份计时态，只在这条记录上显示；别的记录看到的是空态，
         // 否则 A 记录开始计时、B 记录停止就会把时长记错账。
@@ -444,6 +457,37 @@ private fun DetailReadySection(s: DetailUiState.Ready, viewModel: LifeDetailView
         onFocusResume = viewModel::resumeFocusTimer,
         onFocusPause = viewModel::pauseFocusTimer
     )
+
+    // 记录追踪「记一次」面板：选日期（含过去补记）+ 可选说明；该天已有事件时进入编辑态（改说明 / 删除）
+    trackSheet?.let { state ->
+        val existing = trackEvents.firstOrNull { it.day == state.date.toString() }
+        TrackEventSheet(
+            state = state,
+            existing = existing,
+            accent = s.ui.ctx.accent,
+            onDateChange = { newDate ->
+                trackSheet = TrackSheetState(
+                    date = newDate,
+                    note = trackEvents.firstOrNull { it.day == newDate.toString() }?.note ?: state.note
+                )
+            },
+            onNoteChange = { trackSheet = TrackSheetState(state.date, it) },
+            onSave = {
+                val note = state.note
+                if (existing != null) {
+                    viewModel.updateTrackEventNote(existing.eventId, note)
+                } else {
+                    viewModel.recordTrackOccurrence(state.date, note)
+                }
+                trackSheet = null
+            },
+            onDelete = {
+                existing?.let { viewModel.deleteTrackEvent(it.eventId) }
+                trackSheet = null
+            },
+            onDismiss = { trackSheet = null }
+        )
+    }
 }
 
 @Composable
@@ -451,6 +495,7 @@ private fun DetailBody(
     ui: DetailUi,
     actions: DetailRowActions,
     onToggleCheckIn: () -> Unit,
+    onRecordOnce: () -> Unit,
     onFocusSessionSaved: (Long) -> Unit,
     focusTimer: LifeDetailViewModel.FocusTimerState,
     onFocusStart: () -> Unit,
@@ -506,6 +551,9 @@ private fun DetailBody(
         // 打卡模板：③ 结构区之前放「今日打卡」按钮（dtl_11 §14.12(5)）
         HabitCheckInSlot(ctx, ui.checkInTodayDone, onToggleCheckIn)
 
+        // 记录追踪模板：放「记一次」按钮（面板内选日期，支持过去补记）
+        TrackRecordSlot(ctx, onRecordOnce)
+
         StructureGroups(ui, ctx, actions)
 
         // ④ 时间与关联
@@ -535,18 +583,198 @@ private fun HabitCheckInSlot(ctx: DetailCtx, done: Boolean, onToggle: () -> Unit
     CheckInTodayButton(done = done, onClick = onToggle, accent = ctx.accent)
 }
 
+/** 记录追踪槽位：③ 结构区之前放「记一次」按钮（面板内选任意日期，含过去补记），非追踪模板空操作。 */
+@Composable
+private fun TrackRecordSlot(ctx: DetailCtx, onRecord: () -> Unit) {
+    if (ctx.template.getKind() != LifeTemplateKind.TRACK) return
+    Spacer(Modifier.height(Spacing.sm))
+    val haptics = LocalHapticFeedback.current
+    Button(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onRecord()
+        },
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        shape = BigCardShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = ctx.accent,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        )
+    ) {
+        Text(
+            stringResource(R.string.life_detail_track_record_today),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+/**
+ * 记录追踪「记一次」面板：
+ * - 日期默认今天，可选过去任一天（补记）；说明可选（一段文字）；
+ * - 该天已有事件（[existing] 非空）时进入编辑态：保存＝改说明，另提供删除（带二次确认）——
+ *   同一天一事件，重记不重复插行。
+ */
+@Composable
+private fun TrackEventSheet(
+    state: TrackSheetState,
+    existing: TrackEventEntry?,
+    accent: Color,
+    onDateChange: (LocalDate) -> Unit,
+    onNoteChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var showDatePicker by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            stringResource(R.string.life_track_sheet_title),
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        TrackEventDateRow(
+            date = state.date,
+            accent = accent,
+            onPickClick = { showDatePicker = true }
+        )
+        if (existing != null) {
+            Text(
+                stringResource(R.string.life_track_same_day_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = state.note,
+            onValueChange = onNoteChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.life_track_sheet_note_hint)) },
+            minLines = 1,
+            maxLines = 4
+        )
+        Spacer(Modifier.height(14.dp))
+        TrackEventButtonsRow(
+            editing = existing != null,
+            accent = accent,
+            onSave = onSave,
+            onRequestDelete = { confirmDelete = true }
+        )
+    }
+    if (showDatePicker) {
+        LifeDatePickerDialog(
+            initial = state.date,
+            onPick = onDateChange,
+            onDismiss = { showDatePicker = false }
+        )
+    }
+    if (confirmDelete) {
+        TrackEventDeleteDialog(
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+}
+
+@Composable
+private fun TrackEventDateRow(
+    date: LocalDate,
+    accent: Color,
+    onPickClick: () -> Unit
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.life_track_sheet_date),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(12.dp))
+        TextButton(onClick = onPickClick) {
+            Text(date.toString(), fontWeight = FontWeight.SemiBold, color = accent)
+        }
+    }
+}
+
+@Composable
+private fun TrackEventButtonsRow(
+    editing: Boolean,
+    accent: Color,
+    onSave: () -> Unit,
+    onRequestDelete: () -> Unit
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = onSave,
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accent,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            Text(
+                stringResource(if (editing) R.string.life_track_update else R.string.life_track_save),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (editing) {
+            TextButton(
+                onClick = onRequestDelete,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) {
+                Text(stringResource(R.string.life_track_delete))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackEventDeleteDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.life_track_delete_title), fontWeight = FontWeight.Bold) },
+        text = { Text(stringResource(R.string.life_track_delete_message)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    stringResource(R.string.life_track_delete),
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_cancel))
+            }
+        }
+    )
+}
+
 @Composable
 private fun BirthdayReminderLine(ctx: DetailCtx) {
     val reminderOn = ctx.raw("reminder")?.let {
         runCatching {
-            (kotlinx.serialization.json.Json.parseToJsonElement(it)
-                as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrict()
+            (
+                kotlinx.serialization.json.Json.parseToJsonElement(it)
+                    as? kotlinx.serialization.json.JsonPrimitive
+                )?.content?.toBooleanStrict()
         }.getOrNull()
     } ?: true
     val advance = ctx.raw("advanceDays")?.let {
         runCatching {
-            (kotlinx.serialization.json.Json.parseToJsonElement(it)
-                as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+            (
+                kotlinx.serialization.json.Json.parseToJsonElement(it)
+                    as? kotlinx.serialization.json.JsonPrimitive
+                )?.content?.toDoubleOrNull()
         }.getOrNull()
     }?.toInt()?.takeIf { it >= 0 }
     val lunar = parseLunarFlag(ctx.raw("lunar"))

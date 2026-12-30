@@ -22,6 +22,8 @@ data class LifeDayCount(val day: String, val cnt: Int)
 /** 月历分类小点行（v4 §五：格内 ≤3 个分类色小点）。 */
 data class LifeDayCategoryCount(val day: String, val category: String, val cnt: Int)
 
+// 生活模块全部读写集中于此，拆分收益低于跨文件维护成本，按项目惯例压制 LargeClass。
+@Suppress("LargeClass")
 @Dao
 interface LifeItemDao {
     @Query("SELECT * FROM life_items ORDER BY updatedAt DESC")
@@ -178,7 +180,6 @@ interface LifeItemDao {
     @Query("SELECT COUNT(*) FROM life_items WHERE createdAt BETWEEN :start AND :end")
     suspend fun countItemsCreatedBetween(start: Long, end: Long): Int
 
-    
     @Query(
         """
         SELECT li.* FROM life_items li
@@ -188,7 +189,6 @@ interface LifeItemDao {
     )
     suspend fun getVisibleAllItemsPaged(offset: Int, limit: Int): List<LifeItem>
 
-    
     @Query(
         """
         SELECT li.* FROM life_items li
@@ -310,7 +310,7 @@ interface LifeItemDao {
     """
     )
     // 可空列一律**必传**：UPDATE 是全列覆写，调用方漏传一个参数就会把该列无声清成 NULL
-    //（此前带 null 默认值，全靠调用方人工对齐，无编译期保护）。
+    // （此前带 null 默认值，全靠调用方人工对齐，无编译期保护）。
     @Suppress("LongParameterList")
     suspend fun updateItem(
         id: Long,
@@ -422,6 +422,97 @@ interface LifeItemDao {
     /** 删除快照用：子任务一次性读出（[getSubtasks] 的 suspend 版）。 */
     @Query("SELECT * FROM life_items WHERE parentId = :parentId")
     suspend fun getSubtaskRows(parentId: Long): List<LifeItem>
+
+    /**
+     * 记录追踪（V2 两级结构）：某**事项**下的发生日（去重、升序）。
+     *
+     * 口径与 [getDistinctCheckInDays] 逐条对齐（隐藏模板、ARCHIVED、演示互斥），
+     * 只把「按模板」换成「按 parentId」——统计（连续 / 平均间隔 / 上次 / 累计）都吃这份天数。
+     */
+    @Query(
+        """
+        SELECT DISTINCT date(COALESCE(li.dueDate, li.createdAt) / 1000, 'unixepoch', 'localtime') AS day
+        FROM life_items li
+        INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
+        WHERE li.parentId = :parentId
+          AND li.status != 'ARCHIVED'
+          AND ((:includeDemo = 1 AND li.meta = :demoMeta) OR (:includeDemo = 0 AND (li.meta IS NULL OR li.meta <> :demoMeta)))
+        ORDER BY day ASC
+    """
+    )
+    fun getTrackDaysByParent(parentId: Long, includeDemo: Boolean, demoMeta: String): Flow<List<String>>
+
+    /**
+     * 记录追踪：某事项下的**事件列表**（倒序），供详情页时间线渲染与「同日已有」判断。
+     * 上限对齐分类详情的 [getVisibleActiveItemsByTemplate] 口径（触顶即截断）。
+     */
+    @Query(
+        """
+        SELECT li.* FROM life_items li
+        INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
+        WHERE li.parentId = :parentId
+          AND li.status != 'ARCHIVED'
+          AND ((:includeDemo = 1 AND li.meta = :demoMeta) OR (:includeDemo = 0 AND (li.meta IS NULL OR li.meta <> :demoMeta)))
+        ORDER BY COALESCE(li.dueDate, li.createdAt) DESC, li.id DESC
+        LIMIT :limit
+    """
+    )
+    fun getTrackEventsByParent(parentId: Long, includeDemo: Boolean, demoMeta: String, limit: Int): Flow<List<LifeItem>>
+
+    /** 首页「追踪」汇总行：一行 = 一个**有事件**的事项（累计次数 + 最近发生时间）。 */
+    data class TrackTopicSummaryRow(
+        @ColumnInfo(name = "topicId") val topicId: Long,
+        @ColumnInfo(name = "title") val title: String,
+        @ColumnInfo(name = "templateId") val templateId: Long,
+        @ColumnInfo(name = "eventCount") val eventCount: Int,
+        @ColumnInfo(name = "lastAt") val lastAt: Long
+    )
+
+    /**
+     * 记录追踪（第四分类「追踪」）：首页汇总卡的数据源。
+     *
+     * - 事项按 `kind = TRACK` 的模板取（v12 起 kind 持久化，种子的追踪模板建行时已固化）；
+     * - 累计 = **去重天数**（`COUNT(DISTINCT date(...))`），与详情页统计同口径——
+     *   若同日残留两行事件（异常数据 / 竞态），按行数计数会与详情页数字分叉；
+     * - LEFT JOIN 子事件算「累计」与「最近发生」，`HAVING 累计 > 0`——只展示
+     *   **有记录**的事项（空事项留在分类页，不上首页）；
+     * - 演示感知（互斥）作用在事项与事件**两侧**：关闭演示时演示事件不计入普通用户的累计；
+     * - 最近发生 = `MAX(COALESCE(dueDate, createdAt))`，与事件时间线同排序口径。
+     */
+    @Query(
+        """
+        SELECT li.id AS topicId, li.title AS title, li.templateId AS templateId,
+               COUNT(DISTINCT date(COALESCE(ev.dueDate, ev.createdAt) / 1000, 'unixepoch', 'localtime')) AS eventCount,
+               MAX(COALESCE(ev.dueDate, ev.createdAt)) AS lastAt
+        FROM life_items li
+        INNER JOIN life_templates lt ON li.templateId = lt.id AND lt.isHidden = 0
+        LEFT JOIN life_items ev ON ev.parentId = li.id
+            AND ev.status != 'ARCHIVED'
+            AND ((:includeDemo = 1 AND ev.meta = :demoMeta) OR (:includeDemo = 0 AND (ev.meta IS NULL OR ev.meta <> :demoMeta)))
+        WHERE lt.kind = :kind
+          AND li.parentId IS NULL
+          AND li.status != 'ARCHIVED'
+          AND ((:includeDemo = 1 AND li.meta = :demoMeta) OR (:includeDemo = 0 AND (li.meta IS NULL OR li.meta <> :demoMeta)))
+        GROUP BY li.id
+        HAVING COUNT(DISTINCT date(COALESCE(ev.dueDate, ev.createdAt) / 1000, 'unixepoch', 'localtime')) > 0
+        ORDER BY lastAt DESC
+    """
+    )
+    fun getTrackTopicSummaries(kind: String, includeDemo: Boolean, demoMeta: String): Flow<List<TrackTopicSummaryRow>>
+
+    /**
+     * 记录追踪：某模板下**全部事项标题**（去空白后比对）——新建事项的**全量**查重口径。
+     * 面板侧列表按 200 条截断查重，条目超限后同名会漏拦；写入前用这份无上限名单兜底。
+     * 域与 [getVisibleActiveItemsByTemplate] 一致（非归档 + 父条目 + 演示互斥）。
+     */
+    @Query(
+        """
+        SELECT title FROM life_items
+        WHERE templateId = :templateId AND parentId IS NULL AND status != 'ARCHIVED'
+          AND ((:includeDemo = 1 AND meta = :demoMeta) OR (:includeDemo = 0 AND (meta IS NULL OR meta <> :demoMeta)))
+    """
+    )
+    suspend fun getTopicTitlesByTemplate(templateId: Long, includeDemo: Boolean, demoMeta: String): List<String>
 
     /**
      * 纪念日类条目（生日/纪念日模板创建），供仪表盘纪念日卡与日历同步使用。

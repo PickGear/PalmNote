@@ -1,8 +1,8 @@
 package com.palmnote.data
 
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * 演示数据本地化的**完整性守卫**。
@@ -29,8 +29,8 @@ class DemoTextsCoverageTest {
         com.palmnote.ui.bills.expenseCategoryItems.map { it.name }.toSet() +
             com.palmnote.ui.bills.incomeCategoryItems.map { it.name }.toSet() +
             com.palmnote.ui.asset.assetCategoryItems.map { it.name }.toSet() +
-            // 生活三分类键（LifeDataSeeder 的 buildTemplate category 参数）
-            setOf("计划", "时间", "记录")
+            // 生活四分类键（LifeDataSeeder 的 buildTemplate category 参数；「追踪」seedVersion 16 新增）
+            setOf("计划", "时间", "记录", "追踪")
     }
 
     /** 从测试工作目录向上查找含 settings.gradle.kts 的仓库根（同 ChangelogAssetTest 的定位法）。 */
@@ -50,7 +50,7 @@ class DemoTextsCoverageTest {
         val text = File(repoRoot, path).readText()
         val regex = Regex("\"([^\"\n]*[\\u4e00-\\u9fff][^\"\n]*)\"")
         return regex.findAll(text)
-            .map { it.groupValues[1].replace("\\n", "\n") }   // 源码里的字面 \n 要还原成真换行再比对
+            .map { it.groupValues[1].replace("\\n", "\n") } // 源码里的字面 \n 要还原成真换行再比对
             .filterNot { it.contains('…') || it.contains('{') || it.contains('}') || it.contains("LifeDemoItem") }
             .filterNot { it.startsWith(':') || it.startsWith('/') }
             .filter { it.length < 80 }

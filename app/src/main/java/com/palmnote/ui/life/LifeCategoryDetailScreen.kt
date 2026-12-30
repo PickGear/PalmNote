@@ -32,8 +32,10 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,6 +45,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,39 +77,46 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.palmnote.app.R
+import com.palmnote.data.datastore.PreferencesManager
+import com.palmnote.data.db.dao.LIFE_DEMO_META
 import com.palmnote.data.db.dao.LifeItemDao
 import com.palmnote.data.db.dao.LifeTemplateDao
 import com.palmnote.data.db.entity.LifeItem
 import com.palmnote.data.db.entity.LifeTemplate
-import com.palmnote.ui.components.AppDialog
 import com.palmnote.data.db.entity.getDisplayDescription
 import com.palmnote.data.db.entity.getDisplayName
 import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.FieldType
 import com.palmnote.domain.model.parseChecklist
-import com.palmnote.domain.util.AppLogger
 import com.palmnote.domain.repository.LifeItemRepository
 import com.palmnote.domain.repository.LifeTemplateRepository
+import com.palmnote.domain.util.AppLogger
 import com.palmnote.domain.util.BuiltinTemplates
+import com.palmnote.domain.util.LifeTemplateKind
+import com.palmnote.domain.util.getKind
 import com.palmnote.ui.components.AppBottomSheet
+import com.palmnote.ui.components.AppDialog
 import com.palmnote.ui.components.SecondaryTopAppBar
 import com.palmnote.ui.theme.LifePlan
 import com.palmnote.ui.theme.LifeRecord
 import com.palmnote.ui.theme.LifeTime
+import com.palmnote.ui.theme.LifeTrack
 import com.palmnote.ui.theme.ModuleLife
 import com.palmnote.ui.theme.lifePlanTint
 import com.palmnote.ui.theme.lifeRecordTint
 import com.palmnote.ui.theme.lifeTimeTint
+import com.palmnote.ui.theme.lifeTrackTint
 import com.palmnote.ui.widget.WidgetUpdateHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
@@ -114,6 +124,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -148,12 +160,16 @@ class CategoryDetailViewModel @Inject constructor(
     private val templateRepo: LifeTemplateRepository,
     private val itemRepo: LifeItemRepository,
     private val lifeItemDao: LifeItemDao,
-    private val templateDao: LifeTemplateDao
+    private val templateDao: LifeTemplateDao,
+    private val preferences: PreferencesManager
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CategoryDetailUiState())
     val uiState: StateFlow<CategoryDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+
+    /** 新建事项的写锁：面板与 VM 双层查重都过之后，防「确认」连点竞态重复建行。 */
+    private val createTopicLock = Mutex()
 
     private fun markLoadError(e: Throwable) {
         AppLogger.e("CategoryDetail", "load failed", e)
@@ -247,6 +263,72 @@ class CategoryDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 记录追踪：新建**事项**（title 即身份；无字段、无 dueDate——事项本身没有发生时间，
+     * 发生日在它的子事件上，见仓储 recordFallbackDueDate 的 TRACK 例外）。
+     *
+     * - 查重走 DAO **全量**标题名单：面板列表按 200 条截断，超限后同名会漏拦
+     *   （真机实测踩过：首页 FAB 绕过事项库、连建两条同名事项都生效）；
+     * - [firstDate]/[firstNote] 支持新建时**一步直记**首条事件（V3：新建面板不止输入名字）；
+     * - 写锁防连点竞态重复建行（与详情页 recordTrackOccurrence 同一手法）。
+     */
+    fun createTrackTopic(
+        templateId: Long,
+        title: String,
+        firstDate: LocalDate?,
+        firstNote: String?,
+        onCreated: (Long) -> Unit,
+        onDuplicate: () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                createTopicLock.withLock {
+                    val trimmed = title.trim()
+                    if (trimmed.isEmpty()) return@withLock
+                    val demo = preferences.demoMode.first()
+                    val existingTitles = lifeItemDao.getTopicTitlesByTemplate(templateId, demo, LIFE_DEMO_META)
+                    if (existingTitles.any { it.trim() == trimmed }) {
+                        onDuplicate()
+                        return@withLock
+                    }
+                    val now = System.currentTimeMillis()
+                    val topicId = itemRepo.insertItem(
+                        LifeItem(
+                            templateId = templateId,
+                            title = trimmed,
+                            fieldsData = "{}",
+                            status = "ACTIVE",
+                            createdAt = now,
+                            updatedAt = now,
+                            meta = if (demo) LIFE_DEMO_META else null
+                        )
+                    )
+                    if (firstDate != null) {
+                        itemRepo.insertItem(
+                            LifeItem(
+                                templateId = templateId,
+                                // 子事件标题镜像事项名（与详情页 recordTrackOccurrence 同口径）
+                                title = trimmed,
+                                fieldsData = trackEventFieldsData(firstNote),
+                                status = "ACTIVE",
+                                createdAt = now,
+                                updatedAt = now,
+                                dueDate = firstDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                                parentId = topicId,
+                                meta = if (demo) LIFE_DEMO_META else null
+                            )
+                        )
+                    }
+                    WidgetUpdateHelper.refreshTodoWidgets()
+                    WidgetUpdateHelper.refreshSubscriptionWidgets()
+                    onCreated(topicId)
+                }
+            } catch (e: Exception) {
+                AppLogger.e("CategoryDetail", "createTrackTopic failed", e)
+            }
+        }
+    }
+
     fun deleteItem(itemId: Long) {
         viewModelScope.launch {
             itemRepo.delete(itemId)
@@ -270,16 +352,32 @@ class CategoryDetailViewModel @Inject constructor(
 @Composable
 fun CategoryDetailScreen(
     category: String,
+    autoOpenTopics: Boolean = false,
     onBack: () -> Unit,
     onItemClick: (Long) -> Unit,
     onCreateClick: (Long) -> Unit,
     onEditTemplate: (Long) -> Unit,
     onOpenManageTemplates: () -> Unit = {},
-    viewModel: CategoryDetailViewModel = hiltViewModel()
+    viewModel: CategoryDetailViewModel = hiltViewModel(),
+    /**
+     * 新建追踪事项成功后进详情的回调（V4 真机反馈）：与 [onItemClick] 的差别在导航栈——
+     * 调用方用它把分类页从栈里弹掉，详情页返回直达生活首页而不是回到创建入口。
+     * 默认回退到 [onItemClick]（普通调用方不传时行为不变）。
+     */
+    onTopicCreated: (Long) -> Unit = onItemClick
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(category) { viewModel.load(category) }
     var showPicker by remember { mutableStateOf(false) }
+    // 记录追踪：事项库面板（该分类存在 TRACK 模板时，FAB 不再进通用表单而是先选/建事项）
+    var showTrackTopics by remember { mutableStateOf<LifeTemplate?>(null) }
+    // 首页追踪类创建入口（FAB 选追踪模板 / 长按直达 / 汇总卡「+」）带 autoOpenTopics 进来：
+    // 模板列表一到就自动弹开事项库（这些入口的语义就是「新建或追加」），只弹一次。
+    TrackTopicsAutoOpenEffect(
+        autoOpenTopics = autoOpenTopics,
+        templates = state.templates,
+        onOpen = { showTrackTopics = it }
+    )
     // 长按条目弹出的快捷操作（模板 + 条目成对保存，推迟的年度重复守卫要读模板）
     var quickAction by remember { mutableStateOf<Pair<LifeTemplate, LifeItem>?>(null) }
     // 删除走二次确认（与首页滑动删除 / 详情页删除同一套文案）：长按菜单一步直删且是级联删，
@@ -306,7 +404,11 @@ fun CategoryDetailScreen(
             if (state.templates.isNotEmpty()) {
                 FloatingActionButton(
                     onClick = {
-                        if (state.templates.size == 1) onCreateClick(state.templates.first().id) else showPicker = true
+                        when (val action = categoryFabAction(state.templates)) {
+                            is CategoryFabAction.OpenTrackTopics -> showTrackTopics = action.template
+                            is CategoryFabAction.CreateRecord -> onCreateClick(action.templateId)
+                            CategoryFabAction.OpenTemplatePicker -> showPicker = true
+                        }
                     },
                     containerColor = accent
                 ) {
@@ -378,8 +480,38 @@ fun CategoryDetailScreen(
             onDismiss = { showPicker = false },
             onSelect = { templateId ->
                 showPicker = false
-                onCreateClick(templateId)
+                handleTemplatePicked(
+                    templateId = templateId,
+                    template = state.templates.firstOrNull { it.id == templateId },
+                    onCreateClick = onCreateClick,
+                    onTrackTopics = { showTrackTopics = it }
+                )
             }
+        )
+    }
+
+    showTrackTopics?.let { tpl ->
+        TrackTopicsSheet(
+            template = tpl,
+            topics = state.itemsByTemplate[tpl.id].orEmpty(),
+            onCreate = { title, firstDate, firstNote ->
+                viewModel.createTrackTopic(
+                    templateId = tpl.id,
+                    title = title,
+                    firstDate = firstDate,
+                    firstNote = firstNote,
+                    onCreated = { id ->
+                        showTrackTopics = null
+                        onTopicCreated(id)
+                    },
+                    onDuplicate = { /* 面板已前置拦截；竞态走到这里只留在原页 */ }
+                )
+            },
+            onOpenTopic = { item ->
+                showTrackTopics = null
+                onItemClick(item.id)
+            },
+            onDismiss = { showTrackTopics = null }
         )
     }
 
@@ -641,9 +773,15 @@ private fun CategorySectionHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Text(pluralStringResource(
-            R.plurals.life_category_detail_count, count, count
-        ), fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+        Text(
+            pluralStringResource(
+                R.plurals.life_category_detail_count,
+                count,
+                count
+            ),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.outline
+        )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             if (collapsed) "▸" else "▾",
@@ -906,6 +1044,41 @@ private fun QuickActionRow(icon: ImageVector, label: String, tint: Color, onClic
     }
 }
 
+/** 分类页 FAB 点击后的去向（分支抽出 composable，压 CategoryDetailScreen 圈复杂度）。 */
+private sealed interface CategoryFabAction {
+    /** 记录追踪模板：FAB 直开事项库（选已有事项 / 新建），不走通用表单。 */
+    data class OpenTrackTopics(val template: LifeTemplate) : CategoryFabAction
+
+    /** 该分类只有一个普通模板：直接进新建表单。 */
+    data class CreateRecord(val templateId: Long) : CategoryFabAction
+
+    /** 多模板并存：先弹模板选择面板。 */
+    data object OpenTemplatePicker : CategoryFabAction
+}
+
+private fun categoryFabAction(templates: List<LifeTemplate>): CategoryFabAction {
+    val single = templates.singleOrNull()
+    return when {
+        single != null && single.getKind() == LifeTemplateKind.TRACK -> CategoryFabAction.OpenTrackTopics(single)
+        single != null -> CategoryFabAction.CreateRecord(single.id)
+        else -> CategoryFabAction.OpenTemplatePicker
+    }
+}
+
+/** 模板面板选中后的分发：记录追踪同样先选/建事项，再进它的详情追加。 */
+private fun handleTemplatePicked(
+    templateId: Long,
+    template: LifeTemplate?,
+    onCreateClick: (Long) -> Unit,
+    onTrackTopics: (LifeTemplate) -> Unit
+) {
+    if (template != null && template.getKind() == LifeTemplateKind.TRACK) {
+        onTrackTopics(template)
+    } else {
+        onCreateClick(templateId)
+    }
+}
+
 @Composable
 private fun TemplatePickerSheet(
     templates: List<LifeTemplate>,
@@ -960,6 +1133,279 @@ private fun TemplatePickerSheet(
         }
         Spacer(modifier = Modifier.height(8.dp))
     }
+}
+
+/**
+ * 追踪创建入口的自动弹层：路由带 [autoOpenTopics] 进来时，模板列表一到就自动弹开
+ * 事项库（这些入口的语义就是「新建或追加」），只弹一次。从 CategoryDetailScreen
+ * 抽出（压主函数圈复杂度）。
+ */
+@Composable
+private fun TrackTopicsAutoOpenEffect(
+    autoOpenTopics: Boolean,
+    templates: List<LifeTemplate>,
+    onOpen: (LifeTemplate) -> Unit
+) {
+    // rememberSaveable（V4 真机反馈）：从详情页返回本页时 remember 会重置，
+    // autoOpenTopics 路由参数却仍是 true → 面板再次自动弹开，用户看到「返回回到新增界面」。
+    // 改为跨返回保留后，返回只看到普通分类列表。
+    var consumed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoOpenTopics, templates) {
+        if (autoOpenTopics && !consumed && templates.isNotEmpty()) {
+            val trackTpl = templates.firstOrNull { it.getKind() == LifeTemplateKind.TRACK }
+            if (trackTpl != null) {
+                consumed = true
+                onOpen(trackTpl)
+            }
+        }
+    }
+}
+
+/**
+ * 记录追踪「事项库」面板（TRACK 模板的 FAB 特化）：
+ * - 新建：输入名称即建，可**一步直记**首条事件（日期默认今天可选过去日 + 可选说明）；
+ *   重名拦截，提示不可重名，重名可改选下方已有事项；
+ * - 已有事项：点选 → 确认「进入该事项并追加」→ 直达详情页；取消则留在面板。
+ */
+@Composable
+private fun TrackTopicsSheet(
+    template: LifeTemplate,
+    topics: List<LifeItem>,
+    onCreate: (title: String, firstDate: LocalDate?, firstNote: String?) -> Unit,
+    onOpenTopic: (LifeItem) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var pendingAppend by remember { mutableStateOf<LifeItem?>(null) }
+    val accent = identityColor(template.color)
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            stringResource(R.string.life_track_topics_title),
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        TrackTopicCreateRow(
+            accent = accent,
+            topics = topics,
+            onCreate = onCreate
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        if (topics.isEmpty()) {
+            Text(
+                stringResource(R.string.life_track_topics_empty),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            topics.forEach { topic ->
+                TrackTopicCard(
+                    accent = accent,
+                    icon = iconFor(template.icon),
+                    topic = topic,
+                    onClick = { pendingAppend = topic }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    pendingAppend?.let { topic ->
+        TrackTopicAppendDialog(
+            topic = topic,
+            onConfirm = {
+                pendingAppend = null
+                onOpenTopic(topic)
+            },
+            onDismiss = { pendingAppend = null }
+        )
+    }
+}
+
+/**
+ * 新建事项区：名称（重名拦截）+ 首条事件（一步直记：日期默认今天可选过去日 + 可选说明）。
+ * 名称与首条记录一次提交——真机反馈「新建只能输名字，不能直接记一条」。
+ */
+@Composable
+private fun TrackTopicCreateRow(
+    accent: Color,
+    topics: List<LifeItem>,
+    onCreate: (title: String, firstDate: LocalDate?, firstNote: String?) -> Unit
+) {
+    var firstDate by remember { mutableStateOf(LocalDate.now()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var firstNote by remember { mutableStateOf("") }
+    Column {
+        TrackTopicNameRow(
+            topics = topics,
+            accent = accent,
+            onValidCreate = { name -> onCreate(name, firstDate, firstNote.trim().ifEmpty { null }) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        TrackFirstEventFields(
+            date = firstDate,
+            accent = accent,
+            note = firstNote,
+            onNoteChange = { firstNote = it },
+            onPickDate = { showDatePicker = true }
+        )
+    }
+    if (showDatePicker) {
+        LifeDatePickerDialog(
+            initial = firstDate,
+            onPick = { firstDate = it },
+            onDismiss = { showDatePicker = false }
+        )
+    }
+}
+
+/** 名称输入行：输入名称即建（重名拦截，提示不可重名；重名可改选下方已有事项）。 */
+@Composable
+private fun TrackTopicNameRow(
+    topics: List<LifeItem>,
+    accent: Color,
+    onValidCreate: (String) -> Unit
+) {
+    var newTitle by remember { mutableStateOf("") }
+    var dupError by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = newTitle,
+            onValueChange = {
+                newTitle = it
+                dupError = false
+            },
+            modifier = Modifier.weight(1f),
+            placeholder = { Text(stringResource(R.string.life_track_topic_hint)) },
+            singleLine = true,
+            isError = dupError,
+            supportingText = if (dupError) {
+                { Text(stringResource(R.string.life_track_topic_dup)) }
+            } else {
+                null
+            }
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Button(
+            onClick = {
+                val name = newTitle.trim()
+                if (name.isEmpty()) return@Button
+                if (topics.any { it.title.trim() == name }) {
+                    dupError = true
+                    return@Button
+                }
+                onValidCreate(name)
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accent,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            Text(stringResource(R.string.life_track_topic_create))
+        }
+    }
+}
+
+/** 首条事件字段：发生日期（点开日历选，支持过去任一天补记）+ 可选说明。 */
+@Composable
+private fun TrackFirstEventFields(
+    date: LocalDate,
+    accent: Color,
+    note: String,
+    onNoteChange: (String) -> Unit,
+    onPickDate: () -> Unit
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.life_track_sheet_date),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        TextButton(onClick = onPickDate) {
+            Text(date.toString(), fontWeight = FontWeight.SemiBold, color = accent)
+        }
+    }
+    Spacer(modifier = Modifier.height(4.dp))
+    OutlinedTextField(
+        value = note,
+        onValueChange = onNoteChange,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(stringResource(R.string.life_track_sheet_note_hint)) },
+        minLines = 1,
+        maxLines = 2
+    )
+}
+
+/** 已有事项卡片：点选后由父级弹「进入该事项并追加」确认。 */
+@Composable
+private fun TrackTopicCard(
+    accent: Color,
+    icon: ImageVector,
+    topic: LifeItem,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clickable { onClick() },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                topic.title,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Default.ChevronRight,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/** 「进入该事项并追加」确认弹窗：确认直达详情页，取消留在面板。 */
+@Composable
+private fun TrackTopicAppendDialog(
+    topic: LifeItem,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.life_track_topic_exists_title), fontWeight = FontWeight.Bold) },
+        text = { Text(stringResource(R.string.life_track_topic_exists_message, topic.title)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.life_track_topic_append), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_cancel))
+            }
+        }
+    )
 }
 
 /**
@@ -1129,21 +1575,23 @@ private fun timeText(minutesOfDay: Int): String {
     return "$h:$m"
 }
 
-/** 分类 → 身份色：已知三分类走主题真源色，自定义分类退回模块色（页面框架的语义色）。 */
+/** 分类 → 身份色：已知四分类走主题真源色，自定义分类退回模块色（页面框架的语义色）。 */
 @Composable
 private fun categoryAccent(category: String): Color = when (category) {
     BuiltinTemplates.PLAN_CATEGORY -> LifePlan
     BuiltinTemplates.TIME_CATEGORY -> LifeTime
     BuiltinTemplates.RECORD_CATEGORY -> LifeRecord
+    BuiltinTemplates.TRACK_CATEGORY -> LifeTrack
     else -> ModuleLife
 }
 
-/** 分类 → tint 底（头部卡）：已知三分类带暗色适配，自定义分类用模块色 alpha。 */
+/** 分类 → tint 底（头部卡）：已知四分类带暗色适配，自定义分类用模块色 alpha。 */
 @Composable
 private fun categoryTint(category: String): Color = when (category) {
     BuiltinTemplates.PLAN_CATEGORY -> lifePlanTint()
     BuiltinTemplates.TIME_CATEGORY -> lifeTimeTint()
     BuiltinTemplates.RECORD_CATEGORY -> lifeRecordTint()
+    BuiltinTemplates.TRACK_CATEGORY -> lifeTrackTint()
     else -> ModuleLife.copy(alpha = 0.12f)
 }
 
@@ -1151,6 +1599,6 @@ private fun categoryIcon(category: String): ImageVector = when (category) {
     BuiltinTemplates.PLAN_CATEGORY -> Icons.Filled.Star
     BuiltinTemplates.TIME_CATEGORY -> Icons.Filled.CalendarMonth
     BuiltinTemplates.RECORD_CATEGORY -> Icons.Filled.AutoStories
+    BuiltinTemplates.TRACK_CATEGORY -> Icons.Filled.History
     else -> Icons.Filled.Star
 }
-

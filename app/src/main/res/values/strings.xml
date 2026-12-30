@@ -567,6 +567,33 @@
     <string name="life_metric_total_duration">累计时长</string>
     <string name="life_metric_avg_rating">平均评分</string>
     <string name="life_metric_month_average">本月平均</string>
+    <string name="life_metric_avg_interval">平均间隔</string>
+    <string name="life_metric_avg_interval_days">%1$s 天/次</string>
+    <string name="life_metric_last_occurrence">上次</string>
+    <string name="life_detail_track_record_today">记一次</string>
+    <string name="life_detail_track_events">发生记录</string>
+    <string name="life_track_edit_event">编辑说明</string>
+    <string name="life_track_sheet_title">记一次</string>
+    <string name="life_track_sheet_date">发生日期</string>
+    <string name="life_track_sheet_note_hint">这次发生了什么？（可选）</string>
+    <string name="life_track_same_day_hint">该天已有记录：可修改说明或删除</string>
+    <string name="life_track_save">保存</string>
+    <string name="life_track_update">保存修改</string>
+    <string name="life_track_delete">删除这条记录</string>
+    <string name="life_track_delete_title">删除这条记录？</string>
+    <string name="life_track_delete_message">删除后无法恢复。</string>
+    <string name="life_track_topics_title">选择或新建追踪事项</string>
+    <string name="life_track_topic_hint">输入新事项名称（如：打扫卫生）</string>
+    <string name="life_track_topic_create">新建</string>
+    <string name="life_track_topics_empty">还没有追踪事项，输入名称新建一个</string>
+    <string name="life_track_topic_dup">该事项已存在，不可重名</string>
+    <string name="life_track_topic_exists_title">已存在该事项</string>
+    <string name="life_track_topic_exists_message">是否进入「%1$s」追加记录？</string>
+    <string name="life_track_topic_append">进入并追加</string>
+    <string tools:ignore="PluralsCandidate" name="life_track_card_total">累计 %1$d 次</string>
+    <plurals name="life_track_card_last_days">
+        <item quantity="other">距上次 %1$d 天</item>
+    </plurals>
     <string name="life_detail_delete_title">删除这条记录？</string>
     <string name="life_detail_delete_message">删除后无法恢复。</string>
     <string name="life_detail_delete_confirm">删除</string>
@@ -648,6 +675,7 @@
     <string name="life_category_plan">计划</string>
     <string name="life_category_time">时间</string>
     <string name="life_category_record">记录</string>
+    <string name="life_category_track">追踪</string>
     <string name="life_template_category">所属分类</string>
     <string name="life_template_category_custom">自定义分类</string>
     <string name="life_template_category_unsupported">当前分类「%1$s」已不在支持范围（只剩计划 / 时间 / 记录），保存后会归到「计划」</string>

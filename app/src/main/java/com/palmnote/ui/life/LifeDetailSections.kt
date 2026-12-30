@@ -2,39 +2,40 @@ package com.palmnote.ui.life
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Text
-import androidx.compose.foundation.clickable
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -185,7 +186,8 @@ fun StructureGroupBlock(
                     null
                 }
                 DetailRowView(
-                    row, accent,
+                    row,
+                    accent,
                     groupFieldKey = rowKey,
                     actions = actions,
                     config = rowCfg,
@@ -223,8 +225,11 @@ private fun RowShell(height: Dp, onClick: (() -> Unit)? = null, content: @Compos
 @Composable
 private fun ExpandToggle(shown: Int, total: Int, expanded: Boolean, onToggle: () -> Unit) {
     Text(
-        if (expanded) stringResource(R.string.life_detail_show_less)
-        else stringResource(R.string.life_detail_show_all, total),
+        if (expanded) {
+            stringResource(R.string.life_detail_show_less)
+        } else {
+            stringResource(R.string.life_detail_show_all, total)
+        },
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
@@ -274,7 +279,9 @@ data class DetailRowActions(
     val onNudgeProgress: ((String, Double, Double?, Double?) -> Unit)? = null,
     val onToggleCell: ((String, Int, Int) -> Unit)? = null,
     /** 点值即改：`(fieldKey, 表单字符串)`。表单字符串的编码口径见 `LifeFieldCodec`。 */
-    val onEditField: ((String, String) -> Unit)? = null
+    val onEditField: ((String, String) -> Unit)? = null,
+    /** 记录追踪：点时间线上某次事件进入编辑（改说明 / 删除）。 */
+    val onEditTrackEvent: ((TrackEventEntry) -> Unit)? = null
 )
 
 /**
@@ -333,7 +340,7 @@ fun DetailRowView(
                 )
                 val display = if (cfg?.type == FieldType.ELAPSED) {
                     // 方向类字段与首页卡片同口径：还有 / 已过 / 就是今天
-                    //（此前直接把带符号的数字摊出来：标签写「剩余天数」而值是 `-3`，两个说法互相打脸）
+                    // （此前直接把带符号的数字摊出来：标签写「剩余天数」而值是 `-3`，两个说法互相打脸）
                     elapsedDaysText(row.value)
                 } else {
                     row.value ?: DetailCtx.PLACEHOLDER
@@ -363,12 +370,18 @@ fun DetailRowView(
                     // 日期 / 时间直接用系统选择器 —— 少一层弹窗
                     FieldType.DATE -> LifeDatePickerDialog(
                         initial = runCatching { LocalDate.parse(rawValue.orEmpty()) }.getOrNull(),
-                        onPick = { commit(it.toString()); close() },
+                        onPick = {
+                            commit(it.toString())
+                            close()
+                        },
                         onDismiss = close
                     )
                     FieldType.TIME -> LifeTimePickerDialog(
                         initial = runCatching { LocalTime.parse(rawValue.orEmpty()) }.getOrNull() ?: LocalTime.now(),
-                        onPick = { commit(it.format(DateTimeFormatter.ofPattern("HH:mm"))); close() },
+                        onPick = {
+                            commit(it.format(DateTimeFormatter.ofPattern("HH:mm")))
+                            close()
+                        },
                         onDismiss = close
                     )
                     FieldType.DATETIME -> {
@@ -376,7 +389,10 @@ fun DetailRowView(
                         val (date, time) = parseDateTimeParts(rawValue.orEmpty())
                         LifeDatePickerDialog(
                             initial = date,
-                            onPick = { commit(storeDateTime(it, time)); close() },
+                            onPick = {
+                                commit(storeDateTime(it, time))
+                                close()
+                            },
                             onDismiss = close
                         )
                     }
@@ -393,9 +409,15 @@ fun DetailRowView(
         // 布尔就地开关：点一下即翻，属「一步完成、可撤销」的动作
         is DetailRowModel.Toggle -> RowShell(
             32.dp,
-            onClick = if (actions.onEditField != null && groupFieldKey != null) ({
-                actions.onEditField.invoke(groupFieldKey, if (row.checked) "false" else "true")
-            }) else null
+            onClick = if (actions.onEditField != null && groupFieldKey != null) {
+                (
+                    {
+                        actions.onEditField.invoke(groupFieldKey, if (row.checked) "false" else "true")
+                    }
+                    )
+            } else {
+                null
+            }
         ) {
             Text(
                 row.label,
@@ -515,10 +537,19 @@ fun DetailRowView(
                 visibleRows.forEachIndexed { i, row ->
                     val (text, done) = row.text to row.done
                     val canToggle = actions.onToggleChecklist != null && groupFieldKey != null
-                    RowShell(34.dp, onClick = if (canToggle) ({
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        actions.onToggleChecklist?.invoke(groupFieldKey, i)
-                    }) else null) {
+                    RowShell(
+                        34.dp,
+                        onClick = if (canToggle) {
+                            (
+                                {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    actions.onToggleChecklist?.invoke(groupFieldKey, i)
+                                }
+                                )
+                        } else {
+                            null
+                        }
+                    ) {
                         Box(
                             modifier = Modifier
                                 // 视觉 16dp、触达扩到 48dp（展开后行可整体点，这里保底）
@@ -711,7 +742,6 @@ fun DetailRowView(
                 if (row.rows.size > 6) {
                     ExpandToggle(shown = 6, total = row.rows.size, expanded = tableExpanded) { tableExpanded = !tableExpanded }
                 }
-
             }
         }
 
@@ -898,6 +928,54 @@ fun DetailRowView(
         }
 
         is DetailRowModel.WeekBars -> FocusWeekBars(row, accent)
+
+        is DetailRowModel.TrackEvents -> Column(modifier = Modifier.fillMaxWidth()) {
+            row.entries.forEachIndexed { i, entry ->
+                if (i > 0) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = Spacing.sm)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { actions.onEditTrackEvent?.invoke(entry) }
+                        .padding(horizontal = Spacing.sm, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        entry.day,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = TypeScale.bodyRead),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        entry.note ?: DetailCtx.PLACEHOLDER,
+                        style = MaterialTheme.typography.bodySmall,
+                        // 无说明用中性弱色占位（与其它空值行同读法），有说明正常正文色
+                        color = if (entry.note == null) {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(Spacing.xs))
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.life_track_edit_event),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
 
         is DetailRowModel.MapMini -> RowShell(32.dp) {
             Text(

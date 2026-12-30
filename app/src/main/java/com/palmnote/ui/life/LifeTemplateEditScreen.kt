@@ -68,13 +68,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.palmnote.app.R
-import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.FieldContract
 import com.palmnote.domain.model.FieldType
-import com.palmnote.domain.model.derivedUnconfigured
 import com.palmnote.domain.model.ProgressStyleSetting
 import com.palmnote.domain.model.ReminderSpec
+import com.palmnote.domain.model.derivedUnconfigured
 import com.palmnote.domain.util.BuiltinTemplates
 import com.palmnote.ui.components.AppDialog
 import com.palmnote.ui.components.SecondaryTopAppBar
@@ -250,7 +249,11 @@ fun LifeTemplateEditScreen(
                     isBuiltin = s.isBuiltin && s.existingId != null,
                     // 内置模板图标/配色是身份键（seeder 按 icon 匹配），VM 层已只读；
                     // 入口也必须不可点，否则用户点选后面板关闭而图标不变＝静默失败。
-                    onClick = if (s.isBuiltin && s.existingId != null) null else { { showIcon = true } }
+                    onClick = if (s.isBuiltin && s.existingId != null) {
+                        null
+                    } else {
+                        { showIcon = true }
+                    }
                 )
             }
 
@@ -771,7 +774,10 @@ private fun FieldRow(
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
-                    onClick = { menuOpen = false; onClick() }
+                    onClick = {
+                        menuOpen = false
+                        onClick()
+                    }
                 )
                 if (!cfg.disabled) {
                     DropdownMenuItem(
@@ -781,7 +787,10 @@ private fun FieldRow(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },
-                        onClick = { menuOpen = false; onDisableField() }
+                        onClick = {
+                            menuOpen = false
+                            onDisableField()
+                        }
                     )
                 }
                 DropdownMenuItem(
@@ -792,7 +801,10 @@ private fun FieldRow(
                             color = MaterialTheme.colorScheme.error
                         )
                     },
-                    onClick = { menuOpen = false; onDeleteField() }
+                    onClick = {
+                        menuOpen = false
+                        onDeleteField()
+                    }
                 )
             }
         }
@@ -1108,8 +1120,11 @@ private fun IconColorSheet(
                         .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(
-                            if (sel) tint.copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            if (sel) {
+                                tint.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            }
                         )
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1240,7 +1255,7 @@ internal val IDENTITY_COLORS = listOf(
 internal val ICON_KEYS = listOf(
     "savings", "shopping_cart", "checklist", "flight", "menu_book", "school",
     "timer_off", "trending_up", "cake", "celebration", "calendar_month", "mood",
-    "book", "subscriptions", "BarChart", "fitness_center", "note_add", "flag"
+    "book", "subscriptions", "BarChart", "fitness_center", "note_add", "flag", "track"
 )
 
 /** 字段库分组（ed_5）：A–F 六组，与设计稿 §3.1 一致。 */

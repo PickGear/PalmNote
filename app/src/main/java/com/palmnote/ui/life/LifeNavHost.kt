@@ -13,6 +13,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.palmnote.domain.util.BuiltinTemplates
 
 /**
  * 生活页内部嵌套 NavHost（页面内路由：Home / Detail / DayRead / Stats / 模板管理 / 新建记录）。
@@ -97,6 +98,7 @@ fun LifeNavHost(
             val overdueItems by calendarVm.overdueItems.collectAsStateWithLifecycle()
             val selectedDate by calendarVm.selectedDate.collectAsStateWithLifecycle()
             val lastTemplateId by calendarVm.lastTemplateId.collectAsStateWithLifecycle()
+            val trackTopics by calendarVm.trackTopicSummaries.collectAsStateWithLifecycle()
             LifeScreen(
                 onOpenDetail = { itemId -> navController.navigate(LifeDetail(itemId = itemId)) },
                 onOpenStats = { navController.navigate(LifeStats) },
@@ -105,6 +107,12 @@ fun LifeNavHost(
                 onOpenFullList = { mode, dateEpochDay ->
                     navController.navigate(LifeFullList(mode = mode.routeValue, dateEpochDay = dateEpochDay))
                 },
+                // 追踪类创建入口（FAB 选追踪模板 / 长按直达 / 汇总卡「+」）：
+                // 进追踪分类页并自动弹开事项库面板（新建或选已有追加，不走通用表单）。
+                onOpenTrackCreate = {
+                    navController.navigate(LifeCategoryDetail(category = BuiltinTemplates.TRACK_CATEGORY, autoOpenTopics = true))
+                },
+                trackTopics = trackTopics,
                 onCreateRecord = { templateId -> navController.navigate(LifeCreateRecord(templateId = templateId)) },
                 lastTemplateId = lastTemplateId,
                 onRememberTemplate = calendarVm::rememberLastTemplateId,
@@ -180,11 +188,19 @@ fun LifeNavHost(
             val r = entry.toRoute<LifeCategoryDetail>()
             CategoryDetailScreen(
                 category = r.category,
+                autoOpenTopics = r.autoOpenTopics,
                 onBack = { navController.popBackStack() },
                 onItemClick = { itemId -> navController.navigate(LifeDetail(itemId = itemId)) },
                 onCreateClick = { templateId -> navController.navigate(LifeCreateRecord(templateId = templateId)) },
                 onEditTemplate = { id -> navController.navigate(LifeTemplateEdit(templateId = id)) },
-                onOpenManageTemplates = { navController.navigate(LifeTemplateManage) }
+                onOpenManageTemplates = { navController.navigate(LifeTemplateManage) },
+                // 新建追踪事项成功 → 进详情的同时把分类页弹出栈（V4 真机反馈：
+                // 详情页返回应直达生活首页，而不是回到创建入口 / 再次弹开事项库）。
+                onTopicCreated = { itemId ->
+                    navController.navigate(LifeDetail(itemId = itemId)) {
+                        popUpTo<LifeCategoryDetail> { inclusive = true }
+                    }
+                }
             )
         }
 

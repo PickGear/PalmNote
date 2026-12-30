@@ -1,9 +1,9 @@
 package com.palmnote.data.repository
 import android.content.Context
 import androidx.room.withTransaction
+import com.palmnote.data.datastore.PreferencesManager
 import com.palmnote.data.db.AppDatabase
 import com.palmnote.data.db.FieldValueExtractor
-import com.palmnote.data.datastore.PreferencesManager
 import com.palmnote.data.db.dao.FieldValueDao
 import com.palmnote.data.db.dao.LIFE_DEMO_META
 import com.palmnote.data.db.dao.LifeItemDao
@@ -12,20 +12,22 @@ import com.palmnote.data.db.entity.FieldValue
 import com.palmnote.data.db.entity.LifeItem
 import com.palmnote.data.db.entity.toLifeItem
 import com.palmnote.data.db.entity.toRecycleBin
+import com.palmnote.domain.event.DomainEvent
+import com.palmnote.domain.event.EventBus
 import com.palmnote.domain.model.FieldConfig
 import com.palmnote.domain.model.FieldType
 import com.palmnote.domain.model.SubscriptionDueItem
 import com.palmnote.domain.repository.LifeItemRepository
-import com.palmnote.domain.event.DomainEvent
-import com.palmnote.domain.event.EventBus
 import com.palmnote.domain.repository.LifeTemplateRepository
 import com.palmnote.domain.util.AppLogger
-import com.palmnote.ui.widget.WidgetUpdateHelper
 import com.palmnote.domain.util.BuiltinTemplates
 import com.palmnote.domain.util.DateUtils
-import com.palmnote.domain.util.cycleMonthsOf
+import com.palmnote.domain.util.LifeTemplateKind
 import com.palmnote.domain.util.UPKEEP_START_KEY
+import com.palmnote.domain.util.cycleMonthsOf
+import com.palmnote.domain.util.getKind
 import com.palmnote.domain.util.upkeepDueMillisOrNull
+import com.palmnote.ui.widget.WidgetUpdateHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -239,8 +241,11 @@ class LifeItemRepositoryImpl @Inject constructor(
      * 换了滤芯首页还显示逾期（Worker 却按新 `boughtAt` 算，两边打架）。
      */
     private suspend fun resolveDueDate(item: LifeItem, mirroredDue: Long?): Long? =
-        if (upkeepDueMillisOrNull(item.fieldsData) != null) mirroredDue
-        else item.dueDate ?: mirroredDue ?: recordFallbackDueDate(item.templateId, item.createdAt)
+        if (upkeepDueMillisOrNull(item.fieldsData) != null) {
+            mirroredDue
+        } else {
+            item.dueDate ?: mirroredDue ?: recordFallbackDueDate(item.templateId, item.createdAt)
+        }
 
     /**
      * 按模板 fieldsConfig 中字段类型镜像:DATE/DATETIME 字段值(毫秒)→ dueDate,
@@ -278,22 +283,33 @@ class LifeItemRepositoryImpl @Inject constructor(
      * 日期字段，[mirrorExecutionColumns] 自然取不到 `dueDate`，于是条目既不上日历也不进当日
      * 看板（日历空着、点进去也没有）。而记录的本质就是「某天发生过的事」，日期即写入那一刻。
      *
-     * **不兜底**的两种情形：
+     * **不兜底**的三种情形：
      * - 模板自带 DATE 字段（如订阅的「下次扣费」）：日期由该字段决定，未填即用户没设；
-     * - 非记录类（计划 / 时间）：「无日期」是有意义的状态（如无期限待办），不能凭空造。
+     * - 非记录类（计划 / 时间）：「无日期」是有意义的状态（如无期限待办），不能凭空造；
+     * - 记录追踪（V2）：事项本身没有发生时间，日期在子事件上。
      *
      * @return 兜底毫秒；不适用或模板缺失则 null。
      */
     private suspend fun recordFallbackDueDate(templateId: Long, createdAt: Long): Long? {
-        val tpl = templateRepo.getTemplateById(templateId) ?: return null
-        if (tpl.category != BuiltinTemplates.RECORD_CATEGORY) return null
-        val hasDateField = runCatching {
-            permissiveJson.decodeFromString<List<FieldConfig>>(tpl.fieldsConfig)
-                .any { it.type.isDateLike() }
-        }.getOrDefault(false)
-        if (hasDateField) return null
-        return createdAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+        val tpl = templateRepo.getTemplateById(templateId)
+        // 记录追踪（V2 两级结构）：**事项本身没有「发生时间」**——日期语义在它的子事件上。
+        // 事项行若被兜底成 createdAt，会混进日历/今日，还会在分类列表挂出误导性的「N 天前」徽标。
+        val eligible = tpl != null &&
+            tpl.category == BuiltinTemplates.RECORD_CATEGORY &&
+            tpl.getKind() != LifeTemplateKind.TRACK &&
+            !templateHasDateField(tpl)
+        return when {
+            !eligible -> null
+            createdAt > 0 -> createdAt
+            else -> System.currentTimeMillis()
+        }
     }
+
+    /** 模板 fieldsConfig 是否自带 DATE / DATETIME 字段（解析失败按「没有」处理，走保守兜底）。 */
+    private fun templateHasDateField(tpl: com.palmnote.data.db.entity.LifeTemplate): Boolean = runCatching {
+        permissiveJson.decodeFromString<List<FieldConfig>>(tpl.fieldsConfig)
+            .any { it.type.isDateLike() }
+    }.getOrDefault(false)
 
     private suspend fun templateFields(templateId: Long): List<FieldConfig> = try {
         templateRepo.getTemplateById(templateId)?.fieldsConfig

@@ -4,13 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.palmnote.data.DemoDataSeeder
 import com.palmnote.data.datastore.PreferencesManager
-import com.palmnote.ui.widget.WidgetUpdateHelper
 import com.palmnote.data.db.dao.LIFE_DEMO_META
 import com.palmnote.data.db.dao.LifeItemDao
 import com.palmnote.data.db.dao.LifeTemplateDao
 import com.palmnote.data.db.entity.LifeTemplate
 import com.palmnote.domain.repository.LifeItemRepository
 import com.palmnote.domain.util.AppLogger
+import com.palmnote.domain.util.LifeTemplateKind
+import com.palmnote.ui.widget.WidgetUpdateHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -144,6 +145,18 @@ class LifeCalendarViewModel @Inject constructor(
     val lastTemplateId: StateFlow<Long?> = preferences.lifeLastTemplateId
         .catchLife<Long?>("calendar.lastTemplateId", null)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * 首页「追踪」汇总卡（第四分类）：每个**有记录**的事项一行（累计次数 + 最近发生）。
+     * 演示感知（互斥）与看板同口径；无事项时为空列表（卡片整块不渲染，同逾期卡定案）。
+     */
+    val trackTopicSummaries: StateFlow<List<LifeItemDao.TrackTopicSummaryRow>> =
+        preferences.demoMode
+            .flatMapLatest { demo ->
+                lifeItemDao.getTrackTopicSummaries(LifeTemplateKind.TRACK.name, demo, LIFE_DEMO_META)
+            }
+            .catchLife("calendar.trackTopics", emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun rememberLastTemplateId(templateId: Long) {
         viewModelScope.launch {
